@@ -3,7 +3,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 class RomajiTests: XCTestCase {
     func testInit() {

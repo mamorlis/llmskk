@@ -12,7 +12,7 @@
 		<key>BundleOverwriteAction</key>
 		<string>upgrade</string>
 		<key>RootRelativeBundlePath</key>
-		<string>Library/Input Methods/macSKK.app</string>
+		<string>Library/Input Methods/llmskk.app</string>
 	</dict>
 </array>
 </plist>

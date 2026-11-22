@@ -3,7 +3,7 @@
 import XCTest
 import zlib
 
-@testable import macSKK
+@testable import llmskk
 
 final class DataGzipTests: XCTestCase {
     func testGunzippedWithoutMagicBytes() {

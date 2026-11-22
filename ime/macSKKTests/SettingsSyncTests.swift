@@ -2,7 +2,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 /// テスト用のKey-Value Store
 final class FakeKeyValueStore: KeyValueStore {

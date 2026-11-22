@@ -53,7 +53,7 @@ struct WorkaroundApplicationView: View {
 
 #Preview {
     WorkaroundApplicationView(settingsViewModel: try! SettingsViewModel(),
-                              bundleIdentifier: .constant("net.mtgto.inputmethod.macSKK"),
+                              bundleIdentifier: .constant("io.github.mamorlis.inputmethod.llmskk"),
                               insertBlankString: .constant(true),
                               treatFirstCharacterAsMarkedText: .constant(true),
                               showMarkerWhenEmpty: .constant(false),

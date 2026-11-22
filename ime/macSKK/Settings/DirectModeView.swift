@@ -61,7 +61,7 @@ struct DirectModeView: View {
 struct DirectModeView_Previews: PreviewProvider {
     static var previews: some View {
         DirectModeView(settingsViewModel: try! SettingsViewModel(directModeApplications: [
-            DirectModeApplication(bundleIdentifier: "net.mtgto.inputmethod.macSKK", icon: nil, displayName: nil),
+            DirectModeApplication(bundleIdentifier: "io.github.mamorlis.inputmethod.llmskk", icon: nil, displayName: nil),
         ]))
         DirectModeView(settingsViewModel: try! SettingsViewModel(directModeApplications: []))
             .previewDisplayName("空のとき")

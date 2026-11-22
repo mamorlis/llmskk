@@ -2,7 +2,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class MarkedTextTests: XCTestCase {
     func testAttributedStringShow() {

@@ -22,7 +22,7 @@ actor FakeSKKServ {
         case respondThenClose(Data)
     }
 
-    private static let queue = DispatchQueue(label: "net.mtgto.inputmethod.macSKK.FakeSKKServ")
+    private static let queue = DispatchQueue(label: "io.github.mamorlis.inputmethod.llmskk.FakeSKKServ")
 
     private let behavior: Behavior
     private let listener: NWListener

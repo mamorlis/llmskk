@@ -3,7 +3,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 @MainActor final class FileDictTests: XCTestCase {
     let fileURL = Bundle(for: FileDictTests.self).url(forResource: "empty", withExtension: "txt")!

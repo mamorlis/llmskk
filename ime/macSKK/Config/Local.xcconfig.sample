@@ -3,10 +3,12 @@
 // Local.xcconfig は .gitignore に入れてあるのでコミットされません。
 //
 // 事前にDeveloper PortalでApp IDにiCloud capabilityを有効にしてCloudKitのコンテナ
-// iCloud.net.mtgto.inputmethod.macSKK を割り当て、プロビジョニングプロファイルを作成してインストールしておく必要があります。
+// iCloud.io.github.mamorlis.inputmethod.llmskk を割り当て、プロビジョニングプロファイルを作成してインストールしておく必要があります。
 
 MACSKK_ENTITLEMENTS = macSKK/macSKK-iCloud.entitlements
 // 作成したプロビジョニングプロファイルの名前
 MACSKK_PROVISIONING_PROFILE = macSKKDev
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Development
+// 自分の Team ID
+// DEVELOPMENT_TEAM = XXXXXXXXXX

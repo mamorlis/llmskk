@@ -2,7 +2,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class UserDictInitialSyncTests: XCTestCase {
     func record(_ yomi: String, _ word: String, lastUsedAt: Date? = nil, deletedAt: Date? = nil) -> UserDictSyncRecord {

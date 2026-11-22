@@ -3,7 +3,7 @@
 import XCTest
 import Combine
 
-@testable import macSKK
+@testable import llmskk
 
 final class UserDictSnapshotTests: XCTestCase {
     @MainActor func testSnapshotCandidatesForCompletion() throws {

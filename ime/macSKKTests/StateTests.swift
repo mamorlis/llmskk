@@ -3,7 +3,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class StateTests: XCTestCase {
     override func setUp() async throws {

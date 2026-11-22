@@ -9,7 +9,7 @@
 #APPLE_ID := hogerappa@gmail.com
 APPLE_TEAM_ID := W3A6B7FDC7
 # iCloudでの設定同期 (NSUbiquitousKeyValueStore) とユーザー辞書の同期 (CloudKit) にはentitlementが必要で、
-# App IDにiCloud capabilityを有効にしてCloudKitのコンテナ iCloud.net.mtgto.inputmethod.macSKK を割り当てた
+# App IDにiCloud capabilityを有効にしてCloudKitのコンテナ iCloud.io.github.mamorlis.inputmethod.llmskk を割り当てた
 # Developer IDのプロビジョニングプロファイルが要る。
 # Developer Portalで作成してインストールし、そのプロファイル名を指定すること。
 # script/export-options.plist の provisioningProfiles にも同じ名前を書くこと。
@@ -26,7 +26,7 @@ VERSION := $(shell xcodebuild -project macSKK.xcodeproj -target macSKK -showBuil
 WORKDIR := script/work
 SCRIPTSDIR := script/scripts
 XCARCHIVE := $(WORKDIR)/macSKK-$(VERSION).xcarchive
-APP := "$(WORKDIR)/export/macSKK.app"
+APP := "$(WORKDIR)/export/llmskk.app"
 DSYMS := $(XCARCHIVE)/dSYMs
 DICT := $(WORKDIR)/SKK-JISYO.L
 APP_PKG := $(WORKDIR)/app.pkg
@@ -37,11 +37,11 @@ UNSIGNED_PKG := $(WORKDIR)/macSKK-unsigned-$(VERSION).pkg
 TARGET_DMG := $(WORKDIR)/macSKK-$(VERSION).dmg
 # ビルド時に生成されたdSYM (XPCのdSYMを含む)
 TARGET_DSYM_ARCHIVE := $(WORKDIR)/macSKK-$(VERSION)-dSYMs.zip
-APP_PKG_ID := net.mtgto.inputmethod.macSKK.app
-DICT_PKG_ID := net.mtgto.inputmethod.macSKK.dict
+APP_PKG_ID := io.github.mamorlis.inputmethod.llmskk.app
+DICT_PKG_ID := io.github.mamorlis.inputmethod.llmskk.dict
 PRODUCT_SIGN_ID := "Developer ID Installer"
 DEV_WORKDIR := $(WORKDIR)/dev
-DEV_APP := $(DEV_WORKDIR)/DerivedData/Build/Products/$(DEV_CONFIGURATION)/macSKK.app
+DEV_APP := $(DEV_WORKDIR)/DerivedData/Build/Products/$(DEV_CONFIGURATION)/llmskk.app
 DEV_PKG := $(DEV_WORKDIR)/macSKK-$(VERSION)-dev.pkg
 
 .PHONY: all
@@ -63,8 +63,8 @@ $(DICT):
 	fi
 
 $(DICT_PKG): $(DICT)
-	mkdir -p $(WORKDIR)/dict/Library/Containers/net.mtgto.inputmethod.macSKK/Data/Documents/Dictionaries
-	cp $< $(WORKDIR)/dict/Library/Containers/net.mtgto.inputmethod.macSKK/Data/Documents/Dictionaries
+	mkdir -p $(WORKDIR)/dict/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries
+	cp $< $(WORKDIR)/dict/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries
 	pkgbuild --root $(WORKDIR)/dict --component-plist script/dict.plist --identifier $(DICT_PKG_ID) --version $(VERSION) --install-location / $(DICT_PKG)
 
 $(APP_PKG): $(APP)

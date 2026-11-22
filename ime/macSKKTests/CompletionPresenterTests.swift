@@ -4,7 +4,7 @@ import AppKit
 import Combine
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 /// 補完候補パネルの呼び出しを記録するモック。
 @MainActor final class MockCompletionPanel: CompletionPanelProtocol {

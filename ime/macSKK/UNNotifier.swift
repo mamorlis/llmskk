@@ -7,17 +7,17 @@ import Foundation
 /// 通知センターへの通知処理
 struct UNNotifier {
     // ユーザー辞書の読み込みエラーの通知センター用通知のID
-    static let userNotificationReadErrorIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.userDictReadError"
+    static let userNotificationReadErrorIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.userDictReadError"
     // ユーザー辞書の書き込みエラーの通知センター用通知のID
-    static let userNotificationWriteErrorIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.userDictWriteError"
+    static let userNotificationWriteErrorIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.userDictWriteError"
     // skkservの自動無効化の通知センター用通知のID
-    static let userNotificationSKKServAutoDisabledIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.skkservAutoDisabled"
+    static let userNotificationSKKServAutoDisabledIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.skkservAutoDisabled"
     // ユーザー辞書のiCloud同期を自動で停止したことの通知センター用通知のID
-    static let userNotificationUserDictSyncStoppedIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.userDictSyncStopped"
+    static let userNotificationUserDictSyncStoppedIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.userDictSyncStopped"
     // iCloudから設定を取り込んだことの通知センター用通知のID。
-    static let userNotificationSettingsSyncedIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.settingsSynced"
+    static let userNotificationSettingsSyncedIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.settingsSynced"
     // 他のMacからユーザー辞書の変更を取り込んだことの通知センター用通知のID
-    static let userNotificationUserDictSyncedIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.userDictSynced"
+    static let userNotificationUserDictSyncedIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.userDictSynced"
 
     static func sendNotificationForUserDict(readError: any Error) {
         let content = UNMutableNotificationContent()

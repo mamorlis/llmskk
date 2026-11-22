@@ -4,7 +4,7 @@ import CloudKit
 import Combine
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 /// UserDictSyncerのデリゲートの呼び出しをクロージャに流す記録役。デリゲートはweak参照なのでテストが保持する
 @available(macOS 14, *)
