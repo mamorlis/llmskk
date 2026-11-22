@@ -117,6 +117,9 @@ final class StateMachine {
     /// `Action`をハンドルした場合には`true`、しなかった場合は`false`を返す
     @MainActor func handle(_ action: Action) -> Bool {
         nextWordGeneration += 1
+        if Global.predictNextWords {
+            logger.info("キー: \(String(describing: action.keyBind), privacy: .public) 続きの予測 \(self.nextWords.count) 個")
+        }
         if !nextWords.isEmpty, let handled = handleNextWords(action) {
             return handled
         }
@@ -2228,6 +2231,7 @@ extension StateMachine {
         }
         let count = nextWords.count
         let shift = action.shiftIsPressed()
+        logger.info("続きの予測を出しているときのキー: \(String(describing: action.keyBind), privacy: .public) (選択中 \(String(describing: self.nextWordIndex), privacy: .public))")
         guard let index = nextWordIndex else {
             if action.keyBind == .tab && !shift {
                 selectNextWord(0)
@@ -2286,6 +2290,7 @@ extension StateMachine {
     /// 続きの予測を消す
     func clearNextWords() {
         guard !nextWords.isEmpty else { return }
+        logger.info("続きの予測を消します")
         let wasSelecting = nextWordIndex != nil
         nextWords = []
         nextWordIndex = nil
@@ -2310,6 +2315,7 @@ extension StateMachine {
                   case .normal = self.state.inputMethod, self.state.specialState == nil else { return }
             self.nextWords = words
             self.nextWordIndex = nil
+            logger.info("続きの予測を \(words.count) 個出します")
             self.nextWordEventSubject.send(words)
         }
     }
