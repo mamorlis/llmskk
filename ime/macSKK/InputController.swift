@@ -259,6 +259,11 @@ class InputController: IMKInputController {
             guard let event else {
                 return false
             }
+            if event.type == .leftMouseDown {
+                // クリックでカーソルが動くので左文脈を捨てる。クリック自体は入力先に渡す
+                this.stateMachine.resetContext()
+                return false
+            }
             return this.handle(event: event, textInput: sender as? any IMKTextInput)
         }
     }
@@ -278,6 +283,11 @@ class InputController: IMKInputController {
         }
 
         return stateMachine.handle(Action(keyBind: keyBind, event: event, textInput: textInput))
+    }
+
+    /// キー入力に加えて、左文脈を捨てるためにクリックも受け取る
+    nonisolated override func recognizedEvents(_ sender: Any!) -> Int {
+        super.recognizedEvents(sender) | Int(NSEvent.EventTypeMask.leftMouseDown.rawValue)
     }
 
     // NSMenuはSendableでないためmainSyncの戻り値として直接返せない。
@@ -355,15 +365,18 @@ class InputController: IMKInputController {
 
     // MARK: - IMKStateSetting
     nonisolated override func activateServer(_ sender: Any!) {
+        // 入力先が切り替わったので、前の入力先で確定した文字列を左文脈に使わない
+        mainSync { $0.stateMachine.resetContext() }
         super.activateServer(sender)
     }
 
     nonisolated override func deactivateServer(_ sender: Any!) {
         // 他の入力に切り替わるときには入力候補や補完候補は消す + 現在表示中の候補を確定させる
         nonisolated(unsafe) let sender = sender
-        mainSync { _ in
+        mainSync { this in
             Global.candidatesPanel.orderOut(sender)
             Global.completionPanel.orderOut(sender)
+            this.stateMachine.resetContext()
         }
         super.deactivateServer(sender)
     }

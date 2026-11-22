@@ -91,6 +91,14 @@ final class StateMachine {
 
     /// `Action`をハンドルした場合には`true`、しなかった場合は`false`を返す
     @MainActor func handle(_ action: Action) -> Bool {
+        let handled = handleAction(action)
+        if !handled, case .normal = state.inputMethod, state.specialState == nil {
+            updateContextForPassedEvent(action)
+        }
+        return handled
+    }
+
+    @MainActor private func handleAction(_ action: Action) -> Bool {
         switch state.inputMethod {
         case .normal:
             return handleNormal(action, specialState: state.specialState)
@@ -108,6 +116,10 @@ final class StateMachine {
         }
         switch state.inputMethod {
         case .normal:
+            if event.type == .keyDown {
+                // ファンクションキーなど。入力先で何が起きるかわからないので左文脈を捨てる
+                contextBuffer.reset()
+            }
             return false
         case .composing, .selecting:
             return true
@@ -1981,6 +1993,33 @@ final class StateMachine {
     /// 「う゛」は「ゔ」にしてから引く
     @MainActor func candidates(for yomi: String, option: DictReferringOption? = nil) -> [Candidate] {
         return Global.dictionary.referDicts(yomi.replacing("う゛", with: "ゔ"), option: option)
+    }
+
+    /**
+     * IME が処理せず入力先に渡したキーに合わせて左文脈を更新する。
+     *
+     * - バックスペースは入力先で直前の 1 文字が消えるので、左文脈からも 1 文字消す
+     * - 修飾キーなしの印字できる文字 (英数モードでの入力など) はそのまま入力されるので左文脈に足す
+     * - それ以外 (矢印キー、Enter、⌘V などのショートカット) はカーソル位置や内容が変わるので左文脈を捨てる
+     */
+    @MainActor private func updateContextForPassedEvent(_ action: Action) {
+        guard action.event.type == .keyDown else { return }
+        if action.keyBind == .backspace {
+            contextBuffer.dropLast()
+            return
+        }
+        let modifiers = action.event.modifierFlags.intersection([.command, .control, .option, .function])
+        if action.keyBind == nil, modifiers.isEmpty, let characters = action.event.characters, !characters.isEmpty,
+           characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
+            contextBuffer.append(characters)
+            return
+        }
+        contextBuffer.reset()
+    }
+
+    /// 左文脈を捨てる。入力先が切り替わったときやクリックでカーソルが動いたときに呼ぶ
+    func resetContext() {
+        contextBuffer.reset()
     }
 
     /**
