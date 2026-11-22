@@ -29,16 +29,16 @@ mkdir -p "$D" && cp eval/dict/SKK-JISYO.L "$D/"   # eval/scripts/fetch_models.sh
 
 言語モデルは、リリース版と同じく設定画面のボタンから入れます（[README の手順 3](README.md#3-言語モデルを入れる任意)）。llama.cpp は公式リリースの xcframework を `ime/LlamaFramework` の Swift Package から使うので、初回のビルド時に Xcode が自動でダウンロードします。
 
-開発版の識別子はリリース版と同じ `io.github.mamorlis.inputmethod.llmskk` です。リリース版（pkg）を入れている Mac で開発版を試すときは、どちらか一方だけにしてください。
-
-**注意:** 同じ識別子のアプリを 2 つ入れると、入力ソースが増え続けることがあります。名前を変えたときも同じです（以前の開発版を `macSKK.app` として入れていた場合など）。入れ替える前に古いアプリを消し、macOS の登録も外してください。
+開発版の識別子はリリース版と同じ `io.github.mamorlis.inputmethod.llmskk` です。同じ識別子のアプリが 2 つ入っていると、入力ソースが増え続けることがあります。リリース版（pkg）を入れている Mac で開発版を試すときは、先にリリース版を消して macOS の登録も外してください。開発版からリリース版に戻すときも同じです。
 
 ```sh
 LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-rm -rf ~/Library/Input\ Methods/macSKK.app
-$LSR -u ~/Library/Input\ Methods/macSKK.app
-$LSR -dump | grep -E "path: .*/(llmskk|macSKK)\.app" | sort -u   # llmskk.app の 1 行だけになっていること
+sudo rm -rf "/Library/Input Methods/llmskk.app"           # リリース版（すべてのユーザ用に入れた場合）
+$LSR -u "/Library/Input Methods/llmskk.app"
+$LSR -dump | grep -E "path: .*/llmskk\.app" | sort -u   # 残すほうの llmskk.app だけになっていること
 ```
+
+Xcode のビルドフォルダ（DerivedData）にある llmskk.app が出ることもあります。気になるときは同じく `-u` で外してください。
 
 ## テストと CI
 
