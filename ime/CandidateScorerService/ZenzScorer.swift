@@ -249,6 +249,105 @@ final class ZenzScorer: @unchecked Sendable {
         return scores
     }
 
+    /**
+     * 読み全体を漢字かな交じりに変換する (ライブ変換)。zenz に続きを貪欲に生成させる。
+     *
+     * - Parameters:
+     *   - leftContext: 左文脈
+     *   - kana: 読み (カタカナ)
+     *   - deadline: この時刻までに終わらなければ nil を返す
+     * - Returns: 変換結果。生成に失敗したとき、読みと合わない結果になったときは nil
+     */
+    func convert(context leftContext: String, kana: String, deadline: Date) -> String? {
+        guard !kana.isEmpty else { return nil }
+        let start = Date()
+        func fail(_ reason: String) -> String? {
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            logger.info("変換を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
+        defer { self.deadline.withLock { $0 = .infinity } }
+
+        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana))
+        // 変換結果は読みよりトークンが多くなることはまずない
+        let maxTokens = kana.count + 8
+        guard !prompt.isEmpty, prompt.count + maxTokens <= maxBatch else {
+            return fail("トークン数 \(prompt.count)")
+        }
+        let memory = llama_get_memory(context)
+        llama_memory_clear(memory, true)
+        var batch = llama_batch_init(Int32(prompt.count), 0, 1)
+        defer { llama_batch_free(batch) }
+        for (i, token) in prompt.enumerated() {
+            Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
+        }
+        var result = llama_decode(context, batch)
+        guard result == 0 else { return fail("プロンプトの計算 \(result)") }
+
+        var output: [llama_token] = []
+        while output.count < maxTokens {
+            guard let logits = llama_get_logits_ith(context, -1) else { return fail("出力の取得") }
+            var best: llama_token = 0
+            var bestLogit = -Float.infinity
+            for i in 0..<nVocab where logits[i] > bestLogit {
+                bestLogit = logits[i]
+                best = llama_token(i)
+            }
+            if best == eos || llama_vocab_is_eog(vocab, best) {
+                break
+            }
+            output.append(best)
+            batch.n_tokens = 0
+            Self.add(&batch, token: best, pos: Int32(prompt.count + output.count - 1), seq: 0, output: true)
+            result = llama_decode(context, batch)
+            guard result == 0 else { return fail("生成 \(result)") }
+        }
+        guard output.count < maxTokens else { return fail("長すぎる") }
+        let text = detokenize(output)
+        guard Self.isConsistent(text, kana: kana) else { return fail("読みと合わない") }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        logger.info("読み \(kana.count) 文字を変換しました (文脈 \(leftContext.count) 文字, \(output.count) トークン, \(ms) ms)")
+        return text
+    }
+
+    /**
+     * 生成した変換結果が読みと矛盾しないか。
+     *
+     * 漢字の読みまでは確かめられないので、変換結果のかな (ひらがな・カタカナ) が読みのかなを順に拾った並びになっているか、
+     * 変換結果がかなだけのときは読みと一致するかを見る。たとえば「すもももももももものうち」から「も」が 1 つ落ちたものははじく。
+     */
+    static func isConsistent(_ text: String, kana: String) -> Bool {
+        guard !text.isEmpty else { return false }
+        func normalize(_ scalar: Unicode.Scalar) -> Unicode.Scalar? {
+            switch scalar.value {
+            case 0x3041...0x3096: return Unicode.Scalar(scalar.value + 0x60)
+            case 0x30A1...0x30FA, 0x30FC: return scalar
+            default: return nil
+            }
+        }
+        let reading = kana.unicodeScalars.compactMap(normalize)
+        let textKana = text.unicodeScalars.map(normalize)
+        if textKana.allSatisfy({ $0 != nil }) {
+            return textKana.compactMap { $0 } == reading
+        }
+        var index = reading.startIndex
+        for case let scalar? in textKana {
+            guard let found = reading[index...].firstIndex(of: scalar) else { return false }
+            index = reading.index(after: found)
+        }
+        return true
+    }
+
+    private func detokenize(_ tokens: [llama_token]) -> String {
+        var buffer = [CChar](repeating: 0, count: tokens.count * 16 + 16)
+        let n = llama_detokenize(vocab, tokens, Int32(tokens.count), &buffer, Int32(buffer.count), true, false)
+        guard n > 0 else { return "" }
+        return String(decoding: buffer[0..<Int(n)].map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
     private func tokenize(_ text: String) -> [llama_token] {
         Self.tokenize(vocab: vocab, text)
     }

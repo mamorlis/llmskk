@@ -31,10 +31,25 @@ protocol CandidateScorer: Sendable {
      * - Returns: entries と同じ長さの、読みと表記の組の対数尤度の配列。大きいほどもっともらしい。
      */
     func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]?
+
+    /**
+     * 読み全体を漢字かな交じりに変換する (ライブ変換)。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - yomi: 読み (ひらがな)
+     *   - deadline: この時刻までに終わらなければ nil を返す。
+     * - Returns: 変換結果。変換できなかったときは nil
+     */
+    func convert(context: String, yomi: String, deadline: Date) -> String?
 }
 
 extension CandidateScorer {
     func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]? {
+        nil
+    }
+
+    func convert(context: String, yomi: String, deadline: Date) -> String? {
         nil
     }
 }

@@ -89,6 +89,29 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
         }
     }
 
+    func convert(context: String, yomi: String, deadline: Date) -> String? {
+        let connection: NSXPCConnection? = lock.withLock {
+            state == .ready ? currentConnection() : nil
+        }
+        guard let connection else { return nil }
+        let timeout = deadline.timeIntervalSinceNow
+        guard timeout > 0 else { return nil }
+        let semaphore = DispatchSemaphore(value: 0)
+        let result = ConvertResult()
+        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
+            semaphore.signal()
+        } as? any CandidateScorerServiceProtocol
+        guard let proxy else { return nil }
+        proxy.convert(context: context, kana: yomi.toKatakana(), timeout: timeout) { text in
+            result.set(text)
+            semaphore.signal()
+        }
+        if semaphore.wait(timeout: .now() + timeout + Self.replyMargin) == .timedOut {
+            return nil
+        }
+        return result.get()
+    }
+
     /// サービスに採点を頼み、締め切りまで応答を待つ。モデルを読み込んでいないときは問い合わせずに nil を返す
     private func request(count: Int,
                          deadline: Date,
@@ -178,5 +201,19 @@ private final class ScoreResult: @unchecked Sendable {
 
     func get() -> [Double]? {
         lock.withLock { scores }
+    }
+}
+
+/// XPC の応答スレッドから変換結果を受け取る入れ物
+private final class ConvertResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text: String?
+
+    func set(_ text: String?) {
+        lock.withLock { self.text = text }
+    }
+
+    func get() -> String? {
+        lock.withLock { text }
     }
 }

@@ -60,11 +60,19 @@ final class StateMachine {
     }
     /// 予測入力の先頭の候補を未確定文字列の後ろに薄く表示するか。補完候補パネルを表示したときに CompletionPresenter が立てる
     private var showsPrediction = false
+    /// ライブ変換の結果。yomi はそのとき変換した読み (ひらがな、未確定ローマ字を含まない)
+    var liveConversion: (yomi: String, text: String)?
+    /// ライブ変換の問い合わせの番号。読みが変わったら古い結果を捨てる
+    private var liveConversionGeneration = 0
     /// completionがセットされた日時。一定時間経過後に確定キーが押されたら確定とみなすために使用する
     var completionSetAt: Date? = nil
 
     /// 変換候補パネルを表示するまで表示する変換候補の数
     var inlineCandidateCount: Int
+    /// 変換候補をインラインで表示する個数。予測入力 (補完) から選ぶときは、補完候補パネルの続きとしてすぐにパネルで表示する
+    func inlineCount(for selecting: SelectingState) -> Int {
+        selecting.completion ? 0 : inlineCandidateCount
+    }
     /// 1文字で確定するローマ字やq/lなどのモード変更などで未確定文字列を一度表示するワークグラウンドが有効かどうか
     /// xterm.jsを利用しているVSCodeのターミナルやHyperなどaiueoで直接入力されてしまう環境向け
     var enableMarkedTextWorkaround: Bool
@@ -908,7 +916,14 @@ final class StateMachine {
         case .enter:
             // 未確定ローマ字はn以外は入力されずに削除される. nだけは"ん"として変換する
             state.inputMethod = .normal
-            addFixedText(composing.string(for: state.inputMode, kanaRule: Global.kanaRule))
+            // ライブ変換を表示しているときは表示どおりに確定する (ユーザー辞書には登録しない)
+            if let live = liveConversionText(composing: composing) {
+                // 未確定ローマ字は通常の確定と同じく n だけ「ん」にする
+                addFixedText(live + (composing.romaji == "n" ? "ん" : ""))
+            } else {
+                addFixedText(composing.string(for: state.inputMode, kanaRule: Global.kanaRule))
+            }
+            liveConversion = nil
             updateModeIfPrevModeExists()
             if action.keyBind == .enter && Global.enterNewLine {
                 return handle(action)
@@ -1628,22 +1643,24 @@ final class StateMachine {
             }
             return true
         case .backspace:
+            // 予測入力から選んでいるときはパネル表示でも、ページ単位ではなくインライン表示と同じく1つずつ扱う
+            let backspaceInlineCount = selecting.completion ? selecting.candidates.count : inlineCount(for: selecting)
             switch Global.selectingBackspace {
             case .cancel:
                 let diff: Int
-                if selecting.candidateIndex >= inlineCandidateCount {
+                if selecting.candidateIndex >= backspaceInlineCount {
                     // 前ページの先頭
                     diff =
-                        -((selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount) - Global.displayCandidateCount
+                        -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
                 } else {
                     diff = -1
                 }
                 return handleSelectingPrevious(diff: diff, selecting: selecting)
             case .dropLastInlineOnly:
-                if selecting.candidateIndex >= inlineCandidateCount {
+                if selecting.candidateIndex >= backspaceInlineCount {
                     // 前ページの先頭
                     let diff =
-                        -((selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount) - Global.displayCandidateCount
+                        -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
                     return handleSelectingPrevious(diff: diff, selecting: selecting)
                 } else {
                     // インライン選択中は変換候補の末尾を一字消して確定
@@ -1714,7 +1731,7 @@ final class StateMachine {
             }
         case .startOfLine:
             // 現ページの先頭
-            let diff = -(selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount
+            let diff = -(selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount
             if diff < 0 {
                 let newSelectingState = selecting.addCandidateIndex(diff: diff)
                 state.inputMethod = .selecting(newSelectingState)
@@ -1725,7 +1742,7 @@ final class StateMachine {
         case .endOfLine:
             // 現ページの末尾
             let diff = min(
-                Global.displayCandidateCount - (selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount,
+                Global.displayCandidateCount - (selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount,
                 selecting.candidates.count - selecting.candidateIndex - 1
             )
             if diff > 0 {
@@ -1778,9 +1795,9 @@ final class StateMachine {
         // charactersIgnoringModifiersはShift-1でも"1"を返すので、"!"を入力したつもりで候補を選んでしまう。
         // またアルファベットの選択キーでも、Shift-Aは選択中の候補を確定して次の変換を始めるのに使いたい
         if let input = action.event.charactersIgnoringModifiers, !action.shiftIsPressed() {
-            if selecting.candidateIndex >= inlineCandidateCount {
+            if selecting.candidateIndex >= inlineCount(for: selecting) {
                 if let first = input.lowercased().first, let index = Global.selectCandidateKeys.firstIndex(of: first), index < Global.displayCandidateCount {
-                    let diff = index - (selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount
+                    let diff = index - (selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount
                     if selecting.candidateIndex + diff < selecting.candidates.count {
                         let newSelecting = selecting.addCandidateIndex(diff: diff)
                         fixCurrentSelect(selecting: newSelecting)
@@ -1860,9 +1877,9 @@ final class StateMachine {
      * すでに変換候補の先頭だった場合は読み入力に戻す。
      */
     @MainActor private func handleSelectingPreviousPage(selecting: SelectingState) -> Bool {
-        if selecting.candidateIndex >= inlineCandidateCount {
+        if selecting.candidateIndex >= inlineCount(for: selecting) {
             // 前ページの先頭
-            let diff = -((selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount) - Global.displayCandidateCount
+            let diff = -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
             return handleSelectingPrevious(diff: diff, selecting: selecting)
         } else {
             return handleSelectingPrevious(diff: -1, selecting: selecting)
@@ -1874,8 +1891,8 @@ final class StateMachine {
      * 次ページがなければ単語登録に遷移する。
      */
     @MainActor private func handleSelectingNextPage(_ action: Action, selecting: SelectingState, specialState: SpecialState?) -> Bool {
-        if selecting.candidateIndex >= inlineCandidateCount {
-            let diff = Global.displayCandidateCount - (selecting.candidateIndex - inlineCandidateCount) % Global.displayCandidateCount
+        if selecting.candidateIndex >= inlineCount(for: selecting) {
+            let diff = Global.displayCandidateCount - (selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount
             return handleSelectingNext(action, diff: diff, selecting: selecting, specialState: specialState)
         } else {
             return handleSelectingNext(action, diff: 1, selecting: selecting, specialState: specialState)
@@ -1973,15 +1990,15 @@ final class StateMachine {
     /// 現在の変換候補選択状態をcandidateEventSubject.sendする
     @MainActor private func updateCandidates(selecting: SelectingState?) {
         if let selecting {
-            if selecting.candidateIndex < inlineCandidateCount {
+            if selecting.candidateIndex < inlineCount(for: selecting) {
                 candidateEventSubject.send(
                     Candidates(page: nil,
                                selected: selecting.candidates[selecting.candidateIndex]))
             } else {
-                var start = selecting.candidateIndex - inlineCandidateCount
+                var start = selecting.candidateIndex - inlineCount(for: selecting)
                 let currentPage = start / Global.displayCandidateCount
-                let totalPageCount = (selecting.candidates.count - inlineCandidateCount - 1) / Global.displayCandidateCount + 1
-                start = start - start % Global.displayCandidateCount + inlineCandidateCount
+                let totalPageCount = (selecting.candidates.count - inlineCount(for: selecting) - 1) / Global.displayCandidateCount + 1
+                start = start - start % Global.displayCandidateCount + inlineCount(for: selecting)
                 let candidates = selecting.candidates[start..<min(start + Global.displayCandidateCount, selecting.candidates.count)]
                 candidateEventSubject.send(
                     Candidates(page: Candidates.Page(words: Array(candidates), current: currentPage, total: totalPageCount),
@@ -2115,6 +2132,60 @@ final class StateMachine {
     }
 }
 
+extension StateMachine {
+    /**
+     * 今の読みに対するライブ変換の表示。
+     *
+     * ひらがなで読みを入力中 (▽、送り仮名なし、カーソルが末尾) で、ライブ変換の結果の読みが今の読みと同じか、
+     * 今の読みの先頭部分のときに返す。先頭部分のときは、新しい結果が届くまで続きのかなをそのまま後ろに付けて表示する。
+     * 未確定ローマ字は含まない。
+     */
+    func liveConversionText(composing: ComposingState) -> String? {
+        guard let liveConversion, state.inputMode == .hiragana, composing.isShift,
+              composing.okuri == nil, composing.cursor == nil, composing.fixedWorkaroundText == nil else {
+            return nil
+        }
+        let yomi = composing.text.joined()
+        guard !yomi.isEmpty, yomi.hasPrefix(liveConversion.yomi) else { return nil }
+        return liveConversion.text + yomi.dropFirst(liveConversion.yomi.count)
+    }
+
+    /**
+     * 読みが変わったときに呼ぶ。ライブ変換が有効なら、裏で読み全体の変換を頼み、結果が届いたら未確定文字列を置き換える。
+     *
+     * - Parameter yomi: 今の読み (ひらがな、未確定ローマ字を含まない)。読みの入力中でなければ空文字列
+     */
+    @MainActor func requestLiveConversion(yomi: String) {
+        liveConversionGeneration += 1
+        let generation = liveConversionGeneration
+        guard Global.liveConversion, !yomi.isEmpty, state.inputMode == .hiragana,
+              let scorer = Global.candidateRanker.scorer else {
+            liveConversion = nil
+            return
+        }
+        if liveConversion?.yomi == yomi {
+            return
+        }
+        let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
+        Task { @MainActor [weak self] in
+            let text = await Self.convertInBackground(scorer: scorer, context: context, yomi: yomi)
+            guard let self, generation == self.liveConversionGeneration, let text else { return }
+            guard case .composing(let composing) = self.state.inputMethod, composing.text.joined() == yomi else { return }
+            self.liveConversion = (yomi: yomi, text: text)
+            self.inputMethodEventSubject.send(.markedText(self.displayTextWithPrediction()))
+        }
+    }
+
+    /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する
+    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, yomi: String) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: 0.3)))
+            }
+        }
+    }
+}
+
 extension StateMachine: CompletionStateProtocol {
     @MainActor func showPrediction() {
         guard Global.showInlinePrediction else { return }
@@ -2129,6 +2200,10 @@ extension StateMachine: CompletionStateProtocol {
      * その先頭の候補の読みが今の読みで始まるときだけ付け足す。それ以外は ``State/displayText()`` と同じ。
      */
     func displayTextWithPrediction() -> MarkedText {
+        if state.specialState == nil, case .composing(let composing) = state.inputMethod,
+           let live = liveConversionText(composing: composing) {
+            return MarkedText([.markerCompose, .plain(live + composing.romaji)])
+        }
         let text = state.displayText()
         guard showsPrediction, state.specialState == nil,
               case .composing(let composing) = state.inputMethod,
