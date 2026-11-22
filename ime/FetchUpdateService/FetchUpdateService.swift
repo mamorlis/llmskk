@@ -31,4 +31,83 @@ class FetchUpdateService: NSObject, FetchUpdateServiceProtocol {
             throw FetchUpdateServiceError.network
         }
     }
+
+    @objc func download(from url: URL, to fileHandle: FileHandle, maxBytes: Int, reply: @escaping @Sendable (String?) -> Void) {
+        guard url.scheme == "https" else {
+            reply("not https: \(url.absoluteString)")
+            return
+        }
+        logger.log("\(url.lastPathComponent, privacy: .public) をダウンロードします")
+        let writer = DownloadWriter(fileHandle: fileHandle, maxBytes: maxBytes) { error in
+            if let error {
+                logger.error("\(url.lastPathComponent, privacy: .public) のダウンロードに失敗しました: \(error, privacy: .public)")
+            } else {
+                logger.log("\(url.lastPathComponent, privacy: .public) をダウンロードしました")
+            }
+            reply(error)
+        }
+        // キャッシュやクッキーを残さない。デリゲートのキューは URLSession が作る直列のもの
+        let session = URLSession(configuration: .ephemeral, delegate: writer, delegateQueue: nil)
+        session.dataTask(with: url).resume()
+        // タスクが終わったらセッションを捨てる (デリゲートへの参照もそこで切れる)
+        session.finishTasksAndInvalidate()
+    }
+}
+
+/**
+ * URLSession から届いたデータを順にファイルに書き込む。
+ *
+ * デリゲートのメソッドは URLSession の直列キューから呼ばれるので、可変の状態はそこでしか触らない。
+ */
+private final class DownloadWriter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let fileHandle: FileHandle
+    private let maxBytes: Int
+    private let completion: @Sendable (String?) -> Void
+    private var written = 0
+    private var failure: String?
+
+    init(fileHandle: FileHandle, maxBytes: Int, completion: @escaping @Sendable (String?) -> Void) {
+        self.fileHandle = fileHandle
+        self.maxBytes = maxBytes
+        self.completion = completion
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard failure == nil else { return }
+        // リダイレクトのあとの最終的な応答。エラーページの中身は書き込まない
+        if let response = dataTask.response as? HTTPURLResponse, response.statusCode != 200 {
+            fail("HTTP \(response.statusCode)", task: dataTask)
+            return
+        }
+        written += data.count
+        if written > maxBytes {
+            fail("larger than \(maxBytes) bytes", task: dataTask)
+            return
+        }
+        do {
+            try fileHandle.write(contentsOf: data)
+        } catch {
+            fail("write failed: \(error.localizedDescription)", task: dataTask)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        if failure == nil, let response = task.response as? HTTPURLResponse, response.statusCode != 200 {
+            failure = "HTTP \(response.statusCode)"
+        }
+        // IME 本体から受け取ったファイルディスクリプタの複製を閉じる (IME 本体のものは開いたまま)
+        try? fileHandle.close()
+        if let failure {
+            completion(failure)
+        } else if let error {
+            completion(error.localizedDescription)
+        } else {
+            completion(nil)
+        }
+    }
+
+    private func fail(_ reason: String, task: URLSessionTask) {
+        failure = reason
+        task.cancel()
+    }
 }

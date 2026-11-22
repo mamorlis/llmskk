@@ -175,11 +175,76 @@ final class SettingsViewModel: ObservableObject {
     @Published var predictNextWords: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
+    /// 設定画面のボタンで自動で入れている SKK-JISYO.L の状態
+    @Published var dictionaryInstallState: ResourceInstallState = .idle
+    /// 設定画面のボタンで自動で入れている zenz のモデルの状態
+    @Published var modelInstallState: ResourceInstallState = .idle
 
     /// Models フォルダに置いたモデルを読み込み直す
     func reloadCandidateScorer() {
         CandidateScorerLoader.update(enabled: rerankCandidates)
     }
+
+    /// zenz のモデルをダウンロードし、公開時のファイルと一致したときだけ Models フォルダに入れて読み込む
+    func installModel() {
+        guard !modelInstallState.isInstalling, let directory = CandidateScorerLoader.prepareModelsDirectory() else { return }
+        modelInstallState = .installing(0)
+        Task {
+            do {
+                _ = try await ResourceInstaller.install(.zenzModel, into: directory, progress: { [weak self] fraction in
+                    self?.modelInstallState = .installing(fraction)
+                })
+                logger.log("モデル \(DownloadableResource.zenzModel.filename, privacy: .public) を入れました")
+                modelInstallState = .idle
+                reloadCandidateScorer()
+            } catch {
+                logger.error("モデルを入れられませんでした: \(String(describing: error), privacy: .public)")
+                modelInstallState = .failed(ResourceInstallError(error))
+            }
+        }
+    }
+
+    /// SKK-JISYO.L が辞書フォルダにあるか (展開していない SKK-JISYO.L.gz も含む)
+    var hasSKKJisyoL: Bool {
+        dictSettings.contains { $0.filename == "SKK-JISYO.L" || $0.filename == "SKK-JISYO.L.gz" }
+    }
+
+    /// SKK-JISYO.L をダウンロードし、公開時のファイルと一致したときだけ辞書フォルダに入れて有効にする
+    func installSKKJisyoL() {
+        guard !dictionaryInstallState.isInstalling else { return }
+        let resource = DownloadableResource.skkJisyoL
+        dictionaryInstallState = .installing(0)
+        Task {
+            do {
+                _ = try await ResourceInstaller.install(resource, into: dictionariesDirectoryUrl, progress: { [weak self] fraction in
+                    self?.dictionaryInstallState = .installing(fraction)
+                })
+                logger.log("SKK辞書 \(resource.filename, privacy: .public) を入れました")
+                enableDict(filename: resource.filename)
+                dictionaryInstallState = .idle
+            } catch {
+                logger.error("SKK辞書 \(resource.filename, privacy: .public) を入れられませんでした: \(String(describing: error), privacy: .public)")
+                dictionaryInstallState = .failed(ResourceInstallError(error))
+            }
+        }
+    }
+
+    /**
+     * 辞書フォルダにある辞書を有効にする。
+     *
+     * 辞書フォルダの監視が新しいファイルに気づく前なら、ここで設定を足す (監視は同じ名前の設定があれば足さない)。
+     */
+    func enableDict(filename: String) {
+        if let index = dictSettings.firstIndex(where: { $0.filename == filename }) {
+            let dictSetting = dictSettings[index]
+            dictSetting.enabled = true
+            // 要素を入れ直して $dictSettings に流し、辞書を読み込ませる
+            dictSettings[index] = dictSetting
+        } else {
+            dictSettings.append(DictSetting(filename: filename, enabled: true, type: .traditional(.japaneseEUC), saveToUserDict: true))
+        }
+    }
+
     /// 利用可能なキーバインディングのセットの種類
     @Published var keyBindingSets: [KeyBindingSet]
     /// 現在選択中のキーバインディングのセット

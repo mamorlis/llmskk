@@ -20,7 +20,7 @@ llmskk を自分でビルドしたり、手を入れたりするときの説明�
    そのあと `ime/macSKK.xcodeproj` を Xcode で開く
 2. ⌘B でビルドし、Product → Show Build Folder in Finder の Products/Debug にある `llmskk.app` を `~/Library/Input Methods` にコピーする
 3. ログアウトして再ログインし、システム設定 → キーボード → 入力ソース → 編集… → 日本語 から「ひらがな」を追加する
-4. 辞書を置いて、IME の設定画面の「辞書」で有効にする
+4. 辞書を入れる。リリース版と同じく、IME の設定画面の「辞書」にある「SKK-JISYO.L を自動で入れる」で入れられる（[README の手順 2](README.md#2-skk-辞書を入れる)）。`eval/` で取得済みの辞書を使うときは、次のように置いてから同じ画面で有効にする
 
 ```sh
 D=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries
@@ -66,8 +66,30 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 
 - モデルは IME 本体とは別のプロセス（XPC サービス `CandidateScorerService.xpc`）で動かします。落ちても IME は辞書順で動き続け、モデルは自動で読み込み直します（続けて 3 回落ちたら諦めます）。
 - Hugging Face で配布されている gguf をそのまま使えるように、pre-tokenizer 名は読み込み時に上書きします（gguf は書き換えません）。
-- IME 本体は入力した文字を扱うプロセスなのでネットワークに接続せず、モデルのダウンロードはブラウザに任せています。
+- IME 本体は入力した文字を扱うプロセスなのでネットワークに接続しません。モデルのダウンロードは、次の「辞書とモデルの自動ダウンロード」か、ブラウザで行います。
 - 採点が 50 ms 以内に終わらないときは辞書順で表示します。
+
+### 辞書とモデルの自動ダウンロード
+
+設定画面の「SKK-JISYO.L を自動で入れる」「モデルを自動で入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます (`ime/macSKK/ResourceInstaller.swift`)。
+
+- ダウンロードは、ネットワークに接続できる XPC サービス `FetchUpdateService.xpc`（更新の確認と同じもの）が行います。IME 本体は自分のコンテナの一時フォルダにファイルを作って `FileHandle` を渡し、サービスはそこに書き込むだけです（`maxBytes` を超えたら止めます）。
+- 確かめるのは IME 本体です。一致したときだけ辞書フォルダや Models フォルダに移すので、書きかけや改ざんされたファイルを辞書フォルダの監視やモデルの読み込みが拾うことはありません。辞書は入れたあと有効にします。
+- 改ざんの検知が目的なので、ハッシュは MD5 ではなく SHA-256 を使います（MD5 は同じ値になる 2 つのファイルを意図して作れることが知られています）。
+- URL はコミットを指定しているので、配布元に新しい版が出ても中身は変わらず、ハッシュは合ったままです。配布元のリポジトリが消えたり履歴が書き換えられたりすると自動では入れられなくなりますが、手動（ブラウザ）ではそのまま入れられます。
+
+新しい版に上げるときは、`DownloadableResource` の `url`（コミット）、`size`、`sha256` をまとめて書き換えます。
+
+```sh
+# SKK-JISYO.L: skk-dev/dict の master の最新のコミットを調べて、そのコミットのファイルのサイズと SHA-256 を求める
+git ls-remote https://github.com/skk-dev/dict refs/heads/master
+curl -fL https://raw.githubusercontent.com/skk-dev/dict/<コミット>/SKK-JISYO.L -o SKK-JISYO.L
+wc -c < SKK-JISYO.L && shasum -a 256 SKK-JISYO.L
+
+# zenz: 1 行目の sha がコミット、2 行目の gguf の lfs.oid が SHA-256、lfs.size がサイズ
+curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf | jq .sha
+curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf/tree/main | jq '.[] | select(.lfs) | {path, lfs}'
+```
 
 ### 動的補完の並べ替え
 
