@@ -171,6 +171,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var rerankCandidates: Bool
     /// ライブ変換を使うか？
     @Published var liveConversion: Bool
+    /// 確定した文の続きを予測するか？
+    @Published var predictNextWords: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
 
@@ -304,6 +306,7 @@ final class SettingsViewModel: ObservableObject {
         findCompletionFromAllDicts = UserDefaults.app.bool(forKey: UserDefaultsKeys.findCompletionFromAllDicts)
         rerankCandidates = UserDefaults.app.bool(forKey: UserDefaultsKeys.rerankCandidates)
         liveConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.liveConversion)
+        predictNextWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.predictNextWords)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -372,6 +375,7 @@ final class SettingsViewModel: ObservableObject {
         Global.findCompletionFromAllDicts = findCompletionFromAllDicts
         CandidateScorerLoader.update(enabled: rerankCandidates)
         Global.liveConversion = liveConversion
+        Global.predictNextWords = predictNextWords
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -707,6 +711,11 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(liveConversion, forKey: UserDefaultsKeys.liveConversion)
             Global.liveConversion = liveConversion
             logger.log("ライブ変換を使うかを\(liveConversion)に変更しました")
+        }.store(in: &cancellables)
+        $predictNextWords.dropFirst().sink { predictNextWords in
+            UserDefaults.app.set(predictNextWords, forKey: UserDefaultsKeys.predictNextWords)
+            Global.predictNextWords = predictNextWords
+            logger.log("確定した文の続きを予測するかを\(predictNextWords)に変更しました")
         }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
@@ -1138,6 +1147,8 @@ final class SettingsViewModel: ObservableObject {
             rerankCandidates = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.liveConversion:
             liveConversion = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.predictNextWords:
+            predictNextWords = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1293,6 +1304,7 @@ final class SettingsViewModel: ObservableObject {
         findCompletionFromAllDicts = false
         rerankCandidates = false
         liveConversion = false
+        predictNextWords = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false

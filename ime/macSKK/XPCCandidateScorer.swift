@@ -112,6 +112,29 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
         return result.get()
     }
 
+    func predict(context: String, count: Int, deadline: Date) -> [String]? {
+        let connection: NSXPCConnection? = lock.withLock {
+            state == .ready ? currentConnection() : nil
+        }
+        guard let connection else { return nil }
+        let timeout = deadline.timeIntervalSinceNow
+        guard timeout > 0 else { return nil }
+        let semaphore = DispatchSemaphore(value: 0)
+        let result = PredictResult()
+        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
+            semaphore.signal()
+        } as? any CandidateScorerServiceProtocol
+        guard let proxy else { return nil }
+        proxy.predict(context: context, count: count, timeout: timeout) { texts in
+            result.set(texts)
+            semaphore.signal()
+        }
+        if semaphore.wait(timeout: .now() + timeout + Self.replyMargin) == .timedOut {
+            return nil
+        }
+        return result.get()
+    }
+
     /// サービスに採点を頼み、締め切りまで応答を待つ。モデルを読み込んでいないときは問い合わせずに nil を返す
     private func request(count: Int,
                          deadline: Date,
@@ -215,5 +238,19 @@ private final class ConvertResult: @unchecked Sendable {
 
     func get() -> String? {
         lock.withLock { text }
+    }
+}
+
+/// XPC の応答スレッドから続きの予測を受け取る入れ物
+private final class PredictResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var texts: [String]?
+
+    func set(_ texts: [String]?) {
+        lock.withLock { self.texts = texts }
+    }
+
+    func get() -> [String]? {
+        lock.withLock { texts }
     }
 }

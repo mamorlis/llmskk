@@ -70,6 +70,16 @@ final class ScorerHost: @unchecked Sendable {
         return scorer?.convert(context: context, kana: kana, deadline: deadline)
     }
 
+    func predict(context: String, count: Int, timeout: TimeInterval) -> [String]? {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        guard lock.lock(before: deadline) else {
+            logger.info("続きを予測しません: 読み込み中か採点中")
+            return nil
+        }
+        defer { lock.unlock() }
+        return scorer?.predict(context: context, count: count, deadline: deadline)
+    }
+
     /// 読み込み中や別の採点 (予測入力と変換が重なったときなど) が締め切りまでに終わらなければ諦める (IME 本体は辞書順で表示する)
     private func withScorer(timeout: TimeInterval, _ body: (ZenzScorer, Date) -> [Double]?) -> [Double]? {
         let deadline = Date(timeIntervalSinceNow: timeout)
@@ -121,5 +131,9 @@ final class CandidateScorerService: NSObject, CandidateScorerServiceProtocol {
 
     func convert(context: String, kana: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void) {
         reply(ScorerHost.shared.convert(context: context, kana: kana, timeout: timeout))
+    }
+
+    func predict(context: String, count: Int, timeout: TimeInterval, reply: @escaping @Sendable ([String]?) -> Void) {
+        reply(ScorerHost.shared.predict(context: context, count: count, timeout: timeout))
     }
 }

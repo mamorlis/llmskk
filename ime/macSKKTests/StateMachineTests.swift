@@ -28,6 +28,7 @@ final class StateMachineTests: XCTestCase {
             Global.backToSelectingFromRegistering = false
             Global.yomiCompletionByTabInRegistering = false
             Global.displayCandidateCount = 9
+            Global.predictNextWords = false
         }
     }
 
@@ -953,6 +954,146 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: " "), [.selecting("期間")])
         XCTAssertEqual(scorer.context, "あ")
         XCTAssertEqual(scorer.candidates, ["期間", "機関", "帰還"])
+    }
+
+    private final class NextWordScorer: CandidateScorer, @unchecked Sendable {
+        let words: [String]
+        private let lock = NSLock()
+        private var _contexts: [String] = []
+        var contexts: [String] { lock.withLock { _contexts } }
+        init(words: [String]) { self.words = words }
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        func predict(context: String, count: Int, deadline: Date) -> [String]? {
+            lock.withLock { _contexts.append(context) }
+            return Array(words.prefix(count))
+        }
+    }
+
+    /// 続きの予測が届くまで待つ
+    @MainActor private func waitForNextWords(_ ctx: StateMachineTestContext) async {
+        let expectation = expectation(description: "nextWords")
+        let cancellable = ctx.stateMachine.nextWordEvent.sink { words in
+            if !words.isEmpty { expectation.fulfill() }
+        }
+        await fulfillment(of: [expectation], timeout: 2)
+        cancellable.cancel()
+    }
+
+    @MainActor func testPredictNextWords() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        XCTAssertEqual(ctx.stateMachine.nextWords, ["おります。", "ます。"])
+        XCTAssertEqual(scorer.contexts, ["あ"])
+        XCTAssertNil(ctx.stateMachine.nextWordIndex)
+        // Tab で選び始め、続けて押すと次の候補に移る。選んでいる候補は未確定文字列にも出す
+        ctx.step(tabAction, [.selecting("おります。")])
+        XCTAssertEqual(ctx.stateMachine.nextWordIndex, 0)
+        ctx.step(tabAction, [.selecting("ます。")])
+        XCTAssertEqual(ctx.stateMachine.nextWordIndex, 1)
+        // Enter で選んでいる候補を確定する
+        ctx.step(enterAction, [.fixedText("ます。")])
+        XCTAssertNil(ctx.stateMachine.nextWordIndex)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あます。")
+        // 確定したらその続きをまた予測する
+        await waitForNextWords(ctx)
+        XCTAssertEqual(scorer.contexts.last, "あます。")
+    }
+
+    @MainActor func testPredictNextWordsSelectedByArrowKeys() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。", "いる"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        // 上で選び始めると最後の候補から、下で次の候補 (末尾の次は先頭)
+        ctx.step(Action(keyBind: .up, event: generateNSEvent(character: "p", characterIgnoringModifiers: "p", modifierFlags: .control)),
+                 [.selecting("いる")])
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("おります。")])
+        ctx.step(enterAction, [.fixedText("おります。")])
+        await waitForNextWords(ctx)
+        // 下で選び始めると先頭から
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("おります。")])
+    }
+
+    @MainActor func testPredictNextWordsDismissedByOtherKey() async {
+        let scorer = NextWordScorer(words: ["おります。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        // ほかのキーは予測を消して普通に入力する
+        ctx.step(printableKeyEventAction(character: "i"), [.fixedText("い")])
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あい")
+        // 選び始める前のキャンセルは予測を消して、キーはアプリに渡す (Vim などで Esc を食べないように)
+        await waitForNextWords(ctx)
+        ctx.step(cancelAction, returns: false)
+        XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
+        // 選んでいる途中のキャンセルは未確定文字列を消す
+        ctx.step(printableKeyEventAction(character: "u"), [.fixedText("う")])
+        await waitForNextWords(ctx)
+        ctx.step(tabAction, [.selecting("おります。")])
+        ctx.step(cancelAction, [.markedText(MarkedText([]))])
+        XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
+    }
+
+    @MainActor func testPredictNextWordsAsMarkedText() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.stateMachine.showsNextWordAsMarkedText = true
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        // 先頭の候補を薄い未確定文字列としても出す
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        ctx.step(tabAction, [.selecting("おります。")])
+        ctx.step(enterAction, [.fixedText("おります。")])
+        await waitForNextWords(ctx)
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        // 薄い表示のまま Enter を押すと表示どおりに確定する
+        ctx.step(enterAction, [.fixedText("おります。")])
+        await waitForNextWords(ctx)
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        // キャンセルで薄い表示を消す
+        ctx.step(cancelAction, [.markedText(MarkedText([]))])
+        ctx.step(printableKeyEventAction(character: "u"), [.fixedText("う")])
+        await waitForNextWords(ctx)
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        // ほかのキーは薄い表示を消してから普通に入力する
+        ctx.step(printableKeyEventAction(character: "i"), [.markedText(MarkedText([])), .fixedText("い")])
+    }
+
+    @MainActor func testPredictNextWordsDisabled() {
+        let scorer = NextWordScorer(words: ["おります。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        XCTAssertTrue(scorer.contexts.isEmpty)
+        // 予測がないときの Tab はアプリに渡す
+        ctx.step(tabAction, returns: false)
     }
 
     @MainActor func testContextBufferFollowsPassedKeys() {
@@ -2350,6 +2491,31 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: " "), [.selecting("尾")])
         // 変換候補選択中のTabはなにもしない
         ctx.step(tabAction)
+    }
+
+    // 予測入力の候補は上下キーでも選び始められる
+    @MainActor func testSelectCompletionByArrowKeys() throws {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("合図", original: .init(midashi: "あいず", word: "合図")),
+            Candidate("亜鉛", original: .init(midashi: "あえん", word: "亜鉛")),
+        ])
+        // 下は先頭から
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("合図")])
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("亜鉛")])
+        ctx.step(enterAction, [.fixedText("亜鉛")])
+
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("合図", original: .init(midashi: "あいず", word: "合図")),
+            Candidate("亜鉛", original: .init(midashi: "あえん", word: "亜鉛")),
+        ])
+        // 上は末尾から
+        ctx.step(Action(keyBind: .up, event: generateNSEvent(character: "p", characterIgnoringModifiers: "p", modifierFlags: .control)),
+                 [.selecting("亜鉛")])
     }
 
     // 補完候補で変換結果を表示しているときのタブ操作。selectingBackspaceがcancelのとき。

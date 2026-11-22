@@ -130,6 +130,11 @@ struct GeneralView: View {
                         Text("LiveConversionDescription")
                     })
                     .disabled(!settingsViewModel.rerankCandidates)
+                    Toggle(isOn: $settingsViewModel.predictNextWords, label: {
+                        Text("Predict Next Words")
+                        Text("PredictNextWordsDescription")
+                    })
+                    .disabled(!settingsViewModel.rerankCandidates)
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)
