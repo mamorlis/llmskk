@@ -1048,6 +1048,15 @@ final class StateMachineTests: XCTestCase {
         ctx.step(enterAction, [.fixedText("おります。")])
         await waitForNextWords(ctx)
         ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        // 薄い表示のまま Enter を押すと表示どおりに確定する
+        ctx.step(enterAction, [.fixedText("おります。")])
+        await waitForNextWords(ctx)
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        // キャンセルで薄い表示を消す
+        ctx.step(cancelAction, [.markedText(MarkedText([]))])
+        ctx.step(printableKeyEventAction(character: "u"), [.fixedText("う")])
+        await waitForNextWords(ctx)
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
         // ほかのキーは薄い表示を消してから普通に入力する
         ctx.step(printableKeyEventAction(character: "i"), [.markedText(MarkedText([])), .fixedText("い")])
     }

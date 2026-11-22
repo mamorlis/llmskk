@@ -2252,6 +2252,16 @@ extension StateMachine {
                 selectNextWord(0)
                 return true
             }
+            // 先頭の候補を薄い未確定文字列として出しているときは、Enter で表示どおりに確定し、キャンセルで消す
+            if nextWordMarkedTextShown {
+                if action.keyBind == .enter {
+                    fixNextWord(nextWords[0])
+                    return true
+                } else if action.keyBind == .cancel {
+                    clearNextWords()
+                    return true
+                }
+            }
             clearNextWords()
             return nil
         }
