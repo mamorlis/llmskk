@@ -104,6 +104,8 @@ curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf/tree/m
 
 llmskk のバージョンは macSKK とは別に 0.1.0 から数えます（Xcode の MARKETING_VERSION）。設定画面の「ソフトウェアアップデート」と定期的な更新の確認は、このリポジトリの GitHub Releases の最新版を見ます。リリースを作るときは、リリースの名前を `0.2.0` のように数字だけの形にしてください（名前からバージョンを読み取ります）。リリースがまだ 1 つもないあいだは、手動で確認すると取得失敗と表示されます。
 
+定期的な確認は毎月 1 日（その Mac のタイムゾーンの 0 時）に 1 回です（上流の macSKK は 12 時間ごと）。最後に確認した日時を UserDefaults の `lastScheduledUpdateCheck` に残し、その翌月の 1 日を過ぎていたら確認するので、1 日に電源が切れていたりスリープしていたりしても、次に起動したときかスリープから戻ったときに確認します。初めて起動したときは確認せず次の 1 日を待ち、通信に失敗したときは 3 時間後にもう一度試します。計算は `ScheduledUpdateCheck`（`ime/macSKK/UpdateChecker.swift`）、ループは `macSKKApp.setupReleaseFetcher` です。`ime/docs/` は上流の macSKK の説明のままなので 12 時間ごとと書いてあります。
+
 上流の更新を取り込むと MARKETING_VERSION が macSKK の番号で衝突することがあるので、そのときは llmskk の番号を残してください。
 
 リリースの作り方は [RELEASING.md](RELEASING.md) にあります。

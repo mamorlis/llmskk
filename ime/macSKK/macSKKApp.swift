@@ -338,15 +338,34 @@ struct macSKKApp: App {
             fatalError("現在のバージョンが不正な状態です")
         }
         fetchReleaseTask = Task.detached(priority: .low) {
-            var sleepDuration: Duration = .seconds(12 * 60 * 60) // 12時間休み
+            // 毎月 1 日 (この Mac のタイムゾーンで 0 時) を過ぎてから最初の機会に 1 回確認する。
+            // その時刻に電源が切れていたりスリープしていたりしたら、次に起動したときかスリープから戻ったときに確認する。
             while true {
-                try await Task.sleep(for: sleepDuration)
+                let now = Date()
+                let lastChecked: Date
+                if let saved = UserDefaults.app.object(forKey: UserDefaultsKeys.lastScheduledUpdateCheck) as? Date, saved <= now {
+                    lastChecked = saved
+                } else {
+                    // 初めて起動したとき (入れたばかりなので最新のはず) と、時計が戻されて最後の確認が未来になっているときは、
+                    // いまを最後の確認として次の 1 日を待つ
+                    lastChecked = now
+                    UserDefaults.app.set(now, forKey: UserDefaultsKeys.lastScheduledUpdateCheck)
+                }
+                let nextCheck = ScheduledUpdateCheck.nextCheckDate(after: lastChecked)
+                if now < nextCheck {
+                    // 時計やタイムゾーンが変わることもあるので、長くても 6 時間ごとに計算し直す
+                    let wait = min(nextCheck.timeIntervalSince(now), 6 * 60 * 60)
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                // 起動した直後やスリープから戻った直後はネットワークがまだつながっていないことがあるので少し待つ
+                try await Task.sleep(for: .seconds(60))
                 logger.log("スケジュールされていた更新チェックを行います")
                 do {
                     let release = try await settingsViewModel.fetchLatestRelease()
+                    UserDefaults.app.set(Date(), forKey: UserDefaultsKeys.lastScheduledUpdateCheck)
                     if release.version > currentVersion {
                         logger.log("新しいバージョン \(release.version, privacy: .public) が見つかりました")
-                        sleepDuration = .seconds(7 * 24 * 60 * 60) // 1週間休み
                         await sendPushNotificationForRelease(release)
                     } else {
                         logger.log("更新チェックをしましたが新しいバージョンは見つかりませんでした")
@@ -355,8 +374,9 @@ struct macSKKApp: App {
                     logger.log("スケジュールされていた更新チェックがキャンセルされました")
                     break
                 } catch {
-                    // 通信エラーなどでここに来るかも? 次回は成功するかもしれないのでログだけ吐いて続行
+                    // 通信エラーなどでここに来るかも? 次回は成功するかもしれないので、3 時間後にもう一度試す
                     logger.error("更新チェックに失敗しました: \(error)")
+                    try await Task.sleep(for: .seconds(3 * 60 * 60))
                 }
             }
         }
