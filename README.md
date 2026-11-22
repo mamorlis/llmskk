@@ -48,6 +48,12 @@ $LSR -u ~/Library/Input\ Methods/macSKK.app
 $LSR -dump | grep -E "path: .*/(llmskk|macSKK)\.app" | sort -u   # llmskk.app の 1 行だけになっていること
 ```
 
+## バージョンと更新の確認
+
+llmskk のバージョンは macSKK とは別に 0.1.0 から数えます(Xcode の MARKETING_VERSION)。設定画面の「ソフトウェアアップデート」と定期的な更新の確認は、このリポジトリの GitHub Releases の最新版を見ます。リリースを作るときは、リリースの名前を `0.2.0` のように数字だけの形にしてください(名前からバージョンを読み取ります)。リリースがまだ 1 つもないあいだは、手動で確認すると取得失敗と表示されます。
+
+上流の更新を取り込むと MARKETING_VERSION が macSKK の番号で衝突することがあるので、そのときは llmskk の番号を残してください。
+
 ## 上流 macSKK の更新を取り込む
 
 `ime/` は `git subtree` で取り込んでいます。上流の更新は次で反映します。
