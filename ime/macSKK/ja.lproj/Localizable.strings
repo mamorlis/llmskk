@@ -12,7 +12,7 @@
 "SettingsNameCandidateWindow" = "変換候補パネル";
 "SettingsNameKanaRule" = "ローマ字かな変換ルール";
 "SettingsNameDateConversion" = "日付変換";
-"SettingsNameCompletion" = "補完";
+"SettingsNameCompletion" = "動的補完";
 "SettingsNameKeyBinding" = "キーバインド";
 "SettingsNameSoftwareUpdate" = "ソフトウェアアップデート";
 "SettingsNameCloudSync" = "iCloud";
@@ -271,6 +271,6 @@
 
 /* Live conversion */
 "Live Conversion" = "ライブ変換";
-"Predict Next Words" = "続きを予測";
+"Predict Next Words" = "予測入力";
 "PredictNextWordsDescription" = "確定した直後に、まだ打っていない続きの語を言語モデルで予測してパネルに出します。Tab か上下キーで候補を選び、Enter で確定します。ほかのキーを打つと候補は消えます。";
 "LiveConversionDescription" = "入力中の読みを、直前の文章に合わせてその場で漢字かな交じりに変換して表示します。Enter で表示どおりに確定し、スペースではこれまでどおり候補を選べます。";

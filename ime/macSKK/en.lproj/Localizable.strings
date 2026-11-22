@@ -12,7 +12,7 @@
 "SettingsNameCandidateWindow" = "Candidates Panel";
 "SettingsNameKanaRule" = "Romaji-Kana Rule";
 "SettingsNameDateConversion" = "Date Conversion";
-"SettingsNameCompletion" = "Completion";
+"SettingsNameCompletion" = "Dynamic Completion";
 "SettingsNameKeyBinding" = "Key Bindings";
 "SettingsNameSoftwareUpdate" = "Software Update";
 "SettingsNameCloudSync" = "iCloud";
@@ -271,6 +271,6 @@
 
 /* Live conversion */
 "Live Conversion" = "Live Conversion";
-"Predict Next Words" = "Predict Next Words";
+"Predict Next Words" = "Predictive Input";
 "PredictNextWordsDescription" = "Right after you commit text, predicts the words that may come next with the language model and shows them in a panel. Tab or the arrow keys select a candidate and Return commits it. Typing any other key dismisses them.";
 "LiveConversionDescription" = "Converts the reading you are typing into kanji and kana as you type, using the preceding text. Return commits what is shown; Space selects candidates as before.";
