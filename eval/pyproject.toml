@@ -1,7 +1,7 @@
 [project]
-name = "llmskk-p0"
+name = "llmskk-eval"
 version = "0.1.0"
-description = "P0: SKK 辞書候補を変換特化 LLM で並べ替える効果とレイテンシの検証"
+description = "SKK 辞書候補を変換特化 LLM で並べ替えるアルゴリズムの精度とレイテンシの評価"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

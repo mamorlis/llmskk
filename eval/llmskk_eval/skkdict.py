@@ -1,4 +1,4 @@
-"""SKK 辞書の読み込みと検索(P0 では送りなしエントリのみ扱う)。"""
+"""SKK 辞書の読み込みと検索(送りなしエントリのみ扱う)。"""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _parse_candidates(field: str) -> list[str]:
             continue
         word = cand.split(";", 1)[0]  # 注釈を落とす
         if word.startswith("(concat") or word.startswith("(") or not word:
-            continue  # Lisp 式の候補は P0 では扱わない
+            continue  # Lisp 式の候補は扱わない
         if word not in out:
             out.append(word)
     return out

@@ -1,6 +1,6 @@
 """1 問だけ試す: 左文脈と読みを渡すと、辞書順と LLM 並べ替えの結果を並べて表示する。
 
-    uv run python -m llmskk_p0.rerank --dict SKK-JISYO.L --model models/zenz-v3.2-small.patched.gguf "自動販売機に" こうか
+    uv run python -m llmskk_eval.rerank --dict SKK-JISYO.L --model models/zenz-v3.2-small.patched.gguf "自動販売機に" こうか
 """
 
 from __future__ import annotations

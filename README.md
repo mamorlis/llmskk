@@ -4,7 +4,7 @@ SKK の操作モデルに LLM による変換候補の採点を組み合わせ�
 
 - 設計書: https://claude.ai/artifact/XgKK3K15gieqThLfh2upiD
 - [`ime/`](ime/): IME 本体。[macSKK](https://github.com/mtgto/macSKK)(GPL-3.0)を履歴ごと取り込んだもの
-- [`p0/`](p0/): P0 検証。SKK 辞書の候補を変換特化 LLM で並べ替える効果とレイテンシを測る CLI
+- [`eval/`](eval/): 変換候補の並べ替えの評価。SKK 辞書の候補を変換特化 LLM で並べ替えたときの正解率とレイテンシを、自分の文章で測る CLI(アルゴリズムを改善するときに使う。もとは P0 検証用の `p0/`)
 
 ## IME のビルドと導入(開発版)
 
@@ -21,7 +21,7 @@ SKK の操作モデルに LLM による変換候補の採点を組み合わせ�
 
 ```sh
 D=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries
-mkdir -p "$D" && cp p0/dict/SKK-JISYO.L "$D/"   # p0/scripts/fetch_models.sh で取得済みのもの
+mkdir -p "$D" && cp eval/dict/SKK-JISYO.L "$D/"   # eval/scripts/fetch_models.sh で取得済みのもの
 ```
 
 ### 直前の文章に合わせて変換候補を並べ替える

@@ -58,7 +58,7 @@ final class ZenzScorer: @unchecked Sendable {
         var modelParams = llama_model_default_params()
         modelParams.n_gpu_layers = -1
         // zenz の gguf は独自の pre-tokenizer 名を持ち、そのままでは llama.cpp が読めない。
-        // 文字単位 + バイト BPE なので "default" として読ませると同じトークン列になる (p0/scripts/check_tokenizer.py で確認)。
+        // 文字単位 + バイト BPE なので "default" として読ませると同じトークン列になる (eval/scripts/check_tokenizer.py で確認)。
         // 配布されている gguf をそのまま使えるように、ファイルを書き換える代わりに読み込み時に上書きする。
         var overrides = [Self.stringOverride(key: "tokenizer.ggml.pre", value: "default"), llama_model_kv_override()]
         let loaded = overrides.withUnsafeMutableBufferPointer { buffer in
