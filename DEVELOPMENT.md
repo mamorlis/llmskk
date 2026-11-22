@@ -2,11 +2,9 @@
 
 llmskk を自分でビルドしたり、手を入れたりするときの説明です。インストールや機能、設定などの使い方は [README.md](README.md)、リリース（署名・公証した pkg）の作り方は [RELEASING.md](RELEASING.md) にあります。
 
-- 設計書: https://claude.ai/artifact/XgKK3K15gieqThLfh2upiD
-
 ## リポジトリの構成
 
-- [`ime/`](ime/): IME 本体。[macSKK](https://github.com/mtgto/macSKK) (GPL-3.0) を履歴ごと取り込んだもの（[上流の更新を取り込む](#上流-macskk-の更新を取り込む)）
+- [`ime/`](ime/): IME 本体。[macSKK](https://github.com/mtgto/macSKK) (GPL-3.0-or-later) を履歴ごと取り込んだもの（[上流の更新を取り込む](#上流-macskk-の更新を取り込む)）
 - [`eval/`](eval/): 変換候補の並べ替えの評価。SKK 辞書の候補を変換特化 LLM で並べ替えたときの正解率とレイテンシを、自分の文章で測る CLI（アルゴリズムを改善するときに使う。もとは P0 検証用の `p0/`）
 - [`release/`](release/): 署名・公証した pkg を作るスクリプト（[RELEASING.md](RELEASING.md)）
 - [`.github/workflows/`](.github/workflows/): CI の `test`（[テストと CI](#テストと-ci)）と、リリース用の `release`

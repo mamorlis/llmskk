@@ -99,7 +99,7 @@ Hugging Face で配布されている zenz の gguf ファイルはそのまま�
 
 ## ライセンス
 
-GPL-3.0。`ime/` 以下は macSKK の著作権表示とライセンスに従います。IME が使う llama.cpp (MIT) と、それに含まれるソフトウェアのライセンス表示は、llmskk.app に同梱の `Credits.rtf`（ソースでは `ime/macSKK/Credits.rtf`）の末尾にあります。言語モデル zenz（作者は Miwa-Keita さん、ライセンスは CC BY-SA 4.0）は同梱していません。
+GPL-3.0-or-later。`ime/` 以下は macSKK の著作権表示とライセンスに従います。IME が使う llama.cpp (MIT) と、それに含まれるソフトウェアのライセンス表示は、llmskk.app に同梱の `Credits.rtf`（ソースでは `ime/macSKK/Credits.rtf`）の末尾にあります。言語モデル zenz（作者は Miwa-Keita さん、ライセンスは CC BY-SA 4.0）は同梱していません。
 
 ## 開発に参加する方へ
 
