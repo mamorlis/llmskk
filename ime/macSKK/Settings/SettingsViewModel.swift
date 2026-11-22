@@ -171,6 +171,11 @@ final class SettingsViewModel: ObservableObject {
     @Published var rerankCandidates: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
+
+    /// Models フォルダに置いたモデルを読み込み直す
+    func reloadCandidateScorer() {
+        CandidateScorerLoader.update(enabled: rerankCandidates)
+    }
     /// 利用可能なキーバインディングのセットの種類
     @Published var keyBindingSets: [KeyBindingSet]
     /// 現在選択中のキーバインディングのセット

@@ -262,5 +262,9 @@
 "CandidateScorerStatusDisabled" = "Candidates are shown in dictionary order.";
 "CandidateScorerStatusLoading" = "Loading the model…";
 "CandidateScorerStatusReady %@" = "Reranking with %@. Candidates you have chosen before are preferred.";
-"CandidateScorerStatusModelNotFound" = "No model found. Put a zenz gguf file in ~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models and turn this setting off and on again.";
-"CandidateScorerStatusFailed" = "Failed to load the model. Check that the file is not broken and that its pre-tokenizer has been patched (*.patched.gguf).";
+"CandidateScorerStatusModelNotFound" = "No model found. Click Download Model, put the downloaded file into the folder opened by Open Models Folder, and click Reload Model.";
+"CandidateScorerStatusFailed" = "Failed to load the model. Make sure the download finished, then put the file in again.";
+"Download Model" = "Download Model";
+"Open Models Folder" = "Open Models Folder";
+"Reload Model" = "Reload Model";
+"ZenzModelCredit" = "The model is [zenz v3.2 small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) by Miwa-Keita, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It is not bundled with llmskk and is downloaded from Hugging Face.";

@@ -23,11 +23,23 @@ enum CandidateScorerStatus: Equatable {
  *
  * モデルは "~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models" に置いた
  * gguf ファイル (名前順で最初のもの) を使う。読み込みは別スレッドで行い、終わるまでは辞書順のまま変換する。
+ *
+ * IME 本体はネットワークに接続しない (入力した文字を扱うプロセスなので)。モデルは利用者がブラウザでダウンロードして置く。
  */
 @MainActor enum CandidateScorerLoader {
     static let status = CurrentValueSubject<CandidateScorerStatus, Never>(.disabled)
     /// 読み込み中に設定が変わったとき、古い読み込み結果を捨てるための番号
     private static var generation = 0
+
+    /// zenz v3.2 small (CC BY-SA 4.0) の gguf。設定画面の「モデルをダウンロード」でブラウザに開く
+    static let modelDownloadURL = URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf")!
+
+    /// Models フォルダがなければ作って、その URL を返す
+    static func prepareModelsDirectory() -> URL? {
+        guard let directory = try? modelsDirectoryURL() else { return nil }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
 
     static func modelsDirectoryURL() throws -> URL {
         try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
@@ -58,9 +70,7 @@ enum CandidateScorerStatus: Equatable {
         guard let url = findModel() else {
             logger.log("変換候補を並べ替えるモデルが見つかりません")
             // 置き場所がわかるように空のフォルダを作っておく
-            if let directory = try? modelsDirectoryURL() {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            }
+            _ = prepareModelsDirectory()
             Global.candidateRanker.scorer = nil
             status.send(.modelNotFound)
             return

@@ -12,7 +12,7 @@ import os
  * プロンプト部分は一度だけ計算して KV キャッシュを全候補で共有し、候補はまとめて 1 回のバッチで計算する。
  * 締め切りを過ぎたら計算を打ち切って nil を返す。
  *
- * zenz の gguf は独自の pre-tokenizer 名を持つので、`p0/scripts/fetch_models.sh` で書き換えたもの (*.patched.gguf) を使うこと。
+ * zenz の gguf は Hugging Face で配布されているものをそのまま使える (pre-tokenizer 名は読み込み時に上書きする)。
  */
 final class ZenzScorer: CandidateScorer, @unchecked Sendable {
     enum LoadError: Error {
@@ -50,7 +50,15 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
         _ = Self.backendInit
         var modelParams = llama_model_default_params()
         modelParams.n_gpu_layers = -1
-        guard let model = llama_model_load_from_file(modelURL.path, modelParams) else {
+        // zenz の gguf は独自の pre-tokenizer 名を持ち、そのままでは llama.cpp が読めない。
+        // 文字単位 + バイト BPE なので "default" として読ませると同じトークン列になる (p0/scripts/check_tokenizer.py で確認)。
+        // 配布されている gguf をそのまま使えるように、ファイルを書き換える代わりに読み込み時に上書きする。
+        var overrides = [Self.stringOverride(key: "tokenizer.ggml.pre", value: "default"), llama_model_kv_override()]
+        let loaded = overrides.withUnsafeMutableBufferPointer { buffer in
+            modelParams.kv_overrides = UnsafePointer(buffer.baseAddress)
+            return llama_model_load_from_file(modelURL.path, modelParams)
+        }
+        guard let model = loaded else {
             throw LoadError.model(modelURL)
         }
         maxSequences = maxCandidates + 1
@@ -83,6 +91,20 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
     deinit {
         llama_free(context)
         llama_model_free(model)
+    }
+
+    /// 文字列型のメタデータを上書きする指定
+    private static func stringOverride(key: String, value: String) -> llama_model_kv_override {
+        var override = llama_model_kv_override()
+        override.tag = LLAMA_KV_OVERRIDE_TYPE_STR
+        withUnsafeMutableBytes(of: &override.key) { copyCString(key, to: $0) }
+        withUnsafeMutableBytes(of: &override.val_str) { copyCString(value, to: $0) }
+        return override
+    }
+
+    private static func copyCString(_ string: String, to buffer: UnsafeMutableRawBufferPointer) {
+        let bytes = Array(string.utf8.prefix(buffer.count - 1)) + [0]
+        buffer.copyBytes(from: bytes)
     }
 
     /// zenz に渡すプロンプト。左文脈が空のときは文脈の区切りを付けない

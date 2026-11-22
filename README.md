@@ -28,14 +28,15 @@ mkdir -p "$D" && cp p0/dict/SKK-JISYO.L "$D/"   # p0/scripts/fetch_models.sh で
 
 変換特化の言語モデル [zenz](https://huggingface.co/Miwa-Keita)(CC-BY-SA 4.0)を [llama.cpp](https://github.com/ggml-org/llama.cpp)(MIT)で動かし、直前に確定した文字列(最大 40 文字)をもとに辞書の候補を並べ替えます。llama.cpp は公式リリースの xcframework を `ime/LlamaFramework` の Swift Package から使うので、初回のビルド時に Xcode が自動でダウンロードします。
 
-モデルは次のフォルダに置きます。gguf の pre-tokenizer を書き換えたもの(`p0/scripts/fetch_models.sh` が作る `*.patched.gguf`)が必要です。フォルダに gguf が複数あるときは名前順で最初のものを使います。
+モデルは設定画面の「一般」の一番下から入れます。
 
-```sh
-M=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models
-mkdir -p "$M" && cp p0/models/zenz-v3.2-small.patched.gguf "$M/"
-```
+1. 「モデルをダウンロード」を押すと、ブラウザで zenz v3.2 small(約 74 MB)のダウンロードが始まる
+2. 「Models フォルダを開く」で開いたフォルダ(`~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models`)に、ダウンロードしたファイルを入れる
+3. 「読み込み直す」を押す
 
-IME の設定画面の「一般」にある「直前の文章に合わせて変換候補を並べ替える」で切り替えます(初期値はオン)。モデルを置いたあとは、一度オフにしてからオンに戻すと読み込みます。選んだことのある候補(ユーザー辞書にあるもの)には加点したうえで並べ替えます。直前の文章がないときはユーザー辞書の順序のまま先頭に固定します。採点が 50 ms 以内に終わらないときは辞書順で表示します。確定した文字列はメモリ上にだけ持ち、ディスクには書きません。
+Hugging Face で配布されている gguf をそのまま使えます(pre-tokenizer 名は読み込み時に上書きします)。フォルダに gguf が複数あるときは名前順で最初のものを使います。IME 本体は入力した文字を扱うプロセスなのでネットワークに接続せず、ダウンロードはブラウザに任せています。
+
+IME の設定画面の「一般」にある「直前の文章に合わせて変換候補を並べ替える」で切り替えます(初期値はオン)。選んだことのある候補(ユーザー辞書にあるもの)には加点したうえで並べ替えます。直前の文章がないときはユーザー辞書の順序のまま先頭に固定します。採点が 50 ms 以内に終わらないときは辞書順で表示します。確定した文字列はメモリ上にだけ持ち、ディスクには書きません。
 
 識別子は `io.github.mamorlis.inputmethod.llmskk` なので、リリース版 macSKK と並べて入れても設定や辞書は共有しません。
 
