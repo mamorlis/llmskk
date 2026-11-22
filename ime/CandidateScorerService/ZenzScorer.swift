@@ -14,7 +14,7 @@ import os
  *
  * zenz の gguf は Hugging Face で配布されているものをそのまま使える (pre-tokenizer 名は読み込み時に上書きする)。
  */
-final class ZenzScorer: CandidateScorer, @unchecked Sendable {
+final class ZenzScorer: @unchecked Sendable {
     enum LoadError: Error {
         case model(URL)
         case context
@@ -26,6 +26,13 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
     private static let contextTag = "\u{EE02}"
 
     private static let backendInit: Void = {
+        // llama.cpp の警告とエラーを os_log に流す (標準エラー出力は XPC サービスでは見えない)
+        llama_log_set({ level, text, _ in
+            guard level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR, let text else { return }
+            let message = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+            // 締め切りで打ち切ったときも llama.cpp はエラーとして出す (compute status 1 = 打ち切り) ので、情報として出す
+            logger.info("llama.cpp: \(message, privacy: .public)")
+        }, nil)
         llama_backend_init()
     }()
 
@@ -88,6 +95,17 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
         }, Unmanaged.passUnretained(self).toOpaque())
     }
 
+    /// llama.cpp が使える計算装置 (Metal の GPU など) の一覧。ログに出して GPU が使えているか確かめる
+    static func deviceDescriptions() -> [String] {
+        _ = backendInit
+        return (0..<ggml_backend_dev_count()).compactMap { index in
+            guard let device = ggml_backend_dev_get(index) else { return nil }
+            let name = ggml_backend_dev_name(device).map { String(cString: $0) } ?? "?"
+            let description = ggml_backend_dev_description(device).map { String(cString: $0) } ?? ""
+            return "\(name) (\(description))"
+        }
+    }
+
     deinit {
         llama_free(context)
         llama_model_free(model)
@@ -108,15 +126,22 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
     }
 
     /// zenz に渡すプロンプト。左文脈が空のときは文脈の区切りを付けない
-    static func prompt(context: String, yomi: String) -> String {
-        let kana = yomi.toKatakana()
+    static func prompt(context: String, kana: String) -> String {
         if context.isEmpty {
             return inputTag + kana + outputTag
         }
         return contextTag + context + inputTag + kana + outputTag
     }
 
-    func score(context leftContext: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
+    /**
+     * - Parameters:
+     *   - leftContext: 左文脈 (直前に確定した文字列)。空文字列のこともある。
+     *   - kana: 読み (カタカナ)。送りありのときは送り仮名を含む。
+     *   - candidates: 採点する変換候補の表記
+     *   - deadline: この時刻までに終わらなければ nil を返す
+     * - Returns: candidates と同じ長さの対数尤度の配列
+     */
+    func score(context leftContext: String, kana: String, candidates: [String], deadline: Date) -> [Double]? {
         guard !candidates.isEmpty, candidates.count < maxSequences else {
             logger.info("採点しません: 候補数 \(candidates.count)")
             return nil
@@ -132,7 +157,7 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
         self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
         defer { self.deadline.withLock { $0 = .infinity } }
 
-        let prompt = tokenize(Self.prompt(context: leftContext, yomi: yomi))
+        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana))
         let candidateTokens = candidates.map { tokenize($0) + [eos] }
         let total = candidateTokens.reduce(0) { $0 + $1.count }
         guard !prompt.isEmpty, prompt.count + total <= maxBatch else {

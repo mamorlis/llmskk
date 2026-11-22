@@ -4,7 +4,7 @@
 
 // llama.cpp 公式リリースの xcframework (MIT License) を llmskk から使うためのパッケージ。
 // 更新するときは url のタグと checksum (zip の SHA-256。`swift package compute-checksum` で計算できる) を書き換える。
-// API が変わることがあるので、更新したら ZenzScorer.swift がビルドできるか確かめること。
+// API が変わることがあるので、更新したら CandidateScorerService/ZenzScorer.swift がビルドできるか確かめること。
 
 import PackageDescription
 

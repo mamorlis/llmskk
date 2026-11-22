@@ -71,6 +71,12 @@
 		CE313A1F2AF5213700A49142 /* Candidate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE313A1E2AF5213700A49142 /* Candidate.swift */; };
 		A1B2C3D4E5F6071829304A02 /* CandidateRanker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */; };
 		A1B2C3D4E5F6071829304B02 /* ZenzScorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */; };
+		A1B2C3D4E5F6071829304D08 /* CandidateScorerServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D03 /* CandidateScorerServiceProtocol.swift */; };
+		A1B2C3D4E5F6071829304D09 /* CandidateScorerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D04 /* CandidateScorerService.swift */; };
+		A1B2C3D4E5F6071829304D0A /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D05 /* main.swift */; };
+		A1B2C3D4E5F6071829304D0C /* CandidateScorerServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D03 /* CandidateScorerServiceProtocol.swift */; };
+		A1B2C3D4E5F6071829304D0D /* CandidateScorerService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D01 /* CandidateScorerService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F6071829304D1A /* XPCCandidateScorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D19 /* XPCCandidateScorer.swift */; };
 		A1B2C3D4E5F6071829304B04 /* CandidateScorerLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */; };
 		A1B2C3D4E5F6071829304B07 /* LlamaFramework in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071829304B06 /* LlamaFramework */; };
 		CE3926303094D54B005C00D5 /* UserDictSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE39262F3094D54B005C00D5 /* UserDictSyncRecord.swift */; };
@@ -230,6 +236,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A1B2C3D4E5F6071829304D15 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE5ECF2A2957034B00E7BE7D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D4E5F6071829304D11;
+			remoteInfo = CandidateScorerService;
+		};
 		CE5ECF442957034D00E7BE7D /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CE5ECF2A2957034B00E7BE7D /* Project object */;
@@ -262,6 +275,7 @@
 			files = (
 				CEF3D87D2B9EF0C000BD1D3A /* SKKServClient.xpc in Embed XPC Services */,
 				CED7CA352A8394F7004EF988 /* FetchUpdateService.xpc in Embed XPC Services */,
+				A1B2C3D4E5F6071829304D0D /* CandidateScorerService.xpc in Embed XPC Services */,
 			);
 			name = "Embed XPC Services";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -322,6 +336,13 @@
 		A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateRanker.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenzScorer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateScorerLoader.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304D01 /* CandidateScorerService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = CandidateScorerService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F6071829304D03 /* CandidateScorerServiceProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateScorerServiceProtocol.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304D04 /* CandidateScorerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateScorerService.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304D05 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304D06 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304D07 /* CandidateScorerService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CandidateScorerService.entitlements; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304D19 /* XPCCandidateScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XPCCandidateScorer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304B05 /* LlamaFramework */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = LlamaFramework; sourceTree = "<group>"; };
 		CE39262F3094D54B005C00D5 /* UserDictSyncRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDictSyncRecord.swift; sourceTree = "<group>"; };
 		CE3926313094D54E005C00D5 /* UserDictSyncRecord+CloudKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserDictSyncRecord+CloudKit.swift"; sourceTree = "<group>"; };
@@ -491,6 +512,14 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A1B2C3D4E5F6071829304D0F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F6071829304B07 /* LlamaFramework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CE04E8873017BB3000310428 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -504,7 +533,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				CE496C982B440CDA001C623C /* libiconv.tbd in Frameworks */,
-				A1B2C3D4E5F6071829304B07 /* LlamaFramework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -533,6 +561,19 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A1B2C3D4E5F6071829304D02 /* CandidateScorerService */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6071829304D03 /* CandidateScorerServiceProtocol.swift */,
+				A1B2C3D4E5F6071829304D04 /* CandidateScorerService.swift */,
+				A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */,
+				A1B2C3D4E5F6071829304D05 /* main.swift */,
+				A1B2C3D4E5F6071829304D06 /* Info.plist */,
+				A1B2C3D4E5F6071829304D07 /* CandidateScorerService.entitlements */,
+			);
+			path = CandidateScorerService;
+			sourceTree = "<group>";
+		};
 		CE00FCCD2C30E99300AC6EEB /* KeyBinding */ = {
 			isa = PBXGroup;
 			children = (
@@ -589,6 +630,7 @@
 				CE5ECF342957034B00E7BE7D /* macSKK */,
 				A1B2C3D4E5F6071829304B05 /* LlamaFramework */,
 				CED7CA2A2A8394F7004EF988 /* FetchUpdateService */,
+				A1B2C3D4E5F6071829304D02 /* CandidateScorerService */,
 				CEF3D8722B9EF0C000BD1D3A /* SKKServClient */,
 				CE5ECF462957034D00E7BE7D /* macSKKTests */,
 				CE04E8BE3018C7B000310428 /* SKKServClientTests */,
@@ -607,6 +649,7 @@
 				CE5ECF322957034B00E7BE7D /* llmskk.app */,
 				CE5ECF432957034D00E7BE7D /* macSKKTests.xctest */,
 				CED7CA292A8394F7004EF988 /* FetchUpdateService.xpc */,
+				A1B2C3D4E5F6071829304D01 /* CandidateScorerService.xpc */,
 				CEF3D8712B9EF0C000BD1D3A /* SKKServClient.xpc */,
 				CE04E88A3017BB3000310428 /* SKKServClientTests.xctest */,
 			);
@@ -628,8 +671,8 @@
 				CEE2D9762A99FE1B00A4CD76 /* Word.swift */,
 				CE313A1E2AF5213700A49142 /* Candidate.swift */,
 				A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */,
-				A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */,
 				A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */,
+				A1B2C3D4E5F6071829304D19 /* XPCCandidateScorer.swift */,
 				CEFC174A2E53600600037468 /* Completion.swift */,
 				CE84A3EA295DA715009394C4 /* Dict.swift */,
 				CE39264F3096F044005C00D5 /* SearchableDict.swift */,
@@ -900,6 +943,26 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A1B2C3D4E5F6071829304D11 /* CandidateScorerService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4E5F6071829304D12 /* Build configuration list for PBXNativeTarget "CandidateScorerService" */;
+			buildPhases = (
+				A1B2C3D4E5F6071829304D0E /* Sources */,
+				A1B2C3D4E5F6071829304D0F /* Frameworks */,
+				A1B2C3D4E5F6071829304D10 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CandidateScorerService;
+			packageProductDependencies = (
+				A1B2C3D4E5F6071829304B06 /* LlamaFramework */,
+			);
+			productName = CandidateScorerService;
+			productReference = A1B2C3D4E5F6071829304D01 /* CandidateScorerService.xpc */;
+			productType = "com.apple.product-type.xpc-service";
+		};
 		CE04E8893017BB3000310428 /* SKKServClientTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CE04E8903017BB3000310428 /* Build configuration list for PBXNativeTarget "SKKServClientTests" */;
@@ -933,11 +996,11 @@
 			);
 			dependencies = (
 				CED7CA342A8394F7004EF988 /* PBXTargetDependency */,
+				A1B2C3D4E5F6071829304D16 /* PBXTargetDependency */,
 				CEF3D87C2B9EF0C000BD1D3A /* PBXTargetDependency */,
 			);
 			name = macSKK;
 			packageProductDependencies = (
-				A1B2C3D4E5F6071829304B06 /* LlamaFramework */,
 			);
 			productName = macSKK;
 			productReference = CE5ECF322957034B00E7BE7D /* llmskk.app */;
@@ -1019,6 +1082,9 @@
 					CED7CA282A8394F7004EF988 = {
 						CreatedOnToolsVersion = 14.3.1;
 					};
+					A1B2C3D4E5F6071829304D11 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 					CEF3D8702B9EF0C000BD1D3A = {
 						CreatedOnToolsVersion = 15.3;
 					};
@@ -1041,6 +1107,7 @@
 				CE5ECF312957034B00E7BE7D /* macSKK */,
 				CE5ECF422957034D00E7BE7D /* macSKKTests */,
 				CED7CA282A8394F7004EF988 /* FetchUpdateService */,
+				A1B2C3D4E5F6071829304D11 /* CandidateScorerService */,
 				CEF3D8702B9EF0C000BD1D3A /* SKKServClient */,
 				CE04E8893017BB3000310428 /* SKKServClientTests */,
 			);
@@ -1048,6 +1115,13 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A1B2C3D4E5F6071829304D10 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CE04E8883017BB3000310428 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1135,6 +1209,17 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A1B2C3D4E5F6071829304D0E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F6071829304D08 /* CandidateScorerServiceProtocol.swift in Sources */,
+				A1B2C3D4E5F6071829304D09 /* CandidateScorerService.swift in Sources */,
+				A1B2C3D4E5F6071829304B02 /* ZenzScorer.swift in Sources */,
+				A1B2C3D4E5F6071829304D0A /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CE04E8863017BB3000310428 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1234,8 +1319,9 @@
 				CE97887B2A9B93EB00F9B196 /* DirectModeView.swift in Sources */,
 				CE313A1F2AF5213700A49142 /* Candidate.swift in Sources */,
 				A1B2C3D4E5F6071829304A02 /* CandidateRanker.swift in Sources */,
-				A1B2C3D4E5F6071829304B02 /* ZenzScorer.swift in Sources */,
 				A1B2C3D4E5F6071829304B04 /* CandidateScorerLoader.swift in Sources */,
+				A1B2C3D4E5F6071829304D1A /* XPCCandidateScorer.swift in Sources */,
+				A1B2C3D4E5F6071829304D0C /* CandidateScorerServiceProtocol.swift in Sources */,
 				CE6DBA8F2A845E8B00F5A227 /* ReleaseVersion.swift in Sources */,
 				CEB088902A7F73B400EFD1E3 /* Pasteboard.swift in Sources */,
 				CE1B006C2BA54D9800C830FD /* SKKServService.swift in Sources */,
@@ -1360,6 +1446,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A1B2C3D4E5F6071829304D16 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D4E5F6071829304D11 /* CandidateScorerService */;
+			targetProxy = A1B2C3D4E5F6071829304D15 /* PBXContainerItemProxy */;
+		};
 		CE5ECF452957034D00E7BE7D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = CE5ECF312957034B00E7BE7D /* macSKK */;
@@ -1390,6 +1481,52 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		A1B2C3D4E5F6071829304D13 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CandidateScorerService/CandidateScorerService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CandidateScorerService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CandidateScorerService;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.CandidateScorerService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		A1B2C3D4E5F6071829304D14 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CandidateScorerService/CandidateScorerService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CandidateScorerService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CandidateScorerService;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.CandidateScorerService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
 		CE04E88E3017BB3000310428 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1719,6 +1856,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A1B2C3D4E5F6071829304D12 /* Build configuration list for PBXNativeTarget "CandidateScorerService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F6071829304D13 /* Debug */,
+				A1B2C3D4E5F6071829304D14 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		CE04E8903017BB3000310428 /* Build configuration list for PBXNativeTarget "SKKServClientTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

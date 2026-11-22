@@ -19,10 +19,11 @@ enum CandidateScorerStatus: Equatable {
 }
 
 /**
- * zenz のモデルを読み込んで ``Global/candidateRanker`` に設定する。
+ * zenz のモデルを採点サービスに読み込ませ、その採点器を ``Global/candidateRanker`` に設定する。
  *
  * モデルは "~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models" に置いた
- * gguf ファイル (名前順で最初のもの) を使う。読み込みは別スレッドで行い、終わるまでは辞書順のまま変換する。
+ * gguf ファイル (名前順で最初のもの) を使う。モデルは XPC サービス (CandidateScorerService) で読み込んで動かし、
+ * 読み込みが終わるまでやサービスが落ちたときは辞書順のまま変換する。
  *
  * IME 本体はネットワークに接続しない (入力した文字を扱うプロセスなので)。モデルは利用者がブラウザでダウンロードして置く。
  */
@@ -75,23 +76,24 @@ enum CandidateScorerStatus: Equatable {
             status.send(.modelNotFound)
             return
         }
-        status.send(.loading)
-        let maxCandidates = Global.candidateRanker.policy.maxCandidates
-        Task.detached(priority: .utility) {
-            let result = Result { try ZenzScorer(modelURL: url, maxCandidates: maxCandidates) }
-            await MainActor.run {
+        let name = url.lastPathComponent
+        let scorer = XPCCandidateScorer(modelURL: url, maxCandidates: Global.candidateRanker.policy.maxCandidates) { state in
+            Task { @MainActor in
                 guard current == generation else { return }
-                switch result {
-                case .success(let scorer):
-                    Global.candidateRanker.scorer = scorer
-                    status.send(.ready(url.lastPathComponent))
-                    logger.log("変換候補を並べ替えるモデル \(url.lastPathComponent, privacy: .public) を読み込みました")
-                case .failure(let error):
-                    Global.candidateRanker.scorer = nil
+                switch state {
+                case .loading:
+                    status.send(.loading)
+                case .ready:
+                    status.send(.ready(name))
+                    logger.log("変換候補を並べ替えるモデル \(name, privacy: .public) を読み込みました")
+                case .failed(let reason):
                     status.send(.failed)
-                    logger.error("変換候補を並べ替えるモデルの読み込みに失敗しました: \(String(describing: error), privacy: .public)")
+                    logger.error("変換候補を並べ替えるモデルの読み込みに失敗しました: \(reason, privacy: .public)")
                 }
             }
         }
+        // 読み込みが終わるまでは採点器が nil を返すので辞書順のまま変換する
+        Global.candidateRanker.scorer = scorer
+        scorer.load()
     }
 }
