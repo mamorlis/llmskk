@@ -167,6 +167,10 @@ final class SettingsViewModel: ObservableObject {
     @Published var selectCandidateKeys: String
     /// 一般辞書を補完で検索するか？
     @Published var findCompletionFromAllDicts: Bool
+    /// 左文脈を使って変換候補を並べ替えるか？
+    @Published var rerankCandidates: Bool
+    /// 変換候補を並べ替えるモデルの状態
+    @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
     /// 利用可能なキーバインディングのセットの種類
     @Published var keyBindingSets: [KeyBindingSet]
     /// 現在選択中のキーバインディングのセット
@@ -291,6 +295,7 @@ final class SettingsViewModel: ObservableObject {
             overridesAnnotationBackgroundColor = false
         }
         findCompletionFromAllDicts = UserDefaults.app.bool(forKey: UserDefaultsKeys.findCompletionFromAllDicts)
+        rerankCandidates = UserDefaults.app.bool(forKey: UserDefaultsKeys.rerankCandidates)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -357,6 +362,7 @@ final class SettingsViewModel: ObservableObject {
         Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
         Global.candidateListDirection.send(candidateListDirection)
         Global.findCompletionFromAllDicts = findCompletionFromAllDicts
+        CandidateScorerLoader.update(enabled: rerankCandidates)
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -681,6 +687,16 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(findCompletionFromAllDicts, forKey: UserDefaultsKeys.findCompletionFromAllDicts)
             Global.findCompletionFromAllDicts = findCompletionFromAllDicts
             logger.log("一般の辞書を使って補完するかを\(findCompletionFromAllDicts)に変更しました")
+        }.store(in: &cancellables)
+
+        $rerankCandidates.dropFirst().sink { rerankCandidates in
+            UserDefaults.app.set(rerankCandidates, forKey: UserDefaultsKeys.rerankCandidates)
+            CandidateScorerLoader.update(enabled: rerankCandidates)
+            logger.log("左文脈で変換候補を並べ替えるかを\(rerankCandidates)に変更しました")
+        }.store(in: &cancellables)
+
+        CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
+            self?.candidateScorerStatus = status
         }.store(in: &cancellables)
 
         $keyBindingSets.dropFirst().sink { keyBindingSets in
@@ -1104,6 +1120,8 @@ final class SettingsViewModel: ObservableObject {
             fixedCompletionByPeriod = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.findCompletionFromAllDicts:
             findCompletionFromAllDicts = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.rerankCandidates:
+            rerankCandidates = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1257,6 +1275,7 @@ final class SettingsViewModel: ObservableObject {
             enableCompletion: false)
         selectCandidateKeys = SelectCandidateKeys.default
         findCompletionFromAllDicts = false
+        rerankCandidates = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false

@@ -18,6 +18,19 @@ D=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dict
 mkdir -p "$D" && cp p0/dict/SKK-JISYO.L "$D/"   # p0/scripts/fetch_models.sh で取得済みのもの
 ```
 
+### 直前の文章に合わせて変換候補を並べ替える
+
+変換特化の言語モデル [zenz](https://huggingface.co/Miwa-Keita)(CC-BY-SA 4.0)を [llama.cpp](https://github.com/ggml-org/llama.cpp)(MIT)で動かし、直前に確定した文字列(最大 40 文字)をもとに辞書の候補を並べ替えます。llama.cpp は公式リリースの xcframework を `ime/LlamaFramework` の Swift Package から使うので、初回のビルド時に Xcode が自動でダウンロードします。
+
+モデルは次のフォルダに置きます。gguf の pre-tokenizer を書き換えたもの(`p0/scripts/fetch_models.sh` が作る `*.patched.gguf`)が必要です。フォルダに gguf が複数あるときは名前順で最初のものを使います。
+
+```sh
+M=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models
+mkdir -p "$M" && cp p0/models/zenz-v3.2-small.patched.gguf "$M/"
+```
+
+IME の設定画面の「一般」にある「直前の文章に合わせて変換候補を並べ替える」で切り替えます(初期値はオン)。モデルを置いたあとは、一度オフにしてからオンに戻すと読み込みます。ユーザー辞書にある候補は学習した順序のまま先頭に残り、採点が 50 ms 以内に終わらないときは辞書順で表示します。確定した文字列はメモリ上にだけ持ち、ディスクには書きません。
+
 識別子は `io.github.mamorlis.inputmethod.llmskk` なので、リリース版 macSKK と並べて入れても設定や辞書は共有しません。
 
 **注意:** 同じ識別子のアプリを別の名前で 2 つ入れると、入力ソースが増え続けることがあります(以前の開発版を `macSKK.app` として入れていた場合など)。入れ替える前に古いアプリを消し、macOS の登録も外してください。

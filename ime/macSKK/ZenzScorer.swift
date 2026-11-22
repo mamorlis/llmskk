@@ -1,0 +1,212 @@
+// SPDX-FileCopyrightText: 2026 Mamoru Komachi
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+import llama
+import os
+
+/**
+ * zenz (かな漢字変換に特化した GPT-2) で変換候補を採点する。
+ *
+ * プロンプトは「U+EE02 左文脈 U+EE00 読み(カタカナ) U+EE01」で、続けて候補と文末記号を置いたときの対数尤度を返す。
+ * プロンプト部分は一度だけ計算して KV キャッシュを全候補で共有し、候補はまとめて 1 回のバッチで計算する。
+ * 締め切りを過ぎたら計算を打ち切って nil を返す。
+ *
+ * zenz の gguf は独自の pre-tokenizer 名を持つので、`p0/scripts/fetch_models.sh` で書き換えたもの (*.patched.gguf) を使うこと。
+ */
+final class ZenzScorer: CandidateScorer, @unchecked Sendable {
+    enum LoadError: Error {
+        case model(URL)
+        case context
+    }
+
+    /// zenz の区切り文字 (Unicode 私用領域)
+    private static let inputTag = "\u{EE00}"
+    private static let outputTag = "\u{EE01}"
+    private static let contextTag = "\u{EE02}"
+
+    private static let backendInit: Void = {
+        llama_backend_init()
+    }()
+
+    private let model: OpaquePointer
+    private let context: OpaquePointer
+    private let vocab: OpaquePointer
+    private let eos: llama_token
+    private let nVocab: Int
+    private let maxSequences: Int
+    private let maxBatch: Int
+    /// score を同時に 1 つしか走らせないためのロック
+    private let lock = NSLock()
+    /// 打ち切りの時刻 (timeIntervalSinceReferenceDate)。abort コールバックから読むので score のロックとは分ける
+    private let deadline = OSAllocatedUnfairLock<TimeInterval>(initialState: .infinity)
+
+    /**
+     * - Parameters:
+     *   - modelURL: gguf ファイル
+     *   - maxCandidates: 一度に採点する候補の最大数。これを超えた分は採点しない (nil を返す)
+     */
+    init(modelURL: URL, maxCandidates: Int = 20) throws {
+        _ = Self.backendInit
+        var modelParams = llama_model_default_params()
+        modelParams.n_gpu_layers = -1
+        guard let model = llama_model_load_from_file(modelURL.path, modelParams) else {
+            throw LoadError.model(modelURL)
+        }
+        maxSequences = maxCandidates + 1
+        maxBatch = 1024
+        var contextParams = llama_context_default_params()
+        contextParams.n_ctx = UInt32(maxBatch)
+        contextParams.n_batch = UInt32(maxBatch)
+        contextParams.n_ubatch = UInt32(maxBatch)
+        contextParams.n_seq_max = UInt32(maxSequences)
+        // プロンプト部分の KV を全候補で共有するため
+        contextParams.kv_unified = true
+        guard let context = llama_init_from_model(model, contextParams) else {
+            llama_model_free(model)
+            throw LoadError.context
+        }
+        self.model = model
+        self.context = context
+        vocab = llama_model_get_vocab(model)
+        nVocab = Int(llama_vocab_n_tokens(vocab))
+        // zenz の文末記号は "</s>" で、llama_vocab_eos が返すものとは違う
+        let eosTokens = Self.tokenize(vocab: vocab, "</s>")
+        eos = eosTokens.count == 1 ? eosTokens[0] : llama_vocab_eos(vocab)
+        llama_set_abort_callback(context, { data in
+            guard let data else { return false }
+            let scorer = Unmanaged<ZenzScorer>.fromOpaque(data).takeUnretainedValue()
+            return Date.timeIntervalSinceReferenceDate > scorer.deadline.withLock { $0 }
+        }, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    deinit {
+        llama_free(context)
+        llama_model_free(model)
+    }
+
+    /// zenz に渡すプロンプト。左文脈が空のときは文脈の区切りを付けない
+    static func prompt(context: String, yomi: String) -> String {
+        let kana = yomi.toKatakana()
+        if context.isEmpty {
+            return inputTag + kana + outputTag
+        }
+        return contextTag + context + inputTag + kana + outputTag
+    }
+
+    func score(context leftContext: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
+        guard !candidates.isEmpty, candidates.count < maxSequences else {
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
+        defer { self.deadline.withLock { $0 = .infinity } }
+
+        let prompt = tokenize(Self.prompt(context: leftContext, yomi: yomi))
+        let candidateTokens = candidates.map { tokenize($0) + [eos] }
+        let total = candidateTokens.reduce(0) { $0 + $1.count }
+        guard !prompt.isEmpty, prompt.count + total <= maxBatch else {
+            return nil
+        }
+
+        let memory = llama_get_memory(context)
+        llama_memory_clear(memory, true)
+        var batch = llama_batch_init(Int32(max(prompt.count, total)), 0, Int32(maxSequences))
+        defer { llama_batch_free(batch) }
+
+        // プロンプトを seq 0 で計算し、最後のトークンの出力 (= 候補の 1 トークン目の分布) だけを取る
+        for (i, token) in prompt.enumerated() {
+            Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
+        }
+        guard llama_decode(context, batch) == 0, let promptLogits = llama_get_logits_ith(context, -1) else {
+            return nil
+        }
+        let firstLogProbs = LogSoftmax(logits: promptLogits, count: nVocab)
+
+        // 候補 k は seq k+1 でプロンプトの KV を共有して続きを計算する
+        for k in candidates.indices {
+            llama_memory_seq_cp(memory, 0, Int32(k + 1), -1, -1)
+        }
+        batch.n_tokens = 0
+        // outputIndex[k][j]: 候補 k の j トークン目の出力がバッチの何番目か (最後のトークンは出力不要)
+        var outputIndex: [[Int32]] = []
+        for (k, tokens) in candidateTokens.enumerated() {
+            var indices: [Int32] = []
+            for (j, token) in tokens.enumerated() {
+                let output = j < tokens.count - 1
+                if output {
+                    indices.append(batch.n_tokens)
+                }
+                Self.add(&batch, token: token, pos: Int32(prompt.count + j), seq: Int32(k + 1), output: output)
+            }
+            outputIndex.append(indices)
+        }
+        let needsDecode = outputIndex.contains { !$0.isEmpty }
+        if needsDecode {
+            guard llama_decode(context, batch) == 0 else {
+                return nil
+            }
+        }
+
+        var scores: [Double] = []
+        for (k, tokens) in candidateTokens.enumerated() {
+            var logProb = firstLogProbs[tokens[0]]
+            for j in 1..<tokens.count {
+                guard let logits = llama_get_logits_ith(context, outputIndex[k][j - 1]) else {
+                    return nil
+                }
+                logProb += LogSoftmax(logits: logits, count: nVocab)[tokens[j]]
+            }
+            scores.append(logProb)
+        }
+        return scores
+    }
+
+    private func tokenize(_ text: String) -> [llama_token] {
+        Self.tokenize(vocab: vocab, text)
+    }
+
+    private static func tokenize(vocab: OpaquePointer, _ text: String) -> [llama_token] {
+        let utf8 = Array(text.utf8CString)
+        let length = Int32(utf8.count - 1)
+        var tokens = [llama_token](repeating: 0, count: Int(length) + 4)
+        var n = llama_tokenize(vocab, utf8, length, &tokens, Int32(tokens.count), false, true)
+        if n < 0 {
+            tokens = [llama_token](repeating: 0, count: Int(-n))
+            n = llama_tokenize(vocab, utf8, length, &tokens, Int32(tokens.count), false, true)
+        }
+        return Array(tokens.prefix(Int(max(n, 0))))
+    }
+
+    private static func add(_ batch: inout llama_batch, token: llama_token, pos: llama_pos, seq: llama_seq_id, output: Bool) {
+        let i = Int(batch.n_tokens)
+        batch.token[i] = token
+        batch.pos[i] = pos
+        batch.n_seq_id[i] = 1
+        batch.seq_id[i]![0] = seq
+        batch.logits[i] = output ? 1 : 0
+        batch.n_tokens += 1
+    }
+}
+
+/// ロジット 1 行分の log-softmax。llama のバッファは次の decode で上書きされるのでコピーして持つ
+private struct LogSoftmax {
+    let logits: [Float]
+    let logSumExp: Double
+
+    init(logits pointer: UnsafeMutablePointer<Float>, count: Int) {
+        let logits = Array(UnsafeBufferPointer(start: pointer, count: count))
+        let maxLogit = logits.max() ?? 0
+        var sum = 0.0
+        for logit in logits {
+            sum += exp(Double(logit - maxLogit))
+        }
+        self.logits = logits
+        logSumExp = Double(maxLogit) + log(sum)
+    }
+
+    subscript(token: llama_token) -> Double {
+        Double(logits[Int(token)]) - logSumExp
+    }
+}
