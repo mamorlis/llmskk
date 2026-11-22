@@ -6,6 +6,36 @@ SKK の操作モデルに LLM による変換候補の採点を組み合わせ�
 - [`ime/`](ime/): IME 本体。[macSKK](https://github.com/mtgto/macSKK)(GPL-3.0)を履歴ごと取り込んだもの
 - [`p0/`](p0/): P0 検証。SKK 辞書の候補を変換特化 LLM で並べ替える効果とレイテンシを測る CLI
 
+## インストール
+
+[Releases](https://github.com/mamorlis/llmskk/releases/latest) から `llmskk-<バージョン>.pkg` をダウンロードして開きます（macOS 13.3 以降。動作を確かめているのは Apple シリコンの Mac だけです）。Apple の公証を受けたインストーラです。インストール先は「このコンピュータのすべてのユーザ用にインストール」をおすすめします。
+
+自分でビルドした開発版を `~/Library/Input Methods` などに入れている場合は、先に消してください。同じ識別子のアプリが 2 つあると、入力ソースが増え続けることがあります（下の「注意」にある手順で macOS の登録も外してください）。
+
+### 1. 入力ソースを追加する
+
+システム設定 → キーボード → 入力ソースの「編集…」→「＋」→「日本語」から「ひらがな」を追加します。一覧に llmskk が見当たらないときは、検索欄をクリックすると表示されます（macOS の表示の癖です）。それでも出てこないときは、ログアウトしてログインし直してください。
+
+### 2. SKK 辞書を入れる
+
+辞書は同梱していません。メニューバーの入力メニューから「設定…」を開き、「辞書」の「辞書フォルダをFinderで表示」で開いたフォルダに辞書ファイルを置いて、同じ画面で有効にします。まずは [skk-dev/dict](https://github.com/skk-dev/dict) の SKK-JISYO.L がおすすめです（[SKK-JISYO.L.gz](https://skk-dev.github.io/dict/SKK-JISYO.L.gz) をダウンロードし、ダブルクリックで展開したもの）。
+
+### 3. 言語モデルを入れる（任意）
+
+変換候補を直前の文章に合わせて並べ替えるには、言語モデル zenz を入れます。モデルは同梱していないので、設定画面の「一般」の一番下にあるボタンから入れます。
+
+1. 「モデルをダウンロード」を押すと、ブラウザで zenz v3.2 small（約 74 MB）のダウンロードが始まる
+2. 「Models フォルダを開く」で開いたフォルダに、ダウンロードしたファイルを入れる
+3. 「読み込み直す」を押す
+
+ボタンの上に「モデル ggml-model-Q5_K_M.gguf で並べ替えます。」のように出れば使えます。モデルがなくても、辞書の順で変換できます。
+
+### アップデートとアンインストール
+
+新しい版が出ると通知でお知らせします（12 時間ごとに GitHub の Releases を確認します。設定の「ソフトウェアアップデート」からも確認できます）。新しい pkg を開いてそのままインストールすれば上書きされます。
+
+アンインストールするときは、入力ソースから llmskk を外してから `/Library/Input Methods/llmskk.app`（自分専用にインストールした場合は `~/Library/Input Methods/llmskk.app`）を削除し、ログアウトしてログインし直します。設定・辞書・モデルは `~/Library/Containers/io.github.mamorlis.inputmethod.llmskk` に残るので、いらなければ削除してください。
+
 ## IME のビルドと導入(開発版)
 
 1. 署名に使う Team ID を `ime/macSKK/Config/Team.xcconfig` に書く(git では管理しないファイル。Xcode の Signing & Capabilities で選ぶとプロジェクトファイルが書き換わってしまうので、そちらでは選ばない)。Team ID は Xcode の Settings → Accounts で確認できる
@@ -68,6 +98,8 @@ $LSR -dump | grep -E "path: .*/(llmskk|macSKK)\.app" | sort -u   # llmskk.app �
 ## バージョンと更新の確認
 
 llmskk のバージョンは macSKK とは別に 0.1.0 から数えます(Xcode の MARKETING_VERSION)。設定画面の「ソフトウェアアップデート」と定期的な更新の確認は、このリポジトリの GitHub Releases の最新版を見ます。リリースを作るときは、リリースの名前を `0.2.0` のように数字だけの形にしてください(名前からバージョンを読み取ります)。リリースがまだ 1 つもないあいだは、手動で確認すると取得失敗と表示されます。
+
+リリース（署名・公証した pkg）の作り方は [RELEASING.md](RELEASING.md) にあります。
 
 上流の更新を取り込むと MARKETING_VERSION が macSKK の番号で衝突することがあるので、そのときは llmskk の番号を残してください。
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- release/build-pkg.sh が %VERSION% と %PKG_ID% を置き換えて productbuild に渡す -->
+<installer-gui-script minSpecVersion="2">
+    <title>llmskk %VERSION%</title>
+    <allowed-os-versions>
+        <os-version min="13.3"/>
+    </allowed-os-versions>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <license file="license.txt"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="true"/>
+    <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+    <choices-outline>
+        <line choice="default"/>
+    </choices-outline>
+    <choice id="default" title="llmskk" enabled="false">
+        <pkg-ref id="%PKG_ID%">app.pkg</pkg-ref>
+    </choice>
+</installer-gui-script>
