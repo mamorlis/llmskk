@@ -96,6 +96,13 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
 
     func score(context leftContext: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
         guard !candidates.isEmpty, candidates.count < maxSequences else {
+            logger.info("採点しません: 候補数 \(candidates.count)")
+            return nil
+        }
+        let start = Date()
+        func fail(_ reason: String) -> [Double]? {
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            logger.info("採点を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
             return nil
         }
         lock.lock()
@@ -107,7 +114,7 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
         let candidateTokens = candidates.map { tokenize($0) + [eos] }
         let total = candidateTokens.reduce(0) { $0 + $1.count }
         guard !prompt.isEmpty, prompt.count + total <= maxBatch else {
-            return nil
+            return fail("トークン数 \(prompt.count + total)")
         }
 
         let memory = llama_get_memory(context)
@@ -119,8 +126,9 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
         for (i, token) in prompt.enumerated() {
             Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
         }
-        guard llama_decode(context, batch) == 0, let promptLogits = llama_get_logits_ith(context, -1) else {
-            return nil
+        let promptResult = llama_decode(context, batch)
+        guard promptResult == 0, let promptLogits = llama_get_logits_ith(context, -1) else {
+            return fail("プロンプトの計算 \(promptResult)")
         }
         let firstLogProbs = LogSoftmax(logits: promptLogits, count: nVocab)
 
@@ -144,8 +152,9 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
         }
         let needsDecode = outputIndex.contains { !$0.isEmpty }
         if needsDecode {
-            guard llama_decode(context, batch) == 0 else {
-                return nil
+            let candidateResult = llama_decode(context, batch)
+            guard candidateResult == 0 else {
+                return fail("候補の計算 \(candidateResult)")
             }
         }
 
@@ -154,12 +163,14 @@ final class ZenzScorer: CandidateScorer, @unchecked Sendable {
             var logProb = firstLogProbs[tokens[0]]
             for j in 1..<tokens.count {
                 guard let logits = llama_get_logits_ith(context, outputIndex[k][j - 1]) else {
-                    return nil
+                    return fail("出力の取得")
                 }
                 logProb += LogSoftmax(logits: logits, count: nVocab)[tokens[j]]
             }
             scores.append(logProb)
         }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        logger.info("\(candidates.count) 候補を採点しました (文脈 \(leftContext.count) 文字, \(ms) ms)")
         return scores
     }
 
