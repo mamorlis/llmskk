@@ -2,6 +2,8 @@
 
 GitHub Actions のワークフロー `release` ([.github/workflows/release.yml](.github/workflows/release.yml)) が、ビルド、Developer ID での署名、pkg の作成、Apple の公証、下書きリリースの作成までを行います。リリースの公開だけは GitHub の画面で手で行います。
 
+開発版のビルドやテストは [DEVELOPMENT.md](DEVELOPMENT.md)、インストールや使い方は [README.md](README.md) にあります。
+
 ## 最初に一度だけ用意するもの
 
 ### 1. Apple Developer Program に加入する

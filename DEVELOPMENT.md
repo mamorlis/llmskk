@@ -1,0 +1,96 @@
+# llmskk の開発
+
+llmskk を自分でビルドしたり、手を入れたりするときの説明です。インストールや機能、設定などの使い方は [README.md](README.md)、リリース（署名・公証した pkg）の作り方は [RELEASING.md](RELEASING.md) にあります。
+
+## リポジトリの構成
+
+- [`ime/`](ime/): IME 本体。[macSKK](https://github.com/mtgto/macSKK) (GPL-3.0-or-later) を履歴ごと取り込んだもの（[上流の更新を取り込む](#上流-macskk-の更新を取り込む)）
+- [`eval/`](eval/): 変換候補の並べ替えの評価。SKK 辞書の候補を変換特化 LLM で並べ替えたときの正解率とレイテンシを、自分の文章で測る CLI（アルゴリズムを改善するときに使う。もとは P0 検証用の `p0/`）
+- [`release/`](release/): 署名・公証した pkg を作るスクリプト（[RELEASING.md](RELEASING.md)）
+- [`.github/workflows/`](.github/workflows/): CI の `test`（[テストと CI](#テストと-ci)）と、リリース用の `release`
+
+## IME のビルドと導入（開発版）
+
+1. 署名に使う Team ID を `ime/macSKK/Config/Team.xcconfig` に書く（git では管理しないファイル。Xcode の Signing & Capabilities で選ぶとプロジェクトファイルが書き換わってしまうので、そちらでは選ばない）。Team ID は Xcode の Settings → Accounts で確認できる
+
+   ```sh
+   cp ime/macSKK/Config/Team.xcconfig.sample ime/macSKK/Config/Team.xcconfig   # XXXXXXXXXX を自分の Team ID に書き換える
+   ```
+
+   そのあと `ime/macSKK.xcodeproj` を Xcode で開く
+2. ⌘B でビルドし、Product → Show Build Folder in Finder の Products/Debug にある `llmskk.app` を `~/Library/Input Methods` にコピーする
+3. ログアウトして再ログインし、システム設定 → キーボード → 入力ソース → 編集… → 日本語 から「ひらがな」を追加する
+4. 辞書を置いて、IME の設定画面の「辞書」で有効にする
+
+```sh
+D=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries
+mkdir -p "$D" && cp eval/dict/SKK-JISYO.L "$D/"   # eval/scripts/fetch_models.sh で取得済みのもの
+```
+
+言語モデルは、リリース版と同じく設定画面のボタンから入れます（[README の手順 3](README.md#3-言語モデルを入れる任意)）。llama.cpp は公式リリースの xcframework を `ime/LlamaFramework` の Swift Package から使うので、初回のビルド時に Xcode が自動でダウンロードします。
+
+開発版の識別子はリリース版と同じ `io.github.mamorlis.inputmethod.llmskk` です。リリース版（pkg）を入れている Mac で開発版を試すときは、どちらか一方だけにしてください。
+
+**注意:** 同じ識別子のアプリを 2 つ入れると、入力ソースが増え続けることがあります。名前を変えたときも同じです（以前の開発版を `macSKK.app` として入れていた場合など）。入れ替える前に古いアプリを消し、macOS の登録も外してください。
+
+```sh
+LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+rm -rf ~/Library/Input\ Methods/macSKK.app
+$LSR -u ~/Library/Input\ Methods/macSKK.app
+$LSR -dump | grep -E "path: .*/(llmskk|macSKK)\.app" | sort -u   # llmskk.app の 1 行だけになっていること
+```
+
+## テストと CI
+
+GitHub Actions のワークフロー `test`（[.github/workflows/test.yml](.github/workflows/test.yml)）が、`ime/` の IME 本体を変えた PR と main への push ごとに、ビルドとユニットテストを実行します。上流 macSKK の `ime/.github/workflows/test.yml` を元にしたものです（`ime/.github` は GitHub に読まれません）。CI には署名の Team がないので、`DEVELOPMENT_TEAM` を空にしてビルドしています。
+
+手元では Xcode で ⌘U を押すか、CI と同じようにターミナルで実行します。
+
+```sh
+cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
+```
+
+`release/` やワークフロー `release` を変えた PR では、署名なしでビルドと pkg の組み立てができるかも確かめます（[RELEASING.md の「仕組み」](RELEASING.md#仕組み)）。
+
+## 並べ替えの評価（eval/）
+
+並べ替えのアルゴリズムを変えるときは、[`eval/`](eval/) で変える前と後の第 1 候補の正解率とレイテンシを比べます。準備や使い方、IME 側の対応する場所は [eval/README.md](eval/README.md) にあります。
+
+## 仕組みのメモ
+
+### 直前の文章に合わせた並べ替え
+
+変換特化の言語モデル [zenz](https://huggingface.co/Miwa-Keita) (CC BY-SA 4.0) を [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) で動かし、直前に確定した文字列（最大 40 文字）をもとに辞書の候補を並べ替えます。
+
+- モデルは IME 本体とは別のプロセス（XPC サービス `CandidateScorerService.xpc`）で動かします。落ちても IME は辞書順で動き続け、モデルは自動で読み込み直します（続けて 3 回落ちたら諦めます）。
+- Hugging Face で配布されている gguf をそのまま使えるように、pre-tokenizer 名は読み込み時に上書きします（gguf は書き換えません）。
+- IME 本体は入力した文字を扱うプロセスなのでネットワークに接続せず、モデルのダウンロードはブラウザに任せています。
+- 採点が 50 ms 以内に終わらないときは辞書順で表示します。
+
+### 予測入力
+
+候補ごとに読みが違うので、読みと表記の組のもっともらしさで比べます。
+
+### 続きの予測
+
+zenz は読み（カタカナ）も文脈から続けて生成できるので、直前の文章のあとに読みを数文字生成してから、それを変換して続きにします。読みの 1 文字目がもっともらしい順に 5 通りに分け、句読点を出したところか 8 文字で切ります（長く伸ばすほど話がそれていくため）。
+
+## バージョンと更新の確認
+
+llmskk のバージョンは macSKK とは別に 0.1.0 から数えます（Xcode の MARKETING_VERSION）。設定画面の「ソフトウェアアップデート」と定期的な更新の確認は、このリポジトリの GitHub Releases の最新版を見ます。リリースを作るときは、リリースの名前を `0.2.0` のように数字だけの形にしてください（名前からバージョンを読み取ります）。リリースがまだ 1 つもないあいだは、手動で確認すると取得失敗と表示されます。
+
+上流の更新を取り込むと MARKETING_VERSION が macSKK の番号で衝突することがあるので、そのときは llmskk の番号を残してください。
+
+リリースの作り方は [RELEASING.md](RELEASING.md) にあります。
+
+## 上流 macSKK の更新を取り込む
+
+`ime/` は `git subtree` で取り込んでいます。上流の更新は次で反映します。
+
+```sh
+git subtree pull --prefix=ime https://github.com/mtgto/macSKK main
+```
+
+## ライセンス表示
+
+IME に同梱するソフトウェアのライセンス表示は `ime/macSKK/Credits.rtf`（llmskk.app の Resources に同梱）の末尾にあります。同梱するものを増やしたときは、ここに足してください。zenz のモデルは同梱せず、ライセンスは設定画面に表示しています。
