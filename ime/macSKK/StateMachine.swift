@@ -2165,13 +2165,20 @@ extension StateMachine {
             return
         }
         let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let text = scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: 0.3))
-            await MainActor.run {
-                guard let self, generation == self.liveConversionGeneration, let text else { return }
-                guard case .composing(let composing) = self.state.inputMethod, composing.text.joined() == yomi else { return }
-                self.liveConversion = (yomi: yomi, text: text)
-                self.inputMethodEventSubject.send(.markedText(self.displayTextWithPrediction()))
+        Task { @MainActor [weak self] in
+            let text = await Self.convertInBackground(scorer: scorer, context: context, yomi: yomi)
+            guard let self, generation == self.liveConversionGeneration, let text else { return }
+            guard case .composing(let composing) = self.state.inputMethod, composing.text.joined() == yomi else { return }
+            self.liveConversion = (yomi: yomi, text: text)
+            self.inputMethodEventSubject.send(.markedText(self.displayTextWithPrediction()))
+        }
+    }
+
+    /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する
+    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, yomi: String) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: 0.3)))
             }
         }
     }
