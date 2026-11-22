@@ -40,6 +40,9 @@ uv run python -m llmskk_p0.evaluate --dict dict/SKK-JISYO.L \
   --model models/zenz-v3.2-small.patched.gguf data/eval.jsonl --json data/result.json
 ```
 
+Apple シリコン(M1〜M5)はチップに GPU を内蔵しているので、何も指定しなければ Metal で動きます。
+GPU の効果を見たいときは、同じコマンドに `--cpu` を付けて CPU だけの結果と比べてください。
+
 主なオプション: `--model`(small / xsmall)、`--context-chars`(LLM に渡す左文脈の文字数、0 で文脈なし)、
 `--format`(プロンプト形式)、`--cpu`(Metal を使わない)。`models/` `dict/` `data/` はコミットしません。
 
