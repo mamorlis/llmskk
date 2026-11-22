@@ -262,12 +262,24 @@
 "CandidateScorerStatusDisabled" = "Candidates are shown in dictionary order.";
 "CandidateScorerStatusLoading" = "Loading the model…";
 "CandidateScorerStatusReady %@" = "Reranking with %@. Candidates you have chosen before are preferred.";
-"CandidateScorerStatusModelNotFound" = "No model found. Click Download Model, put the downloaded file into the folder opened by Open Models Folder, and click Reload Model.";
-"CandidateScorerStatusFailed" = "Failed to load the model. Make sure the download finished, then put the file in again.";
-"Download Model" = "Download Model";
+"CandidateScorerStatusModelNotFound" = "No model found. Click Install Model Automatically to download it, check that it matches the published file, and install it. To install it manually, click Download in Browser, put the downloaded file into the folder opened by Open Models Folder, and click Reload Model.";
+"CandidateScorerStatusFailed" = "Failed to load the model. The file may be broken; install it again automatically or manually.";
+"Download Model" = "Download in Browser";
 "Open Models Folder" = "Open Models Folder";
 "Reload Model" = "Reload Model";
 "ZenzModelCredit" = "The model is [zenz v3.2 small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) by Miwa-Keita, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It is not bundled with llmskk and is downloaded from Hugging Face.";
+"Install Model Automatically" = "Install Model Automatically";
+/* Downloading the SKK dictionary and the model */
+"SKKJisyoLTitle" = "Download SKK-JISYO.L";
+"SKKJisyoLMissing" = "SKK-JISYO.L is not installed. Install SKK-JISYO.L Automatically downloads it, checks that it matches the published file, puts it into the dictionary folder, and enables it. To install it manually, click Download in Browser, put the downloaded file into the folder opened by Show Dictionaries in Finder, and enable it in the list above (the .gz file works as is).";
+"SKKJisyoLInstalled" = "SKK-JISYO.L is in the dictionary folder. Turn it on or off in the list above.";
+"SKKJisyoLCredit" = "SKK-JISYO.L was created by Masahiko Sato and others and is maintained by the SKK Development Team at [skk-dev/dict](https://github.com/skk-dev/dict). It is licensed under the [GNU GPL version 2 or later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html). It is not bundled with llmskk and is downloaded from GitHub.";
+"Install SKK-JISYO.L Automatically" = "Install SKK-JISYO.L Automatically";
+"Download SKK-JISYO.L in Browser" = "Download in Browser";
+"ResourceInstallProgress %lld" = "Downloading… %lld%%";
+"ResourceInstallFailedVerification" = "The downloaded file does not match the published one, so it was not installed. It may have been replaced at the source or altered on the way. You can still install it manually.";
+"ResourceInstallFailedDownload %@" = "Download failed (%@). Check your network connection and try again.";
+"ResourceInstallFailedFile %@" = "Could not save the file (%@).";
 
 /* Live conversion */
 "Live Conversion" = "Live Conversion";

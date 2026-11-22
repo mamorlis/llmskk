@@ -138,9 +138,19 @@ struct GeneralView: View {
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    // 自動: ダウンロードして公開時のファイルと一致したときだけ入れる
+                    HStack {
+                        Button("Install Model Automatically") {
+                            settingsViewModel.installModel()
+                        }
+                        .disabled(!canInstallModel)
+                        Spacer()
+                    }
+                    ResourceInstallStatusView(state: settingsViewModel.modelInstallState)
+                    // 手動: ブラウザでダウンロードして Models フォルダに置き、読み込み直す
                     HStack {
                         Button("Download Model") {
-                            openURL(CandidateScorerLoader.modelDownloadURL)
+                            openURL(DownloadableResource.zenzModel.browserURL)
                         }
                         Button("Open Models Folder") {
                             if let url = CandidateScorerLoader.prepareModelsDirectory() {
@@ -166,6 +176,16 @@ struct GeneralView: View {
 }
 
 extension GeneralView {
+    /// モデルを読み込めているときや、入れている途中は自動で入れるボタンを押せないようにする
+    private var canInstallModel: Bool {
+        switch settingsViewModel.candidateScorerStatus {
+        case .ready, .loading:
+            false
+        case .disabled, .modelNotFound, .failed:
+            !settingsViewModel.modelInstallState.isInstalling
+        }
+    }
+
     private var candidateScorerStatusText: Text {
         switch settingsViewModel.candidateScorerStatus {
         case .disabled:
