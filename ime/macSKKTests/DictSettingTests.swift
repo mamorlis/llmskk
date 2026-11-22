@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import XCTest
-@testable import macSKK
+@testable import llmskk
 
 final class DictSettingTests: XCTestCase {
     func testInitWithDict() throws {

@@ -2,7 +2,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class DateConversionTests: XCTestCase {
     func testInit() {

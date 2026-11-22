@@ -2,7 +2,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class UserDictSyncRecordTests: XCTestCase {
     let t1 = Date(timeIntervalSince1970: 1_000)

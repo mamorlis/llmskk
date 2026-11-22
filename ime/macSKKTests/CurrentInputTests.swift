@@ -3,7 +3,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class CurrentInputTests: XCTestCase {
     func generateKeyEvent(modifierFlags: NSEvent.ModifierFlags, characters: String, charactersIgnoringModifiers: String? = nil, keyCode: UInt16 = 0) -> NSEvent {

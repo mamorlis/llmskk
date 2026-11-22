@@ -4,7 +4,7 @@
 import Foundation
 import os
 
-@testable import macSKK
+@testable import llmskk
 
 /**
  * skkservへの問い合わせはCompletionPresenterの@concurrentな検索処理などから

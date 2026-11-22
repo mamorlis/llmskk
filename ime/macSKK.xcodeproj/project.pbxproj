@@ -1549,7 +1549,6 @@
 				);
 				OTHER_SWIFT_FLAGS = "-enable-upcoming-feature ExistentialAny";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk;
-				PRODUCT_MODULE_NAME = macSKK;
 				PRODUCT_NAME = llmskk;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1581,7 +1580,6 @@
 				);
 				OTHER_SWIFT_FLAGS = "-enable-upcoming-feature ExistentialAny";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk;
-				PRODUCT_MODULE_NAME = macSKK;
 				PRODUCT_NAME = llmskk;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;

@@ -3,7 +3,7 @@
 import CloudKit
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 @available(macOS 14, *)
 final class UserDictSyncEngineTests: XCTestCase {

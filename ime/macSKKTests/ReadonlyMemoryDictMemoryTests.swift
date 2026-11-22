@@ -3,7 +3,7 @@
 import Darwin
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 // ReadonlyMemoryDict(読み込み専用辞書) のロード時のメモリ使用量を計測するテスト。
 //

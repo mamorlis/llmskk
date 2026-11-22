@@ -2,7 +2,7 @@
 
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class WorkaroundApplicationTests: XCTestCase {
     func testInitWithDict() throws {

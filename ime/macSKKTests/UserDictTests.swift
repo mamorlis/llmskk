@@ -4,7 +4,7 @@
 import XCTest
 import Combine
 
-@testable import macSKK
+@testable import llmskk
 
 final class UserDictTests: XCTestCase {
     override func setUp() async throws {

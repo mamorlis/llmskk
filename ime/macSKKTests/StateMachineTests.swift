@@ -4,7 +4,7 @@
 import Combine
 import XCTest
 
-@testable import macSKK
+@testable import llmskk
 
 final class StateMachineTests: XCTestCase {
     /// テスト中にGlobal.dictionaryを差し替えるテストがあるので、他のテストに影響しないよう元に戻す

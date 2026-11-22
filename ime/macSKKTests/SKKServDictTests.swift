@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import XCTest
-@testable import macSKK
+@testable import llmskk
 
 final class SKKServDictTests: XCTestCase {
     struct MockedSKKServService: SKKServServiceProtocol {
@@ -12,7 +12,7 @@ final class SKKServDictTests: XCTestCase {
             return response
         }
 
-        func completion(yomi: String, destination: macSKK.SKKServDestination, timeout: TimeInterval) throws -> String {
+        func completion(yomi: String, destination: llmskk.SKKServDestination, timeout: TimeInterval) throws -> String {
             return response
         }
 
