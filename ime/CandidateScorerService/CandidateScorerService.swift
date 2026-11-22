@@ -18,25 +18,16 @@ final class ScorerHost: @unchecked Sendable {
 
     private let lock = NSLock()
     private var scorer: ZenzScorer?
-    /// 読み込んだモデルのファイル。llama.cpp が開いている間は閉じない
-    private var modelFile: FileHandle?
     private var connectionCount = 0
 
-    func load(_ file: FileHandle, maxCandidates: Int) -> String? {
+    func load(path: String, maxCandidates: Int) -> String? {
         // 読み込み中は採点を受け付けない (score は tryLock で諦める)
         lock.lock()
         defer { lock.unlock() }
         scorer = nil
-        modelFile = nil
-        let fd = file.fileDescriptor
-        // 受け取ったファイルは IME 本体で開いたものと読み取り位置を共有するので、先頭に戻してから読む
-        lseek(fd, 0, SEEK_SET)
-        // llama.cpp はパスでしか読めないので、受け取ったファイルディスクリプタを /dev/fd 経由で開かせる
-        let url = URL(fileURLWithPath: "/dev/fd/\(fd)")
         let start = Date()
         do {
-            scorer = try ZenzScorer(modelURL: url, maxCandidates: maxCandidates)
-            modelFile = file
+            scorer = try ZenzScorer(modelURL: URL(fileURLWithPath: path), maxCandidates: maxCandidates)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             logger.log("モデルを読み込みました (\(ms) ms)")
             return nil
@@ -69,14 +60,13 @@ final class ScorerHost: @unchecked Sendable {
         if connectionCount <= 0 {
             connectionCount = 0
             scorer = nil
-            modelFile = nil
         }
     }
 }
 
 final class CandidateScorerService: NSObject, CandidateScorerServiceProtocol {
-    func loadModel(_ model: FileHandle, maxCandidates: Int, reply: @escaping @Sendable (String?) -> Void) {
-        reply(ScorerHost.shared.load(model, maxCandidates: maxCandidates))
+    func loadModel(path modelPath: String, maxCandidates: Int, reply: @escaping @Sendable (String?) -> Void) {
+        reply(ScorerHost.shared.load(path: modelPath, maxCandidates: maxCandidates))
     }
 
     func score(context: String, kana: String, candidates: [String], timeout: TimeInterval,

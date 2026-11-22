@@ -26,6 +26,12 @@ final class ZenzScorer: @unchecked Sendable {
     private static let contextTag = "\u{EE02}"
 
     private static let backendInit: Void = {
+        // llama.cpp の警告とエラーを os_log に流す (標準エラー出力は XPC サービスでは見えない)
+        llama_log_set({ level, text, _ in
+            guard level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR, let text else { return }
+            let message = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+            logger.error("llama.cpp: \(message, privacy: .public)")
+        }, nil)
         llama_backend_init()
     }()
 

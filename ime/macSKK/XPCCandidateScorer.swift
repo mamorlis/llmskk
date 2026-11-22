@@ -52,11 +52,8 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
             return currentConnection()
         }
         stateHandler(.loading)
-        let file: FileHandle
-        do {
-            file = try FileHandle(forReadingFrom: modelURL)
-        } catch {
-            update(.failed(String(describing: error)))
+        guard FileManager.default.isReadableFile(atPath: modelURL.path) else {
+            update(.failed("model file not found: \(modelURL.lastPathComponent)"))
             return
         }
         let proxy = connection.remoteObjectProxyWithErrorHandler { [weak self] error in
@@ -66,8 +63,7 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
                 self?.update(.failed(String(describing: error)))
             }
         } as? any CandidateScorerServiceProtocol
-        proxy?.loadModel(file, maxCandidates: maxCandidates) { [weak self] error in
-            try? file.close()
+        proxy?.loadModel(path: modelURL.path, maxCandidates: maxCandidates) { [weak self] error in
             guard let self else { return }
             if let error {
                 self.update(.failed(error))

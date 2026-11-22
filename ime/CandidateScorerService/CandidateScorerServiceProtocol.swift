@@ -13,14 +13,15 @@ import Foundation
     /**
      * モデルを読み込む。読み込み済みのモデルは置き換える。
      *
-     * サービスは IME 本体とは別のサンドボックスで動くので、モデルはパスではなく開いたファイルで渡す。
+     * サービスは IME 本体とは別のサンドボックスで動くが、IME 本体のコンテナにある Models フォルダだけは
+     * 読めるようにしてある (CandidateScorerService.entitlements)。
      *
      * - Parameters:
-     *   - model: 読み取り用に開いた gguf ファイル
+     *   - modelPath: gguf ファイルのパス
      *   - maxCandidates: 一度に採点する候補の最大数
      *   - reply: 成功したら nil、失敗したらその理由
      */
-    func loadModel(_ model: FileHandle, maxCandidates: Int, reply: @escaping @Sendable (String?) -> Void)
+    func loadModel(path modelPath: String, maxCandidates: Int, reply: @escaping @Sendable (String?) -> Void)
 
     /**
      * 変換候補を採点する。
