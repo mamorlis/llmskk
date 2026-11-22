@@ -27,9 +27,20 @@ final class ScorerHost: @unchecked Sendable {
         scorer = nil
         let start = Date()
         do {
-            scorer = try ZenzScorer(modelURL: URL(fileURLWithPath: path), maxCandidates: maxCandidates)
+            let scorer = try ZenzScorer(modelURL: URL(fileURLWithPath: path), maxCandidates: maxCandidates)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            logger.log("モデルを読み込みました (\(ms) ms)")
+            logger.log("モデルを読み込みました (\(ms) ms, 計算装置: \(ZenzScorer.deviceDescriptions().joined(separator: ", "), privacy: .public))")
+            // 最初の数回の計算は GPU (Metal) のシェーダーの準備で数百 ms かかり、締め切りに間に合わない。
+            // 読み込みの完了を返す前に、候補数や文脈の長さを変えて何度か計算して準備を済ませておく
+            let warmups: [(String, String, [String])] = [
+                ("今日は", "テンキ", ["天気", "転機"]),
+                ("昨日は朝から晩までずっと雨が", "フッタ", ["降った", "振った", "古った", "経った", "踏った", "吹った", "噴った", "ふった"]),
+                ("", "キカン", ["期間", "機関", "帰還", "器官", "気管"]),
+            ]
+            for (context, kana, candidates) in warmups + warmups {
+                _ = scorer.score(context: context, kana: kana, candidates: candidates, deadline: Date(timeIntervalSinceNow: 10))
+            }
+            self.scorer = scorer
             return nil
         } catch {
             logger.error("モデルの読み込みに失敗しました: \(String(describing: error), privacy: .public)")

@@ -30,7 +30,8 @@ final class ZenzScorer: @unchecked Sendable {
         llama_log_set({ level, text, _ in
             guard level == GGML_LOG_LEVEL_WARN || level == GGML_LOG_LEVEL_ERROR, let text else { return }
             let message = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
-            logger.error("llama.cpp: \(message, privacy: .public)")
+            // 締め切りで打ち切ったときも llama.cpp はエラーとして出す (compute status 1 = 打ち切り) ので、情報として出す
+            logger.info("llama.cpp: \(message, privacy: .public)")
         }, nil)
         llama_backend_init()
     }()
@@ -92,6 +93,17 @@ final class ZenzScorer: @unchecked Sendable {
             let scorer = Unmanaged<ZenzScorer>.fromOpaque(data).takeUnretainedValue()
             return Date.timeIntervalSinceReferenceDate > scorer.deadline.withLock { $0 }
         }, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    /// llama.cpp が使える計算装置 (Metal の GPU など) の一覧。ログに出して GPU が使えているか確かめる
+    static func deviceDescriptions() -> [String] {
+        _ = backendInit
+        return (0..<ggml_backend_dev_count()).compactMap { index in
+            guard let device = ggml_backend_dev_get(index) else { return nil }
+            let name = ggml_backend_dev_name(device).map { String(cString: $0) } ?? "?"
+            let description = ggml_backend_dev_description(device).map { String(cString: $0) } ?? ""
+            return "\(name) (\(description))"
+        }
     }
 
     deinit {
