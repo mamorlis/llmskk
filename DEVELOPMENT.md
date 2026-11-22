@@ -69,7 +69,7 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 
 ### 辞書とモデルの自動ダウンロード
 
-設定画面の「SKK-JISYO.L を自動で入れる」「モデルを自動で入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます（`ime/macSKK/ResourceInstaller.swift`）。
+設定画面の「SKK-JISYO.L を自動で入れる」「モデルを自動で入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます (`ime/macSKK/ResourceInstaller.swift`)。
 
 - ダウンロードは、ネットワークに接続できる XPC サービス `FetchUpdateService.xpc`（更新の確認と同じもの）が行います。IME 本体は自分のコンテナの一時フォルダにファイルを作って `FileHandle` を渡し、サービスはそこに書き込むだけです（`maxBytes` を超えたら止めます）。
 - 確かめるのは IME 本体です。一致したときだけ辞書フォルダや Models フォルダに移すので、書きかけや改ざんされたファイルを辞書フォルダの監視やモデルの読み込みが拾うことはありません。辞書は入れたあと有効にします。
