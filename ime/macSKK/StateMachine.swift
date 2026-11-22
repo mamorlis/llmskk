@@ -2286,13 +2286,14 @@ extension StateMachine {
 
     /// 続きの予測の候補で確定する。確定したらその続きをまた予測する
     @MainActor private func fixNextWord(_ word: String) {
-        clearNextWords()
+        // 選んでいる候補の未確定文字列は確定した文字列で置き換わるので消さない
+        clearNextWords(removesMarkedText: false)
         addFixedText(word)
         requestNextWords()
     }
 
-    /// 続きの予測を消す
-    func clearNextWords() {
+    /// 続きの予測を消す。選んでいる途中なら、選んでいる候補の未確定文字列も消す (`removesMarkedText` が true のとき)
+    func clearNextWords(removesMarkedText: Bool = true) {
         guard !nextWords.isEmpty else { return }
         logger.info("続きの予測を消します")
         let wasSelecting = nextWordIndex != nil
@@ -2301,7 +2302,9 @@ extension StateMachine {
         nextWordEventSubject.send([])
         if wasSelecting {
             candidateEventSubject.send(nil)
-            inputMethodEventSubject.send(.markedText(MarkedText([])))
+            if removesMarkedText {
+                inputMethodEventSubject.send(.markedText(MarkedText([])))
+            }
         }
     }
 
