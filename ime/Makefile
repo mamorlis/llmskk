@@ -26,7 +26,7 @@ VERSION := $(shell xcodebuild -project macSKK.xcodeproj -target macSKK -showBuil
 WORKDIR := script/work
 SCRIPTSDIR := script/scripts
 XCARCHIVE := $(WORKDIR)/macSKK-$(VERSION).xcarchive
-APP := "$(WORKDIR)/export/macSKK.app"
+APP := "$(WORKDIR)/export/llmskk.app"
 DSYMS := $(XCARCHIVE)/dSYMs
 DICT := $(WORKDIR)/SKK-JISYO.L
 APP_PKG := $(WORKDIR)/app.pkg
@@ -41,7 +41,7 @@ APP_PKG_ID := io.github.mamorlis.inputmethod.llmskk.app
 DICT_PKG_ID := io.github.mamorlis.inputmethod.llmskk.dict
 PRODUCT_SIGN_ID := "Developer ID Installer"
 DEV_WORKDIR := $(WORKDIR)/dev
-DEV_APP := $(DEV_WORKDIR)/DerivedData/Build/Products/$(DEV_CONFIGURATION)/macSKK.app
+DEV_APP := $(DEV_WORKDIR)/DerivedData/Build/Products/$(DEV_CONFIGURATION)/llmskk.app
 DEV_PKG := $(DEV_WORKDIR)/macSKK-$(VERSION)-dev.pkg
 
 .PHONY: all

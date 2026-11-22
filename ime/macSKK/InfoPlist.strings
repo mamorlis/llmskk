@@ -1,4 +1,4 @@
-CFBundleName = "macSKK";
+CFBundleName = "llmskk";
 io.github.mamorlis.inputmethod.llmskk.ascii = "ABC";
 io.github.mamorlis.inputmethod.llmskk.hiragana = "ひらがな";
 io.github.mamorlis.inputmethod.llmskk.katakana = "カタカナ";

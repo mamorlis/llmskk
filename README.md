@@ -9,7 +9,7 @@ SKK の操作モデルに LLM による変換候補の採点を組み合わせ�
 ## IME のビルドと導入(開発版)
 
 1. `ime/macSKK.xcodeproj` を Xcode で開き、TARGETS の macSKK → Signing & Capabilities で自分の Team を選ぶ
-2. ⌘B でビルドし、Product → Show Build Folder in Finder の Products/Debug にある `macSKK.app` を `~/Library/Input Methods` にコピーする
+2. ⌘B でビルドし、Product → Show Build Folder in Finder の Products/Debug にある `llmskk.app` を `~/Library/Input Methods` にコピーする
 3. ログアウトして再ログインし、システム設定 → キーボード → 入力ソース → 編集… → 日本語 から「ひらがな」を追加する
 4. 辞書を置いて、IME の設定画面の「辞書」で有効にする
 

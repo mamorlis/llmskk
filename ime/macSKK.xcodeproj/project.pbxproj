@@ -363,7 +363,7 @@
 		CE53D8C92D7D8BED0013806A /* release.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = release.json; sourceTree = "<group>"; };
 		CE5EB6AC2AAC0DE000389B98 /* FileDict.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDict.swift; sourceTree = "<group>"; };
 		CE5EB6AE2AAC0DEB00389B98 /* MemoryDict.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryDict.swift; sourceTree = "<group>"; };
-		CE5ECF322957034B00E7BE7D /* macSKK.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = macSKK.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CE5ECF322957034B00E7BE7D /* llmskk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = llmskk.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE5ECF352957034B00E7BE7D /* macSKKApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = macSKKApp.swift; sourceTree = "<group>"; };
 		CE5ECF392957034D00E7BE7D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CE5ECF3C2957034D00E7BE7D /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
@@ -590,7 +590,7 @@
 		CE5ECF332957034B00E7BE7D /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				CE5ECF322957034B00E7BE7D /* macSKK.app */,
+				CE5ECF322957034B00E7BE7D /* llmskk.app */,
 				CE5ECF432957034D00E7BE7D /* macSKKTests.xctest */,
 				CED7CA292A8394F7004EF988 /* FetchUpdateService.xpc */,
 				CEF3D8712B9EF0C000BD1D3A /* SKKServClient.xpc */,
@@ -921,7 +921,7 @@
 			packageProductDependencies = (
 			);
 			productName = macSKK;
-			productReference = CE5ECF322957034B00E7BE7D /* macSKK.app */;
+			productReference = CE5ECF322957034B00E7BE7D /* llmskk.app */;
 			productType = "com.apple.product-type.application";
 		};
 		CE5ECF422957034D00E7BE7D /* macSKKTests */ = {
@@ -1549,7 +1549,8 @@
 				);
 				OTHER_SWIFT_FLAGS = "-enable-upcoming-feature ExistentialAny";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = macSKK;
+				PRODUCT_NAME = llmskk;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "macSKK/macSKK-Bridging-Header.h";
@@ -1580,7 +1581,8 @@
 				);
 				OTHER_SWIFT_FLAGS = "-enable-upcoming-feature ExistentialAny";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = macSKK;
+				PRODUCT_NAME = llmskk;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "macSKK/macSKK-Bridging-Header.h";
@@ -1599,7 +1601,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/macSKK.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/macSKK";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/llmskk.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/llmskk";
 			};
 			name = Debug;
 		};
@@ -1615,7 +1617,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/macSKK.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/macSKK";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/llmskk.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/llmskk";
 			};
 			name = Release;
 		};
