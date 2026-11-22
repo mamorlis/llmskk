@@ -106,4 +106,6 @@ struct UserDefaultsKeys {
     static let userDictSyncEngineState = "userDictSyncEngineState"
     // ユーザー辞書のiCloud同期で、同期状態なしから始めた取得に一度でも成功したか。
     static let userDictSyncCompletedFetch = "userDictSyncCompletedFetch"
+    // 定期的な更新確認を最後に行った日時 (Date)。初期値はなし (初めて起動したときにその日時を入れる)。
+    static let lastScheduledUpdateCheck = "lastScheduledUpdateCheck"
 }
