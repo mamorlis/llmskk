@@ -38,7 +38,7 @@ struct SoftwareUpdateView: View {
                     }
                 } footer: {
                     Button("Open Release Page") {
-                        if let url = URL(string: "https://github.com/mtgto/macSKK/releases") {
+                        if let url = URL(string: "https://github.com/mamorlis/llmskk/releases") {
                             openURL(url)
                         }
                     }
