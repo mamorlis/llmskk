@@ -351,6 +351,7 @@
 		CE40D9A02A6D0C2F00D44799 /* SystemDictView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDictView.swift; sourceTree = "<group>"; };
 		CE40D9A22A6D0C3900D44799 /* SystemDict.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDict.swift; sourceTree = "<group>"; };
 		CE420CFG2F00000100000001 /* macSKK.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = macSKK.xcconfig; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304C01 /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Project.xcconfig; sourceTree = "<group>"; };
 		CE420CFG2F00000100000002 /* macSKK-iCloud.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "macSKK-iCloud.entitlements"; sourceTree = "<group>"; };
 		CE420CSV2F00000100000001 /* CloudSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncView.swift; sourceTree = "<group>"; };
 		CE420SYNC2F00000100000001 /* SettingsSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSync.swift; sourceTree = "<group>"; };
@@ -569,6 +570,7 @@
 			isa = PBXGroup;
 			children = (
 				CE420CFG2F00000100000001 /* macSKK.xcconfig */,
+				A1B2C3D4E5F6071829304C01 /* Project.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -1425,6 +1427,7 @@
 		};
 		CE5ECF552957034D00E7BE7D /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1B2C3D4E5F6071829304C01 /* Project.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
@@ -1491,6 +1494,7 @@
 		};
 		CE5ECF562957034D00E7BE7D /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1B2C3D4E5F6071829304C01 /* Project.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
@@ -1614,7 +1618,6 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskkTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1630,7 +1633,6 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskkTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1646,7 +1648,6 @@
 				CODE_SIGN_ENTITLEMENTS = FetchUpdateService/FetchUpdateService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FetchUpdateService/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FetchUpdateService;
@@ -1665,7 +1666,6 @@
 				CODE_SIGN_ENTITLEMENTS = FetchUpdateService/FetchUpdateService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FetchUpdateService/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FetchUpdateService;
@@ -1684,7 +1684,6 @@
 				CODE_SIGN_ENTITLEMENTS = SKKServClient/SKKServClient.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SKKServClient/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SKKServClient;

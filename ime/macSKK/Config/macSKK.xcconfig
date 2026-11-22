@@ -13,9 +13,7 @@ MACSKK_ENTITLEMENTS = macSKK/macSKK.entitlements
 MACSKK_PROVISIONING_PROFILE =
 
 CODE_SIGN_STYLE = Automatic
-// llmskk: 上流の Team ID は外した。自分の Team ID は Local.xcconfig に
-// DEVELOPMENT_TEAM = XXXXXXXXXX と書くか、Xcode の Signing & Capabilities で選ぶ。
-DEVELOPMENT_TEAM =
+// llmskk: 上流の Team ID は外した。自分の Team ID は Team.xcconfig に書く (Project.xcconfig を参照)。
 
 // entitlementとプロビジョニングプロファイルはこのxcconfigを使うmacSKKターゲットにだけ
 // 適用したいので、MACSKK_で始まる変数を経由して設定している。

@@ -1,0 +1,7 @@
+// llmskk: プロジェクト全体 (すべてのターゲット) に効くビルド設定。
+//
+// 署名に使う Team ID は人によって違うので git では管理せず、
+// Team.xcconfig.sample を元にこのディレクトリに Team.xcconfig を作って書く。
+// Xcode の Signing & Capabilities で Team を選ぶとプロジェクトファイルが書き換わってしまうので、そちらでは選ばないこと。
+
+#include? "Team.xcconfig"
