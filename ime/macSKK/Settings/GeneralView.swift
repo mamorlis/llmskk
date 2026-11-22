@@ -153,8 +153,9 @@ struct GeneralView: View {
                             openURL(DownloadableResource.zenzModel.browserURL)
                         }
                         Button("Open Models Folder") {
+                            // SwiftUI の openURL ではフォルダが開かないので、「辞書フォルダをFinderで表示」と同じく NSWorkspace で開く
                             if let url = CandidateScorerLoader.prepareModelsDirectory() {
-                                openURL(url)
+                                NSWorkspace.shared.open(url)
                             }
                         }
                         Spacer()
