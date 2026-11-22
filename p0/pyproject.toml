@@ -1,0 +1,12 @@
+[project]
+name = "llmskk-p0"
+version = "0.1.0"
+description = "P0: SKK 辞書候補を変換特化 LLM で並べ替える効果とレイテンシの検証"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fugashi>=1.5.2",
+    "gguf>=0.19.0",
+    "llama-cpp-python>=0.3.37",
+    "unidic-lite>=1.0.8",
+]
