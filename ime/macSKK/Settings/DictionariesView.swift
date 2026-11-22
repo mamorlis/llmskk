@@ -83,6 +83,29 @@ struct DictionariesView: View {
                     }
                     .padding(.top)
                 }
+                Section {
+                    Text(settingsViewModel.hasSKKJisyoL ? LocalizedStringKey("SKKJisyoLInstalled") : LocalizedStringKey("SKKJisyoLMissing"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    // 自動: ダウンロードして公開時のファイルと一致したときだけ辞書フォルダに入れ、有効にする
+                    // 手動: ブラウザでダウンロードして辞書フォルダに置き、上の一覧で有効にする
+                    HStack {
+                        Button("Install SKK-JISYO.L Automatically") {
+                            settingsViewModel.installSKKJisyoL()
+                        }
+                        .disabled(settingsViewModel.hasSKKJisyoL || settingsViewModel.dictionaryInstallState.isInstalling)
+                        Button("Download SKK-JISYO.L in Browser") {
+                            NSWorkspace.shared.open(DownloadableResource.skkJisyoL.browserURL)
+                        }
+                        Spacer()
+                    }
+                    ResourceInstallStatusView(state: settingsViewModel.dictionaryInstallState)
+                    Text("SKKJisyoLCredit")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("SKKJisyoLTitle")
+                }
             }
             .formStyle(.grouped)
             .sheet(item: $selectedDictSetting) { dictSetting in

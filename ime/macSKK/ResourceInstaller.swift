@@ -1,0 +1,230 @@
+// SPDX-FileCopyrightText: 2026 Mamoru Komachi
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import CryptoKit
+import Foundation
+
+/**
+ * 設定画面のボタンで自動で入れられるファイル (SKK 辞書と zenz のモデル)。
+ *
+ * 版を固定した URL (コミットを指定したもの) から取得し、ここに書いたサイズと SHA-256 が一致したときだけ入れる。
+ * 配布元のファイルが差し替えられたものや、途中で書き換えられたものは入れない。
+ * 配布元で新しい版が出ても固定した URL の中身は変わらないので、ハッシュは合ったままになる。
+ * 新しい版に上げるときは、URL のコミットとサイズ、SHA-256 をまとめて書き換える (DEVELOPMENT.md)。
+ *
+ * MD5 ではなく SHA-256 を使うのは、MD5 は同じハッシュになる 2 つのファイルを意図して作れることが知られていて、
+ * 改ざんの検知には勧められないため。
+ */
+struct DownloadableResource: Sendable, Equatable {
+    /// 入れるときのファイル名
+    let filename: String
+    /// 取得元。中身が変わらないように、コミットを指定した URL にする
+    let url: URL
+    /// ファイルのバイト数
+    let size: Int
+    /// ファイルの SHA-256 (16 進の小文字)
+    let sha256: String
+    /// 手動で入れるときにブラウザで開く URL。配布元の最新の版で、llmskk は中身を確かめない
+    let browserURL: URL
+
+    /// SKK-JISYO.L (GPL-2.0-or-later)。skk-dev/dict の master の 2026-04-12 のコミットのもの
+    static let skkJisyoL = DownloadableResource(
+        filename: "SKK-JISYO.L",
+        url: URL(string: "https://raw.githubusercontent.com/skk-dev/dict/0a164e6b990c5eb5b59eb7d8789f08865dc2f644/SKK-JISYO.L")!,
+        size: 4_489_815,
+        sha256: "c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40",
+        browserURL: URL(string: "https://skk-dev.github.io/dict/SKK-JISYO.L.gz")!)
+
+    /// zenz v3.2 small (CC BY-SA 4.0) の gguf。Hugging Face の 2026-11-07 のコミットのもの
+    static let zenzModel = DownloadableResource(
+        filename: "ggml-model-Q5_K_M.gguf",
+        url: URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/ef3e66e3665fe6a19598e6578e9b88a994b647fd/ggml-model-Q5_K_M.gguf")!,
+        size: 73_871_936,
+        sha256: "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673",
+        browserURL: URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf")!)
+}
+
+enum ResourceInstallError: Error, Equatable {
+    /// ダウンロードできなかった。値は理由
+    case download(String)
+    /// サイズが違う
+    case sizeMismatch(expected: Int, actual: Int)
+    /// SHA-256 が違う
+    case hashMismatch(expected: String, actual: String)
+    /// ファイルを保存できなかった。値は理由
+    case file(String)
+
+    /// どんなエラーも ResourceInstallError にする
+    init(_ error: any Error) {
+        self = (error as? ResourceInstallError) ?? .download(error.localizedDescription)
+    }
+}
+
+/// 設定画面のボタンで自動で入れているファイルの状態
+enum ResourceInstallState: Equatable {
+    case idle
+    /// ダウンロードして確かめているところ。値は 0〜1 の進み具合
+    case installing(Double)
+    /// 入れられなかった
+    case failed(ResourceInstallError)
+
+    var isInstalling: Bool {
+        if case .installing = self { true } else { false }
+    }
+}
+
+/**
+ * ``DownloadableResource`` をダウンロードし、サイズと SHA-256 を確かめてから入れる。
+ *
+ * IME 本体は入力した文字を扱うプロセスなのでネットワークに接続しない。ダウンロードはネットワークに接続できる
+ * XPC サービス (FetchUpdateService) に頼み、IME 本体が開いたファイルに書き込んでもらう。
+ * 確かめるのは IME 本体で、一致したときだけ置き場所に移す。途中のファイルは置き場所の外に作るので、
+ * 辞書フォルダの監視やモデルの読み込みが書きかけのファイルを拾うことはない。
+ */
+enum ResourceInstaller {
+    /// url のファイルを fileHandle に書き込む。maxBytes を超えたら止める
+    typealias Download = @Sendable (_ url: URL, _ fileHandle: FileHandle, _ maxBytes: Int) async throws -> Void
+
+    /**
+     * resource をダウンロードして確かめ、directory に入れる。同じ名前のファイルがあれば置き換える。
+     *
+     * - Parameters:
+     *   - resource: 入れるファイル
+     *   - directory: 置き場所。なければ作る
+     *   - download: ダウンロードの方法。テストで差し替える
+     *   - progress: 0〜1 の進み具合。ダウンロード中に何度か呼ぶ
+     * - Returns: 入れたファイルの URL
+     */
+    @MainActor
+    static func install(_ resource: DownloadableResource,
+                        into directory: URL,
+                        download: Download = { try await ResourceFetcher.download(from: $0, to: $1, maxBytes: $2) },
+                        progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }) async throws -> URL {
+        let destination = directory.appending(path: resource.filename)
+        let workDirectory: URL
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // 置き場所と同じボリュームの一時フォルダ。確かめたあとは移すだけで済む
+            workDirectory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: directory, create: true)
+        } catch {
+            throw ResourceInstallError.file(error.localizedDescription)
+        }
+        defer { try? FileManager.default.removeItem(at: workDirectory) }
+        let temporaryURL = workDirectory.appending(path: resource.filename)
+        guard FileManager.default.createFile(atPath: temporaryURL.path, contents: nil) else {
+            throw ResourceInstallError.file("cannot create \(temporaryURL.path)")
+        }
+
+        // 書き込まれた大きさから進み具合を出す
+        let progressTask = Task { @MainActor in
+            while !Task.isCancelled {
+                let written = (try? FileManager.default.attributesOfItem(atPath: temporaryURL.path)[.size] as? Int) ?? 0
+                progress(min(Double(written) / Double(max(resource.size, 1)), 1))
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        defer { progressTask.cancel() }
+
+        do {
+            let fileHandle = try FileHandle(forWritingTo: temporaryURL)
+            defer { try? fileHandle.close() }
+            try await download(resource.url, fileHandle, resource.size)
+        } catch let error as ResourceInstallError {
+            throw error
+        } catch {
+            throw ResourceInstallError.download(error.localizedDescription)
+        }
+
+        // 70 MB ほどのハッシュを求めるのでメインスレッドの外で行う
+        try await Task.detached {
+            try ResourceInstaller.verify(fileAt: temporaryURL, matches: resource)
+        }.value
+
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) {
+                _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporaryURL)
+            } else {
+                try FileManager.default.moveItem(at: temporaryURL, to: destination)
+            }
+        } catch {
+            throw ResourceInstallError.file(error.localizedDescription)
+        }
+        return destination
+    }
+
+    /// ファイルのサイズと SHA-256 が resource と一致するか確かめる。一致しなければ投げる
+    static func verify(fileAt url: URL, matches resource: DownloadableResource) throws {
+        let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? -1
+        guard size == resource.size else {
+            throw ResourceInstallError.sizeMismatch(expected: resource.size, actual: size)
+        }
+        let hash = try sha256(ofFileAt: url)
+        guard hash == resource.sha256 else {
+            throw ResourceInstallError.hashMismatch(expected: resource.sha256, actual: hash)
+        }
+    }
+
+    /// ファイルの SHA-256 を 16 進の小文字で返す。大きなファイルでもメモリに全部は読まない
+    static func sha256(ofFileAt url: URL) throws -> String {
+        let fileHandle = try FileHandle(forReadingFrom: url)
+        defer { try? fileHandle.close() }
+        var hasher = SHA256()
+        while let chunk = try fileHandle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// XPC サービス (FetchUpdateService) にダウンロードを頼む
+enum ResourceFetcher {
+    static let serviceName = "io.github.mamorlis.inputmethod.llmskk.FetchUpdateService"
+
+    static func download(from url: URL, to fileHandle: FileHandle, maxBytes: Int) async throws {
+        let connection = NSXPCConnection(serviceName: serviceName)
+        connection.remoteObjectInterface = NSXPCInterface(with: (any FetchUpdateServiceProtocol).self)
+        connection.resume()
+        defer { connection.invalidate() }
+
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            // サービスが落ちたときは返事が来ずにエラーハンドラだけが呼ばれるので、どちらか先に来たほうで再開する
+            let resumer = ContinuationResumer(continuation)
+            let proxy = connection.remoteObjectProxyWithErrorHandler { error in
+                resumer.resume(throwing: ResourceInstallError.download(error.localizedDescription))
+            } as? any FetchUpdateServiceProtocol
+            guard let proxy else {
+                resumer.resume(throwing: FetchUpdateServiceError.invalidProxy)
+                return
+            }
+            proxy.download(from: url, to: fileHandle, maxBytes: maxBytes) { error in
+                if let error {
+                    resumer.resume(throwing: ResourceInstallError.download(error))
+                } else {
+                    resumer.resume(throwing: nil)
+                }
+            }
+        }
+    }
+}
+
+/// continuation を一度だけ再開する
+private final class ContinuationResumer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, any Error>?
+
+    init(_ continuation: CheckedContinuation<Void, any Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(throwing error: (any Error)?) {
+        let continuation = lock.withLock {
+            defer { self.continuation = nil }
+            return self.continuation
+        }
+        if let error {
+            continuation?.resume(throwing: error)
+        } else {
+            continuation?.resume()
+        }
+    }
+}

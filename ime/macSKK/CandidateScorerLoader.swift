@@ -25,15 +25,13 @@ enum CandidateScorerStatus: Equatable {
  * gguf ファイル (名前順で最初のもの) を使う。モデルは XPC サービス (CandidateScorerService) で読み込んで動かし、
  * 読み込みが終わるまでやサービスが落ちたときは辞書順のまま変換する。
  *
- * IME 本体はネットワークに接続しない (入力した文字を扱うプロセスなので)。モデルは利用者がブラウザでダウンロードして置く。
+ * IME 本体はネットワークに接続しない (入力した文字を扱うプロセスなので)。モデルは設定画面のボタンで XPC サービス
+ * (FetchUpdateService) にダウンロードさせて確かめてから入れるか (``ResourceInstaller``)、利用者がブラウザでダウンロードして置く。
  */
 @MainActor enum CandidateScorerLoader {
     static let status = CurrentValueSubject<CandidateScorerStatus, Never>(.disabled)
     /// 読み込み中に設定が変わったとき、古い読み込み結果を捨てるための番号
     private static var generation = 0
-
-    /// zenz v3.2 small (CC BY-SA 4.0) の gguf。設定画面の「モデルをダウンロード」でブラウザに開く
-    static let modelDownloadURL = URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf")!
 
     /// Models フォルダがなければ作って、その URL を返す
     static func prepareModelsDirectory() -> URL? {
