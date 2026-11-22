@@ -261,6 +261,6 @@
 "Rerank candidates by context" = "直前の文章に合わせて変換候補を並べ替える";
 "CandidateScorerStatusDisabled" = "辞書の順に変換候補を表示します。";
 "CandidateScorerStatusLoading" = "モデルを読み込んでいます…";
-"CandidateScorerStatusReady %@" = "モデル %@ で並べ替えます。ユーザー辞書にある候補は並べ替えません。";
+"CandidateScorerStatusReady %@" = "モデル %@ で並べ替えます。選んだことのある候補は優先します。";
 "CandidateScorerStatusModelNotFound" = "モデルがありません。~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models に zenz の gguf ファイルを置いて、設定を入れ直してください。";
 "CandidateScorerStatusFailed" = "モデルを読み込めませんでした。ファイルが壊れていないか、pre-tokenizer を書き換えたもの (*.patched.gguf) か確かめてください。";

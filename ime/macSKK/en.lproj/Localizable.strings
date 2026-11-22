@@ -261,6 +261,6 @@
 "Rerank candidates by context" = "Rerank candidates by preceding text";
 "CandidateScorerStatusDisabled" = "Candidates are shown in dictionary order.";
 "CandidateScorerStatusLoading" = "Loading the model…";
-"CandidateScorerStatusReady %@" = "Reranking with %@. Candidates in the user dictionary keep their order.";
+"CandidateScorerStatusReady %@" = "Reranking with %@. Candidates you have chosen before are preferred.";
 "CandidateScorerStatusModelNotFound" = "No model found. Put a zenz gguf file in ~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models and turn this setting off and on again.";
 "CandidateScorerStatusFailed" = "Failed to load the model. Check that the file is not broken and that its pre-tokenizer has been patched (*.patched.gguf).";
