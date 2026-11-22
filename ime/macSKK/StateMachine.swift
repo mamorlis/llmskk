@@ -1643,10 +1643,12 @@ final class StateMachine {
             }
             return true
         case .backspace:
+            // 予測入力から選んでいるときはパネル表示でも、ページ単位ではなくインライン表示と同じく1つずつ扱う
+            let backspaceInlineCount = selecting.completion ? selecting.candidates.count : inlineCount(for: selecting)
             switch Global.selectingBackspace {
             case .cancel:
                 let diff: Int
-                if selecting.candidateIndex >= inlineCount(for: selecting) {
+                if selecting.candidateIndex >= backspaceInlineCount {
                     // 前ページの先頭
                     diff =
                         -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
@@ -1655,7 +1657,7 @@ final class StateMachine {
                 }
                 return handleSelectingPrevious(diff: diff, selecting: selecting)
             case .dropLastInlineOnly:
-                if selecting.candidateIndex >= inlineCount(for: selecting) {
+                if selecting.candidateIndex >= backspaceInlineCount {
                     // 前ページの先頭
                     let diff =
                         -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
