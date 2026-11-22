@@ -2234,7 +2234,7 @@ extension StateMachine {
     /**
      * 確定した文の続きを予測して出しているときのキー操作を処理する。
      *
-     * Tab で候補を選び始め、選んでいるあいだは Tab・Shift-Tab・上下で選ぶ候補を変え、Enter か選択キーで確定、
+     * Tab か上下で候補を選び始め、選んでいるあいだは Tab・Shift-Tab・上下で選ぶ候補を変え、Enter か選択キーで確定、
      * キャンセルで消す。それ以外のキーを打ったら予測を消して、そのキーは普通に処理する。
      *
      * - Returns: 処理したときは true、普通に処理するときは nil
@@ -2248,9 +2248,16 @@ extension StateMachine {
         let shift = action.shiftIsPressed()
         logger.info("続きの予測を出しているときのキー: \(String(describing: action.keyBind), privacy: .public) (選択中 \(String(describing: self.nextWordIndex), privacy: .public))")
         guard let index = nextWordIndex else {
-            if action.keyBind == .tab && !shift {
+            // Tab か下 (↓、Ctrl-N) で先頭から、上 (↑、Ctrl-P) で末尾から選び始める
+            switch action.keyBind {
+            case .tab where !shift, .down:
                 selectNextWord(0)
                 return true
+            case .up:
+                selectNextWord(count - 1)
+                return true
+            default:
+                break
             }
             // 先頭の候補を薄い未確定文字列として出しているときは、Enter で表示どおりに確定し、キャンセルで消す
             if nextWordMarkedTextShown {

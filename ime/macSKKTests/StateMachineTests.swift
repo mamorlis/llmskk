@@ -1006,6 +1006,28 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(scorer.contexts.last, "あます。")
     }
 
+    @MainActor func testPredictNextWordsSelectedByArrowKeys() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。", "いる"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        // 上で選び始めると最後の候補から、下で次の候補 (末尾の次は先頭)
+        ctx.step(Action(keyBind: .up, event: generateNSEvent(character: "p", characterIgnoringModifiers: "p", modifierFlags: .control)),
+                 [.selecting("いる")])
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("おります。")])
+        ctx.step(enterAction, [.fixedText("おります。")])
+        await waitForNextWords(ctx)
+        // 下で選び始めると先頭から
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("おります。")])
+    }
+
     @MainActor func testPredictNextWordsDismissedByOtherKey() async {
         let scorer = NextWordScorer(words: ["おります。"])
         let originalRanker = Global.candidateRanker
