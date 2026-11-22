@@ -241,7 +241,7 @@ private final class ConvertResult: @unchecked Sendable {
     }
 }
 
-/// XPC の応答スレッドから続きの予測を受け取る入れ物
+/// XPC の応答スレッドから予測入力の候補を受け取る入れ物
 private final class PredictResult: @unchecked Sendable {
     private let lock = NSLock()
     private var texts: [String]?

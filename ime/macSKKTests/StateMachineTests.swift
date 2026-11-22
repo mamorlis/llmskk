@@ -969,7 +969,7 @@ final class StateMachineTests: XCTestCase {
         }
     }
 
-    /// 続きの予測が届くまで待つ
+    /// 予測入力の候補が届くまで待つ
     @MainActor private func waitForNextWords(_ ctx: StateMachineTestContext) async {
         let expectation = expectation(description: "nextWords")
         let cancellable = ctx.stateMachine.nextWordEvent.sink { words in
@@ -2493,7 +2493,7 @@ final class StateMachineTests: XCTestCase {
         ctx.step(tabAction)
     }
 
-    // 予測入力の候補は上下キーでも選び始められる
+    // 動的補完の候補は上下キーでも選び始められる
     @MainActor func testSelectCompletionByArrowKeys() throws {
         let ctx = StateMachineTestContext()
         ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])

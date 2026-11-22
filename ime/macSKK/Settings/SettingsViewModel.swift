@@ -171,7 +171,7 @@ final class SettingsViewModel: ObservableObject {
     @Published var rerankCandidates: Bool
     /// ライブ変換を使うか？
     @Published var liveConversion: Bool
-    /// 確定した文の続きを予測するか？
+    /// 予測入力 (確定した文の続きを予測する) を使うか？
     @Published var predictNextWords: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
@@ -715,7 +715,7 @@ final class SettingsViewModel: ObservableObject {
         $predictNextWords.dropFirst().sink { predictNextWords in
             UserDefaults.app.set(predictNextWords, forKey: UserDefaultsKeys.predictNextWords)
             Global.predictNextWords = predictNextWords
-            logger.log("確定した文の続きを予測するかを\(predictNextWords)に変更しました")
+            logger.log("予測入力を使うかを\(predictNextWords)に変更しました")
         }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in

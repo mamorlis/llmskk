@@ -25,7 +25,7 @@ class InputController: IMKInputController {
     // Global.completionPanelが@MainActorなためnonisolatedなinitのプロパティ初期化式では生成できない。
     // setUp(inputClient:)で初期化する。
     private var completionPresenter: CompletionPresenter!
-    /// 確定した文の続きの予測を補完候補パネルに出しているか
+    /// 予測入力の候補を補完候補パネルに出しているか
     private var showsNextWords = false
     private static let notFoundRange = NSRange(location: NSNotFound, length: NSNotFound)
     /// 変換候補として選択されている単語を流すストリーム
@@ -177,7 +177,7 @@ class InputController: IMKInputController {
                 Global.candidatesPanel.orderOut(nil)
             }
         }.store(in: &cancellables)
-        // 確定した文の続きの予測は補完候補パネルに出す (Tab で選び始めたら変換候補パネルに移る)
+        // 予測入力の候補は補完候補パネルに出す (Tab で選び始めたら変換候補パネルに移る)
         stateMachine.nextWordEvent.sink { [weak self] words in
             guard let self else { return }
             if words.isEmpty {

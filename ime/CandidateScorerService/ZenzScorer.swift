@@ -148,13 +148,13 @@ final class ZenzScorer: @unchecked Sendable {
               deadline: deadline)
     }
 
-    /// 予測入力のプロンプト。読みも候補と一緒に採点するので、読みの手前までにする
+    /// 動的補完のプロンプト。読みも候補と一緒に採点するので、読みの手前までにする
     static func completionPrompt(context: String) -> String {
         context.isEmpty ? inputTag : contextTag + context + inputTag
     }
 
     /**
-     * 予測入力の候補を採点する。候補ごとに読みが違うので、読みと表記の組の対数尤度 log P(読み, 表記 | 左文脈) を返す。
+     * 動的補完の候補を採点する。候補ごとに読みが違うので、読みと表記の組の対数尤度 log P(読み, 表記 | 左文脈) を返す。
      *
      * - Parameters:
      *   - leftContext: 左文脈
@@ -164,7 +164,7 @@ final class ZenzScorer: @unchecked Sendable {
     func scoreCompletions(context leftContext: String, entries: [(kana: String, word: String)], deadline: Date) -> [Double]? {
         score(prompt: Self.completionPrompt(context: leftContext),
               continuations: entries.map { $0.kana + Self.outputTag + $0.word },
-              label: "予測入力の \(entries.count) 候補を採点しました (文脈 \(leftContext.count) 文字",
+              label: "動的補完の \(entries.count) 候補を採点しました (文脈 \(leftContext.count) 文字",
               deadline: deadline)
     }
 
@@ -331,7 +331,7 @@ final class ZenzScorer: @unchecked Sendable {
         let start = Date()
         func fail(_ reason: String) -> [String]? {
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            logger.info("続きの予測を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
+            logger.info("予測入力の生成を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
             return nil
         }
         lock.lock()
@@ -455,12 +455,12 @@ final class ZenzScorer: @unchecked Sendable {
         return predictions
     }
 
-    /// 続きの予測で生成する読みの最大の文字数
+    /// 予測入力で生成する読みの最大の文字数
     static let maxPredictionKana = 8
-    /// 続きの予測で読みを切る句読点
+    /// 予測入力で読みを切る句読点
     static let predictionPunctuation: Set<Character> = ["、", "。", "！", "？"]
 
-    /// 続きの予測の読みに使えるトークンか。1 トークン目はカタカナだけ、2 トークン目以降は句読点も使える
+    /// 予測入力の読みに使えるトークンか。1 トークン目はカタカナだけ、2 トークン目以降は句読点も使える
     static func isPredictionKana(_ text: String, first: Bool) -> Bool {
         guard !text.isEmpty else { return false }
         return text.allSatisfy { char in

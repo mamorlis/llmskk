@@ -196,7 +196,7 @@ extension UserDict {
         ///
         /// - Parameter preferShortYomi: true のとき、ユーザー辞書以外の見出し語を読みの短い順に並べてから100件を選ぶ。
         ///   一般の辞書の見出し語は五十音順なので、そのままだと「てん」で「てんあ…」「てんい…」が上限を埋めて「てんき」が入らない。
-        ///   予測入力で言語モデルが並べ替えるときに使う。
+        ///   動的補完の候補を言語モデルが並べ替えるときに使う。
         nonisolated func candidatesForCompletion(prefix: String, findFromAllDicts: Bool, preferShortYomi: Bool = false) -> (candidates: [Candidate], midashis: [String]) {
             if prefix.count == 1 {
                 let candidates = referDicts(prefix, option: nil, findFromAllDicts: findFromAllDicts)

@@ -37,7 +37,7 @@ import Foundation
                reply: @escaping @Sendable ([NSNumber]?) -> Void)
 
     /**
-     * 予測入力の候補を採点する。候補ごとに読みが違うので、読みと表記の組の対数尤度を返す。
+     * 動的補完の候補を採点する。候補ごとに読みが違うので、読みと表記の組の対数尤度を返す。
      *
      * - Parameters:
      *   - context: 左文脈。空文字列のこともある。
