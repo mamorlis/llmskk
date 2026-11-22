@@ -267,3 +267,4 @@
 "Download Model" = "モデルをダウンロード";
 "Open Models Folder" = "Models フォルダを開く";
 "Reload Model" = "読み込み直す";
+"ZenzModelCredit" = "モデルは Miwa-Keita さんの [zenz v3.2 small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) で、[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja) で公開されています。llmskk には同梱しておらず、Hugging Face から取得します。";

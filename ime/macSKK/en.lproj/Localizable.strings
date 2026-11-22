@@ -267,3 +267,4 @@
 "Download Model" = "Download Model";
 "Open Models Folder" = "Open Models Folder";
 "Reload Model" = "Reload Model";
+"ZenzModelCredit" = "The model is [zenz v3.2 small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) by Miwa-Keita, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It is not bundled with llmskk and is downloaded from Hugging Face.";

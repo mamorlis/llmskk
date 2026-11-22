@@ -143,6 +143,9 @@ struct GeneralView: View {
                         }
                         .disabled(!settingsViewModel.rerankCandidates)
                     }
+                    Text("ZenzModelCredit")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
