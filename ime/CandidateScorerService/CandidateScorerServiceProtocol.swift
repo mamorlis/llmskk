@@ -35,4 +35,17 @@ import Foundation
      */
     func score(context: String, kana: String, candidates: [String], timeout: TimeInterval,
                reply: @escaping @Sendable ([NSNumber]?) -> Void)
+
+    /**
+     * 予測入力の候補を採点する。候補ごとに読みが違うので、読みと表記の組の対数尤度を返す。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - kanas: 候補の読み (カタカナ)
+     *   - words: 候補の表記。kanas と同じ長さ
+     *   - timeout: 採点に使える秒数。超えたら打ち切る
+     *   - reply: kanas と同じ長さの対数尤度。採点できなかったときは nil
+     */
+    func scoreCompletions(context: String, kanas: [String], words: [String], timeout: TimeInterval,
+                          reply: @escaping @Sendable ([NSNumber]?) -> Void)
 }

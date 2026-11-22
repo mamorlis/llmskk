@@ -32,6 +32,8 @@ import Combine
     static let showMarkerWhenEmptyBundleIdentifiers = CurrentValueSubject<[String], Never>([])
     /// ユーザー辞書だけでなくすべての辞書から補完候補を検索するか？
     static var findCompletionFromAllDicts = false
+    /// 予測入力の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
+    static var showInlinePrediction = true
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール

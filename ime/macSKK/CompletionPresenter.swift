@@ -20,6 +20,15 @@ import AppKit
     /// 現在の補完候補。補完候補がない(補完候補パネルを表示していない)ときはnil。
     /// nilでないときは必ず1件以上の補完候補をもつ。
     var completion: Completion? { get set }
+    /// 予測入力の候補を並べ替えるための左文脈 (直前に確定した文字列)
+    var completionContext: ContextBuffer { get }
+    /// 変換候補の補完 (予測入力) を表示したときに呼ぶ。先頭の候補を未確定文字列の後ろに薄く表示する
+    func showPrediction()
+}
+
+extension CompletionStateProtocol {
+    var completionContext: ContextBuffer { ContextBuffer() }
+    func showPrediction() {}
 }
 
 /// 読みの更新イベントを受け取って補完候補を検索し、補完候補パネルへ反映(提示)する。
@@ -70,6 +79,9 @@ import AppKit
             let findFromAllDicts = Global.findCompletionFromAllDicts
             let displayCandidateCount = Global.displayCandidateCount
             let skkservDict = Global.searchCompletionsSkkserv ? Global.skkservDict : nil
+            // 言語モデルが使えるときは、変換候補の補完 (予測入力) を左文脈で並べ替える
+            let ranker: CandidateRanker? = Global.candidateRanker.scorer != nil ? Global.candidateRanker : nil
+            let context = state.completionContext
             completionTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 // 検索処理は@concurrentのためMainActor外で実行される。
@@ -78,7 +90,9 @@ import AppKit
                 let (completion, midashis) = await Self.search(prefix: yomi,
                                                                snapshot: snapshot,
                                                                showCandidateForCompletion: showCandidateForCompletion,
-                                                               findFromAllDicts: findFromAllDicts)
+                                                               findFromAllDicts: findFromAllDicts,
+                                                               ranker: ranker,
+                                                               context: context)
                 guard !Task.isCancelled else { return }
                 self.apply(completion,
                            yomi: yomi,
@@ -118,10 +132,23 @@ import AppKit
     @concurrent nonisolated static func search(prefix yomi: String,
                                                snapshot: UserDict.Snapshot,
                                                showCandidateForCompletion: Bool,
-                                               findFromAllDicts: Bool) async -> (completion: Completion, midashis: [String]) {
+                                               findFromAllDicts: Bool,
+                                               ranker: CandidateRanker? = nil,
+                                               context: ContextBuffer = ContextBuffer()) async -> (completion: Completion, midashis: [String]) {
         if showCandidateForCompletion {
-            let found = snapshot.candidatesForCompletion(prefix: yomi, findFromAllDicts: findFromAllDicts)
-            return (.candidates(found.candidates), found.midashis)
+            let found = snapshot.candidatesForCompletion(prefix: yomi,
+                                                         findFromAllDicts: findFromAllDicts,
+                                                         preferShortYomi: ranker != nil)
+            guard let ranker, found.candidates.count >= 2, !Task.isCancelled else {
+                return (.candidates(found.candidates), found.midashis)
+            }
+            // ユーザー辞書の候補には加点する。一般の辞書を使わないときは全部ユーザー辞書の候補
+            let userDictCandidates = findFromAllDicts
+                ? snapshot.candidatesForCompletion(prefix: yomi, findFromAllDicts: false).candidates
+                : found.candidates
+            let userDictKeys = Set(userDictCandidates.compactMap(CandidateRanker.completionKey))
+            let reranked = ranker.rerankCompletions(found.candidates, userDictKeys: userDictKeys, context: context)
+            return (.candidates(reranked), found.midashis)
         } else {
             let yomis = snapshot.findCompletionsDicts(prefix: yomi, findFromAllDicts: findFromAllDicts)
             return (.yomi(yomis, 0), yomis)
@@ -192,6 +219,7 @@ import AppKit
             // 先頭1ページ分だけ補完候補パネルに表示する。
             panel.setCompletion(.candidates(Array(candidates.prefix(displayCandidateCount))))
             showIfPositioned(at: cursorPosition, windowLevel: windowLevel)
+            state.showPrediction()
         default:
             // 補完候補が0件のときは補完候補パネルを閉じて補完候補なしにする
             panel.orderOut(nil)
@@ -238,6 +266,7 @@ import AppKit
             // 先頭1ページ分だけ補完候補パネルに表示する。
             panel.setCompletion(.candidates(Array(merged.prefix(displayCandidateCount))))
             showIfPositioned(at: cursorPosition, windowLevel: windowLevel)
+            state.showPrediction()
         }
     }
 

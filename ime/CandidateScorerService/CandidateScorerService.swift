@@ -49,15 +49,27 @@ final class ScorerHost: @unchecked Sendable {
     }
 
     func score(context: String, kana: String, candidates: [String], timeout: TimeInterval) -> [Double]? {
-        // 読み込み中や前の採点がまだ終わっていないときは待たずに諦める (IME 本体は辞書順で表示する)
-        guard lock.try() else {
+        withScorer(timeout: timeout) { scorer, deadline in
+            scorer.score(context: context, kana: kana, candidates: candidates, deadline: deadline)
+        }
+    }
+
+    func scoreCompletions(context: String, entries: [(kana: String, word: String)], timeout: TimeInterval) -> [Double]? {
+        withScorer(timeout: timeout) { scorer, deadline in
+            scorer.scoreCompletions(context: context, entries: entries, deadline: deadline)
+        }
+    }
+
+    /// 読み込み中や別の採点 (予測入力と変換が重なったときなど) が締め切りまでに終わらなければ諦める (IME 本体は辞書順で表示する)
+    private func withScorer(timeout: TimeInterval, _ body: (ZenzScorer, Date) -> [Double]?) -> [Double]? {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        guard lock.lock(before: deadline) else {
             logger.info("採点しません: 読み込み中か別の採点中")
             return nil
         }
         defer { lock.unlock() }
         guard let scorer else { return nil }
-        return scorer.score(context: context, kana: kana, candidates: candidates,
-                            deadline: Date(timeIntervalSinceNow: timeout))
+        return body(scorer, deadline)
     }
 
     func connectionOpened() {
@@ -83,6 +95,17 @@ final class CandidateScorerService: NSObject, CandidateScorerServiceProtocol {
     func score(context: String, kana: String, candidates: [String], timeout: TimeInterval,
                reply: @escaping @Sendable ([NSNumber]?) -> Void) {
         let scores = ScorerHost.shared.score(context: context, kana: kana, candidates: candidates, timeout: timeout)
+        reply(scores?.map { NSNumber(value: $0) })
+    }
+
+    func scoreCompletions(context: String, kanas: [String], words: [String], timeout: TimeInterval,
+                          reply: @escaping @Sendable ([NSNumber]?) -> Void) {
+        guard kanas.count == words.count else {
+            reply(nil)
+            return
+        }
+        let entries = zip(kanas, words).map { (kana: $0, word: $1) }
+        let scores = ScorerHost.shared.scoreCompletions(context: context, entries: entries, timeout: timeout)
         reply(scores?.map { NSNumber(value: $0) })
     }
 }

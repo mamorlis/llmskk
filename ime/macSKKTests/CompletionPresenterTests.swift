@@ -29,6 +29,19 @@ import XCTest
     }
 }
 
+/// 予測入力の候補を表記ごとに決まったスコアで採点する採点器
+private struct CompletionTableScorer: CandidateScorer {
+    let table: [String: Double]
+
+    func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
+        nil
+    }
+
+    func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]? {
+        entries.map { table[$0.word] ?? -100 }
+    }
+}
+
 /// レース判定用の状態を差し替え可能にするモック。
 @MainActor final class MockCompletionState: CompletionStateProtocol {
     var currentComposingYomi: String?
@@ -328,6 +341,24 @@ final class CompletionPresenterTests: XCTestCase {
         }
         XCTAssertEqual(candidates.map(\.word), ["愛子", "挨拶"])
         XCTAssertEqual(midashis, ["あいこ", "あいさつ"], "skkserv問い合わせ用の見出し語も返す")
+    }
+
+    @MainActor func testSearchReranksCandidatesByContext() async throws {
+        let userDict = try makeUserDict(entries: ["てんさい": [Word("天才")], "てんき": [Word("天気")], "てんきん": [Word("転勤")]])
+        var ranker = CandidateRanker(scorer: CompletionTableScorer(table: ["天気": -2, "転勤": -6, "天才": -9]))
+        ranker.policy.userDictBonus = 0
+        var context = ContextBuffer()
+        context.append("今日はいい")
+        let (completion, _) = await CompletionPresenter.search(prefix: "てん",
+                                                               snapshot: userDict.snapshot(),
+                                                               showCandidateForCompletion: true,
+                                                               findFromAllDicts: false,
+                                                               ranker: ranker,
+                                                               context: context)
+        guard case .candidates(let candidates) = completion else {
+            return XCTFail("showCandidateForCompletionがtrueのときはcandidatesを返す")
+        }
+        XCTAssertEqual(candidates.map(\.word), ["天気", "転勤", "天才"])
     }
 
     @MainActor func testSearchReturnsYomi() async throws {
