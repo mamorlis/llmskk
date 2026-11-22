@@ -1,0 +1,122 @@
+name: release
+
+# llmskk のインストーラ (pkg) を作る。手順は RELEASING.md を参照。
+#
+# - PR: アドホック署名でビルドし、pkg を組み立てられるかだけ確かめる（Secrets は使わない）
+# - 手動実行（Actions → release → Run workflow）: Developer ID で署名し、公証した pkg を作る。
+#   「下書きリリースを作る」にチェックすると、GitHub Releases に下書きを作って pkg を添付する。
+#   下書きは公開するまで他の人には見えず、IME の更新確認にも出てこない。
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'release/**'
+      - 'ime/script/scripts/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: '下書きリリースを作る（main ブランチのときだけ）'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pkg:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    permissions:
+      # 下書きリリースを作るため
+      contents: write
+    env:
+      SIGN: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+    - uses: actions/checkout@v7.0.1
+    # https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md#xcode
+    - name: Select Xcode version
+      run: sudo xcode-select -s '/Applications/Xcode_27.2.app/Contents/Developer'
+    # test.yml と同じキーで llama.cpp の xcframework のダウンロードを共有する
+    - uses: actions/cache@v5
+      with:
+        path: ime/.spm
+        key: spm-${{ hashFiles('ime/LlamaFramework/Package.swift', 'ime/macSKK.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+    - name: Check branch
+      if: ${{ inputs.draft_release && github.ref != 'refs/heads/main' }}
+      run: |
+        echo "::error::下書きリリースは main ブランチからだけ作れます（いまは ${GITHUB_REF_NAME}）"
+        exit 1
+    - name: Import signing certificates
+      if: ${{ env.SIGN == 'true' }}
+      env:
+        DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+        DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      run: release/import-certificates.sh
+    - name: Build pkg
+      id: build
+      env:
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        APPLE_ID: ${{ secrets.APPLE_ID }}
+        APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      run: |
+        if [[ $SIGN == true ]]; then
+          release/build-pkg.sh
+        else
+          release/build-pkg.sh --unsigned
+        fi
+    - uses: actions/upload-artifact@v7
+      with:
+        name: llmskk-${{ steps.build.outputs.version }}${{ env.SIGN != 'true' && '-unsigned' || '' }}
+        path: build/release/out/
+        retention-days: 14
+    - name: Create draft release
+      if: ${{ inputs.draft_release }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.build.outputs.version }}
+        PKG: ${{ steps.build.outputs.pkg }}
+        DSYMS: ${{ steps.build.outputs.dsyms }}
+        SHA256: ${{ steps.build.outputs.sha256 }}
+      run: |
+        # 同じバージョンのリリースやタグがすでにあるなら、MARKETING_VERSION を上げ忘れている
+        if gh release view "$VERSION" >/dev/null 2>&1; then
+          echo "::error::リリース $VERSION はすでにあります。ime/macSKK.xcodeproj の MARKETING_VERSION を上げてください"
+          exit 1
+        fi
+        if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
+          echo "::error::タグ $VERSION はすでにあります。ime/macSKK.xcodeproj の MARKETING_VERSION を上げてください"
+          exit 1
+        fi
+        notes="$RUNNER_TEMP/notes.md"
+        {
+          echo "## インストール"
+          echo
+          echo "\`llmskk-$VERSION.pkg\` を開いてインストールしてください（macOS 13.3 以降）。入力ソースの追加、SKK 辞書と言語モデルの入れ方は [README](https://github.com/$GITHUB_REPOSITORY#インストール) にあります。"
+          echo
+          echo "SHA-256: \`$SHA256\`"
+          echo
+          # 前のリリースからの PR の一覧（GitHub が作る）
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$VERSION" -f target_commitish="$GITHUB_SHA" --jq .body \
+            || echo "（変更点の一覧を作れませんでした）"
+        } > "$notes"
+        # リリースの名前は数字だけにする（IME の更新確認が名前からバージョンを読む）。
+        # 下書きのあいだはタグを作らず、公開したときに GITHUB_SHA にタグが付く。
+        assets=("$PKG")
+        [[ -f $DSYMS ]] && assets+=("$DSYMS")
+        gh release create "$VERSION" --draft --title "$VERSION" --target "$GITHUB_SHA" \
+          --notes-file "$notes" "${assets[@]}"
+        echo "下書きリリースを作りました。GitHub の Releases で内容を確かめてから公開してください。" >> "$GITHUB_STEP_SUMMARY"
+    - name: Delete signing keychain
+      if: ${{ always() && env.LLMSKK_SIGNING_KEYCHAIN != '' }}
+      run: security delete-keychain "$LLMSKK_SIGNING_KEYCHAIN"
