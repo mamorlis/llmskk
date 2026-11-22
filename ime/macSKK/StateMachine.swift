@@ -1947,6 +1947,9 @@ final class StateMachine {
     ///     - 空文字列で確定する
     @MainActor func commitComposition() {
         // 続きの予測を選んでいる途中なら、選んでいる候補 (未確定文字列) は確定せずに消す
+        if !nextWords.isEmpty {
+            logger.info("入力先が確定を求めたので続きの予測を消します")
+        }
         clearNextWords()
         if state.specialState != nil {
             state.inputMethod = .normal
@@ -2070,6 +2073,9 @@ final class StateMachine {
     func resetContext() {
         contextBuffer.reset()
         nextWordGeneration += 1
+        if !nextWords.isEmpty {
+            logger.info("入力先が変わったかクリックされたので続きの予測を消します")
+        }
         clearNextWords()
     }
 
