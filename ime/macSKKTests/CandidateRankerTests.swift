@@ -13,6 +13,19 @@ private struct FakeScorer: CandidateScorer {
     func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
         fails ? nil : candidates.map { table[$0] ?? -100 }
     }
+
+    func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]? {
+        fails ? nil : entries.map { table[$0.word] ?? -100 }
+    }
+}
+
+/// 予測入力の候補 (見出し語つき) を作る
+private func completion(_ midashi: String, _ word: String) -> Candidate {
+    Candidate(word).withOriginal(Candidate.Original(midashi: midashi, word: word))
+}
+
+private func key(_ midashi: String, _ word: String) -> String {
+    midashi + "\t" + word
 }
 
 /// 呼ばれた引数を記録する採点器
@@ -179,5 +192,59 @@ final class CandidateRankerTests: XCTestCase {
         scorer.load()
         wait(for: [failed], timeout: 1)
         XCTAssertNil(scorer.score(context: "", yomi: "きかん", candidates: ["期間", "機関"], deadline: Date(timeIntervalSinceNow: 1)))
+    }
+
+    func testRerankCompletionsByContext() {
+        let scorer = FakeScorer(table: ["天才": -9, "天気": -2, "転勤": -6])
+        var ranker = CandidateRanker(scorer: scorer)
+        var context = ContextBuffer()
+        context.append("今日はいい")
+        let candidates = [completion("てんさい", "天才"), completion("てんき", "天気"), completion("てんきん", "転勤")]
+        let result = ranker.rerankCompletions(candidates, userDictKeys: [], context: context)
+        XCTAssertEqual(result.map(\.word), ["天気", "転勤", "天才"])
+        // 採点器がないときはそのまま
+        ranker.scorer = nil
+        XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: [], context: context), candidates)
+    }
+
+    func testRerankCompletionsUserDictBonusAndProtection() {
+        let scorer = FakeScorer(table: ["天才": -3, "天気": -2, "転勤": -2.5])
+        let ranker = CandidateRanker(scorer: scorer)
+        let candidates = [completion("てんさい", "天才"), completion("てんき", "天気"), completion("てんきん", "転勤")]
+        let userDictKeys: Set<String> = [key("てんさい", "天才")]
+        // 左文脈がないときは先頭のユーザー辞書の候補を固定する
+        XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: userDictKeys, context: ContextBuffer()).map(\.word),
+                       ["天才", "天気", "転勤"])
+        // 左文脈があるときは加点 (2.0) したうえで並べ替える。-3 + 2 = -1 で天才が先頭
+        var context = ContextBuffer()
+        context.append("彼は")
+        XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
+                       ["天才", "天気", "転勤"])
+        let lowScorer = FakeScorer(table: ["天才": -9, "天気": -2, "転勤": -2.5])
+        XCTAssertEqual(CandidateRanker(scorer: lowScorer).rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
+                       ["天気", "転勤", "天才"])
+    }
+
+    func testRerankCompletionsPoolPrefersUserDictAndShortYomi() {
+        // 採点するのは 2 個まで。ユーザー辞書の候補を先に、残りは読みの短い順に選び、採点しなかった候補は元の順で後ろに付ける
+        let scorer = FakeScorer(table: ["天下一品": 0, "天下": -1, "天気予報": -0.5, "天気": -3])
+        var ranker = CandidateRanker(scorer: scorer)
+        ranker.policy.maxCandidates = 2
+        var context = ContextBuffer()
+        context.append("明日の")
+        let candidates = [completion("てんかいっぴん", "天下一品"), completion("てんか", "天下"),
+                          completion("てんきよほう", "天気予報"), completion("てんき", "天気")]
+        let result = ranker.rerankCompletions(candidates, userDictKeys: [key("てんきよほう", "天気予報")], context: context)
+        // 採点対象は 天気予報 (ユーザー辞書, -0.5 + 2) と 天下 (読みが最短の 3 文字のうち先に出たもの, -1)
+        XCTAssertEqual(result.map(\.word), ["天気予報", "天下", "天下一品", "天気"])
+    }
+
+    func testRerankCompletionsSkipsNumericMidashi() {
+        let scorer = FakeScorer(table: ["第#1": 0, "大": -1, "代": -2])
+        var context = ContextBuffer()
+        context.append("その")
+        let candidates = [completion("だい#", "第#1"), completion("だい", "代"), completion("だい", "大")]
+        let result = CandidateRanker(scorer: scorer).rerankCompletions(candidates, userDictKeys: [], context: context)
+        XCTAssertEqual(result.map(\.word), ["大", "代", "第#1"])
     }
 }

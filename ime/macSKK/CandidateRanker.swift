@@ -20,6 +20,23 @@ protocol CandidateScorer: Sendable {
      * - Returns: candidates と同じ長さの対数尤度の配列。大きいほどもっともらしい。
      */
     func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]?
+
+    /**
+     * 予測入力 (読みの途中で出す候補) の候補を採点する。候補ごとに読みが違う。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - entries: 候補の読み (ひらがな) と表記の組
+     *   - deadline: この時刻までに終わらなければ nil を返す。
+     * - Returns: entries と同じ長さの、読みと表記の組の対数尤度の配列。大きいほどもっともらしい。
+     */
+    func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]?
+}
+
+extension CandidateScorer {
+    func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]? {
+        nil
+    }
 }
 
 /**
@@ -124,6 +141,8 @@ struct CandidateRanker {
     var contextLength: Int = 40
     /// 採点に使える時間。超えたら辞書順のまま表示する
     var timeBudget: TimeInterval = 0.05
+    /// 予測入力の採点に使える時間。入力を止めずに裏で計算するので変換より長め
+    var completionTimeBudget: TimeInterval = 0.1
 
     /**
      * - Parameters:
@@ -157,5 +176,72 @@ struct CandidateRanker {
             return candidates
         }
         return policy.rerank(candidates, protectedCount: protectedCount, scores: scores) { userDictWords.contains($0.word) }
+    }
+
+    /// 予測入力の候補をユーザー辞書にあるか調べるためのキー
+    static func completionKey(_ candidate: Candidate) -> String? {
+        candidate.original.map { $0.midashi + "\t" + candidate.word }
+    }
+
+    /**
+     * 予測入力の候補 (読みの途中で出す、読みの前方一致の候補) を並べ替える。
+     *
+     * 候補ごとに読みが違うので、読みと表記の組のもっともらしさ (``CandidateScorer/scoreCompletions(context:entries:deadline:)``) で並べる。
+     * 辞書から来た候補は読みの五十音順に並んでいて順位に意味がないので、辞書順の事前スコアは使わない。
+     *
+     * - 左文脈がないときは、先頭に並ぶユーザー辞書の候補を学習済みの順序のまま固定する。
+     * - 採点するのは最大 ``RerankPolicy/maxCandidates`` 個。ユーザー辞書の候補を優先し、残りは読みの短い順に選ぶ。
+     *   ユーザー辞書の候補には ``RerankPolicy/userDictBonus`` を足す。
+     * - 採点しなかった候補は元の順序のまま後ろに付ける。
+     *
+     * - Parameters:
+     *   - candidates: 補完候補。``Candidate/original`` に読み (見出し語) が入っていること
+     *   - userDictKeys: ユーザー辞書にある候補の ``completionKey(_:)``
+     *   - context: 左文脈
+     */
+    func rerankCompletions(_ candidates: [Candidate], userDictKeys: Set<String>, context: ContextBuffer) -> [Candidate] {
+        guard let scorer, candidates.count >= 2 else {
+            return candidates
+        }
+        func inUserDict(_ candidate: Candidate) -> Bool {
+            Self.completionKey(candidate).map { userDictKeys.contains($0) } ?? false
+        }
+        let contextText = context.suffix(contextLength)
+        let protectedCount = contextText.isEmpty ? candidates.prefix(while: inUserDict).count : 0
+        // 数値変換の見出し語 ("だい#" など) は読みとして使えないので採点しない
+        let rest = candidates.indices.dropFirst(protectedCount).filter {
+            guard let original = candidates[$0].original else { return false }
+            return !original.midashi.contains("#")
+        }
+        let userDictIndices = rest.filter { inUserDict(candidates[$0]) }
+        // 読みの短い順。同じ長さなら元の順を保つ (sort は安定でないので順位も比べる)
+        let others: [(index: Int, order: Int, length: Int)] = rest.filter { !inUserDict(candidates[$0]) }
+            .enumerated()
+            .map { (order, index) in (index: index, order: order, length: candidates[index].original?.midashi.count ?? 0) }
+        let otherIndices = others
+            .sorted { lhs, rhs in lhs.length != rhs.length ? lhs.length < rhs.length : lhs.order < rhs.order }
+            .map(\.index)
+        let pool = Array((userDictIndices + otherIndices).prefix(max(policy.maxCandidates, 0)))
+        guard pool.count >= 2 else {
+            return candidates
+        }
+        let entries = pool.map { (yomi: candidates[$0].original!.midashi, word: candidates[$0].word) }
+        guard let scores = scorer.scoreCompletions(context: contextText,
+                                                   entries: entries,
+                                                   deadline: Date(timeIntervalSinceNow: completionTimeBudget)),
+              scores.count == pool.count else {
+            return candidates
+        }
+        var scored: [(index: Int, order: Int, score: Double)] = []
+        for (order, index) in pool.enumerated() {
+            let bonus = inUserDict(candidates[index]) ? policy.userDictBonus : 0
+            scored.append((index: index, order: order, score: scores[order] + bonus))
+        }
+        // 同点のときは採点対象を選んだ順を保つ
+        scored.sort { lhs, rhs in lhs.score != rhs.score ? lhs.score > rhs.score : lhs.order < rhs.order }
+        let sortedPool = scored.map(\.index)
+        let used = Set(pool)
+        let remaining = candidates.indices.dropFirst(protectedCount).filter { !used.contains($0) }
+        return Array(candidates.prefix(protectedCount)) + (sortedPool + remaining).map { candidates[$0] }
     }
 }

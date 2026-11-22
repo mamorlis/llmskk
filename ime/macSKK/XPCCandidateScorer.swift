@@ -74,6 +74,25 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
     }
 
     func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
+        request(count: candidates.count, deadline: deadline) { proxy, timeout, reply in
+            proxy.score(context: context, kana: yomi.toKatakana(), candidates: candidates, timeout: timeout, reply: reply)
+        }
+    }
+
+    func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]? {
+        request(count: entries.count, deadline: deadline) { proxy, timeout, reply in
+            proxy.scoreCompletions(context: context,
+                                   kanas: entries.map { $0.yomi.toKatakana() },
+                                   words: entries.map(\.word),
+                                   timeout: timeout,
+                                   reply: reply)
+        }
+    }
+
+    /// サービスに採点を頼み、締め切りまで応答を待つ。モデルを読み込んでいないときは問い合わせずに nil を返す
+    private func request(count: Int,
+                         deadline: Date,
+                         _ send: (any CandidateScorerServiceProtocol, TimeInterval, @escaping @Sendable ([NSNumber]?) -> Void) -> Void) -> [Double]? {
         let connection: NSXPCConnection? = lock.withLock {
             state == .ready ? currentConnection() : nil
         }
@@ -86,7 +105,7 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
             semaphore.signal()
         } as? any CandidateScorerServiceProtocol
         guard let proxy else { return nil }
-        proxy.score(context: context, kana: yomi.toKatakana(), candidates: candidates, timeout: timeout) { scores in
+        send(proxy, timeout) { scores in
             result.set(scores?.map(\.doubleValue))
             semaphore.signal()
         }
@@ -94,7 +113,7 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
             logger.info("採点サービスの応答が締め切りに間に合いませんでした")
             return nil
         }
-        guard let scores = result.get(), scores.count == candidates.count else { return nil }
+        guard let scores = result.get(), scores.count == count else { return nil }
         return scores
     }
 

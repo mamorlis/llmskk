@@ -142,6 +142,34 @@ final class ZenzScorer: @unchecked Sendable {
      * - Returns: candidates と同じ長さの対数尤度の配列
      */
     func score(context leftContext: String, kana: String, candidates: [String], deadline: Date) -> [Double]? {
+        score(prompt: Self.prompt(context: leftContext, kana: kana),
+              continuations: candidates,
+              label: "\(candidates.count) 候補を採点しました (文脈 \(leftContext.count) 文字",
+              deadline: deadline)
+    }
+
+    /// 予測入力のプロンプト。読みも候補と一緒に採点するので、読みの手前までにする
+    static func completionPrompt(context: String) -> String {
+        context.isEmpty ? inputTag : contextTag + context + inputTag
+    }
+
+    /**
+     * 予測入力の候補を採点する。候補ごとに読みが違うので、読みと表記の組の対数尤度 log P(読み, 表記 | 左文脈) を返す。
+     *
+     * - Parameters:
+     *   - leftContext: 左文脈
+     *   - entries: 候補の読み (カタカナ) と表記の組
+     *   - deadline: この時刻までに終わらなければ nil を返す
+     */
+    func scoreCompletions(context leftContext: String, entries: [(kana: String, word: String)], deadline: Date) -> [Double]? {
+        score(prompt: Self.completionPrompt(context: leftContext),
+              continuations: entries.map { $0.kana + Self.outputTag + $0.word },
+              label: "予測入力の \(entries.count) 候補を採点しました (文脈 \(leftContext.count) 文字",
+              deadline: deadline)
+    }
+
+    /// プロンプトに続けて continuations のそれぞれと文末記号を置いたときの対数尤度を返す
+    private func score(prompt promptText: String, continuations candidates: [String], label: String, deadline: Date) -> [Double]? {
         guard !candidates.isEmpty, candidates.count < maxSequences else {
             logger.info("採点しません: 候補数 \(candidates.count)")
             return nil
@@ -157,7 +185,7 @@ final class ZenzScorer: @unchecked Sendable {
         self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
         defer { self.deadline.withLock { $0 = .infinity } }
 
-        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana))
+        let prompt = tokenize(promptText)
         let candidateTokens = candidates.map { tokenize($0) + [eos] }
         let total = candidateTokens.reduce(0) { $0 + $1.count }
         guard !prompt.isEmpty, prompt.count + total <= maxBatch else {
@@ -217,7 +245,7 @@ final class ZenzScorer: @unchecked Sendable {
             scores.append(logProb)
         }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        logger.info("\(candidates.count) 候補を採点しました (文脈 \(leftContext.count) 文字, \(ms) ms)")
+        logger.info("\(label, privacy: .public), \(ms) ms)")
         return scores
     }
 

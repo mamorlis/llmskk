@@ -193,7 +193,11 @@ extension UserDict {
         ///   見出し語は ``skkservCandidatesForCompletion(prefix:midashis:skkservDict:referLimit:)`` に渡す想定。
         ///   prefixが1文字のときは辞書に存在するかによらずprefix自身の1件、2文字以上のときは
         ///   ローカル辞書から見つかった見出し語を全件返す (変換候補の100件上限にかからなかったものも含む)。
-        nonisolated func candidatesForCompletion(prefix: String, findFromAllDicts: Bool) -> (candidates: [Candidate], midashis: [String]) {
+        ///
+        /// - Parameter preferShortYomi: true のとき、ユーザー辞書以外の見出し語を読みの短い順に並べてから100件を選ぶ。
+        ///   一般の辞書の見出し語は五十音順なので、そのままだと「てん」で「てんあ…」「てんい…」が上限を埋めて「てんき」が入らない。
+        ///   予測入力で言語モデルが並べ替えるときに使う。
+        nonisolated func candidatesForCompletion(prefix: String, findFromAllDicts: Bool, preferShortYomi: Bool = false) -> (candidates: [Candidate], midashis: [String]) {
             if prefix.count == 1 {
                 let candidates = referDicts(prefix, option: nil, findFromAllDicts: findFromAllDicts)
                     .map { candidate in
@@ -202,8 +206,20 @@ extension UserDict {
                 return (candidates, [prefix])
             }
             let midashis = findCompletionsDicts(prefix: prefix, findFromAllDicts: findFromAllDicts)
+            var ordered = midashis
+            if preferShortYomi && findFromAllDicts {
+                let userMidashis = findCompletionsDicts(prefix: prefix, findFromAllDicts: false)
+                let userSet = Set(userMidashis)
+                let others = midashis.enumerated()
+                    .filter { !userSet.contains($0.element) }
+                    .sorted { lhs, rhs in
+                        lhs.element.count != rhs.element.count ? lhs.element.count < rhs.element.count : lhs.offset < rhs.offset
+                    }
+                    .map(\.element)
+                ordered = userMidashis + others
+            }
             var results: [Candidate] = []
-            for midashi in midashis {
+            for midashi in ordered {
                 if results.count >= 100 { break }
                 let candidates = referDicts(midashi, option: nil, findFromAllDicts: findFromAllDicts)
                     .prefix(100 - results.count)
