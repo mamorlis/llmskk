@@ -1530,6 +1530,25 @@ final class StateMachineTests: XCTestCase {
         XCTAssertFalse(ctx.stateMachine.displayTextWithPrediction().elements.contains(.prediction("色")))
     }
 
+    @MainActor func testLiveConversion() {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        ctx.stateMachine.liveConversion = (yomi: "い", text: "胃")
+        // 変換した読みの続きは、新しい結果が届くまでかなのまま後ろに付ける
+        ctx.step(printableKeyEventAction(character: "k"), [.markedText(MarkedText([.markerCompose, .plain("胃k")]))])
+        ctx.step(printableKeyEventAction(character: "a"), [.markedText(MarkedText([.markerCompose, .plain("胃か")]))])
+        // Enter で表示どおりに確定する
+        ctx.step(enterAction, [.fixedText("胃か")])
+        XCTAssertNil(ctx.stateMachine.liveConversion)
+    }
+
+    @MainActor func testLiveConversionIgnoredWhenYomiChanged() {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        ctx.stateMachine.liveConversion = (yomi: "う", text: "鵜")
+        ctx.step(enterAction, [.fixedText("い")])
+    }
+
     @MainActor func testHandleComposingAbbrevSpace() {
         Global.dictionary.setEntries(["n": [Word("美")]])
 

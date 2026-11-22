@@ -125,6 +125,11 @@ struct GeneralView: View {
                     Toggle(isOn: $settingsViewModel.rerankCandidates, label: {
                         Text("Rerank candidates by context")
                     })
+                    Toggle(isOn: $settingsViewModel.liveConversion, label: {
+                        Text("Live Conversion")
+                        Text("LiveConversionDescription")
+                    })
+                    .disabled(!settingsViewModel.rerankCandidates)
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -39,6 +39,7 @@ struct UserDefaultsKeys {
     static let findCompletionFromAllDicts = "findCompletionFromAllDicts"
     // 左文脈を使って変換候補を並べ替えるか (zenz のモデルが必要)
     static let rerankCandidates = "rerankCandidates"
+    static let liveConversion = "liveConversion"
     // 選択中のキーバインド設定ID
     static let selectedKeyBindingSetId = "selectedKeyBindingSetId"
     // キーバインド設定の配列

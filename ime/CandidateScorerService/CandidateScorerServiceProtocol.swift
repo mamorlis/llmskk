@@ -48,4 +48,15 @@ import Foundation
      */
     func scoreCompletions(context: String, kanas: [String], words: [String], timeout: TimeInterval,
                           reply: @escaping @Sendable ([NSNumber]?) -> Void)
+
+    /**
+     * 読み全体を漢字かな交じりに変換する (ライブ変換)。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - kana: 読み (カタカナ)
+     *   - timeout: 変換に使える秒数。超えたら打ち切る
+     *   - reply: 変換結果。変換できなかったときは nil
+     */
+    func convert(context: String, kana: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void)
 }

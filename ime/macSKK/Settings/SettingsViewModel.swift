@@ -169,6 +169,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var findCompletionFromAllDicts: Bool
     /// 左文脈を使って変換候補を並べ替えるか？
     @Published var rerankCandidates: Bool
+    /// ライブ変換を使うか？
+    @Published var liveConversion: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
 
@@ -301,6 +303,7 @@ final class SettingsViewModel: ObservableObject {
         }
         findCompletionFromAllDicts = UserDefaults.app.bool(forKey: UserDefaultsKeys.findCompletionFromAllDicts)
         rerankCandidates = UserDefaults.app.bool(forKey: UserDefaultsKeys.rerankCandidates)
+        liveConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.liveConversion)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -368,6 +371,7 @@ final class SettingsViewModel: ObservableObject {
         Global.candidateListDirection.send(candidateListDirection)
         Global.findCompletionFromAllDicts = findCompletionFromAllDicts
         CandidateScorerLoader.update(enabled: rerankCandidates)
+        Global.liveConversion = liveConversion
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -698,6 +702,11 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(rerankCandidates, forKey: UserDefaultsKeys.rerankCandidates)
             CandidateScorerLoader.update(enabled: rerankCandidates)
             logger.log("左文脈で変換候補を並べ替えるかを\(rerankCandidates)に変更しました")
+        }.store(in: &cancellables)
+        $liveConversion.dropFirst().sink { liveConversion in
+            UserDefaults.app.set(liveConversion, forKey: UserDefaultsKeys.liveConversion)
+            Global.liveConversion = liveConversion
+            logger.log("ライブ変換を使うかを\(liveConversion)に変更しました")
         }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
@@ -1127,6 +1136,8 @@ final class SettingsViewModel: ObservableObject {
             findCompletionFromAllDicts = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.rerankCandidates:
             rerankCandidates = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.liveConversion:
+            liveConversion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1281,6 +1292,7 @@ final class SettingsViewModel: ObservableObject {
         selectCandidateKeys = SelectCandidateKeys.default
         findCompletionFromAllDicts = false
         rerankCandidates = false
+        liveConversion = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false

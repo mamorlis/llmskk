@@ -220,6 +220,9 @@ class InputController: IMKInputController {
         stateMachine.yomiEvent
             .sink { [weak self] event in
                 guard let self else { return }
+                if case .other(let yomi) = event {
+                    self.stateMachine.requestLiveConversion(yomi: yomi)
+                }
                 self.completionPresenter.handle(
                     event,
                     state: self.stateMachine,
