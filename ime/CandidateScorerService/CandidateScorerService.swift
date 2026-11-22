@@ -80,7 +80,7 @@ final class ScorerHost: @unchecked Sendable {
         return scorer?.predict(context: context, count: count, deadline: deadline)
     }
 
-    /// 読み込み中や別の採点 (予測入力と変換が重なったときなど) が締め切りまでに終わらなければ諦める (IME 本体は辞書順で表示する)
+    /// 読み込み中や別の採点 (動的補完と変換が重なったときなど) が締め切りまでに終わらなければ諦める (IME 本体は辞書順で表示する)
     private func withScorer(timeout: TimeInterval, _ body: (ZenzScorer, Date) -> [Double]?) -> [Double]? {
         let deadline = Date(timeIntervalSinceNow: timeout)
         guard lock.lock(before: deadline) else {

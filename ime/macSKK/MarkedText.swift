@@ -36,7 +36,7 @@ struct MarkedText: Equatable {
         case emphasized(String)
         /// カーソル
         case cursor
-        /// 予測入力の先頭の候補。カーソルの後ろに薄い色で表示する。Tab で選ぶまでは入力した文字列には含めない
+        /// 動的補完の先頭の候補。カーソルの後ろに薄い色で表示する。Tab で選ぶまでは入力した文字列には含めない
         case prediction(String)
 
         var text: String? {

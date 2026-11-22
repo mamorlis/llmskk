@@ -22,7 +22,7 @@ protocol CandidateScorer: Sendable {
     func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]?
 
     /**
-     * 予測入力 (読みの途中で出す候補) の候補を採点する。候補ごとに読みが違う。
+     * 動的補完 (読みの途中で出す候補) の候補を採点する。候補ごとに読みが違う。
      *
      * - Parameters:
      *   - context: 左文脈。空文字列のこともある。
@@ -171,7 +171,7 @@ struct CandidateRanker {
     var contextLength: Int = 40
     /// 採点に使える時間。超えたら辞書順のまま表示する
     var timeBudget: TimeInterval = 0.05
-    /// 予測入力の採点に使える時間。入力を止めずに裏で計算するので変換より長め
+    /// 動的補完の採点に使える時間。入力を止めずに裏で計算するので変換より長め
     var completionTimeBudget: TimeInterval = 0.1
 
     /**
@@ -208,13 +208,13 @@ struct CandidateRanker {
         return policy.rerank(candidates, protectedCount: protectedCount, scores: scores) { userDictWords.contains($0.word) }
     }
 
-    /// 予測入力の候補をユーザー辞書にあるか調べるためのキー
+    /// 動的補完の候補をユーザー辞書にあるか調べるためのキー
     static func completionKey(_ candidate: Candidate) -> String? {
         candidate.original.map { $0.midashi + "\t" + candidate.word }
     }
 
     /**
-     * 予測入力の候補 (読みの途中で出す、読みの前方一致の候補) を並べ替える。
+     * 動的補完の候補 (読みの途中で出す、読みの前方一致の候補) を並べ替える。
      *
      * 候補ごとに読みが違うので、読みと表記の組のもっともらしさ (``CandidateScorer/scoreCompletions(context:entries:deadline:)``) で並べる。
      * 辞書から来た候補は読みの五十音順に並んでいて順位に意味がないので、辞書順の事前スコアは使わない。

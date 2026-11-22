@@ -58,38 +58,38 @@ final class StateMachine {
             showsPrediction = false
         }
     }
-    /// 予測入力の先頭の候補を未確定文字列の後ろに薄く表示するか。補完候補パネルを表示したときに CompletionPresenter が立てる
+    /// 動的補完の先頭の候補を未確定文字列の後ろに薄く表示するか。補完候補パネルを表示したときに CompletionPresenter が立てる
     private var showsPrediction = false
     /// ライブ変換の結果。yomi はそのとき変換した読み (ひらがな、未確定ローマ字を含まない)
     var liveConversion: (yomi: String, text: String)?
     /// ライブ変換の問い合わせの番号。読みが変わったら古い結果を捨てる
     private var liveConversionGeneration = 0
-    /// 確定した文の続きの予測 (``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
+    /// 予測入力の候補 (確定した文の続き。``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
     private(set) var nextWords: [String] = []
-    /// 続きの予測から選んでいる候補の位置。Tab を押すまでは nil
+    /// 予測入力で選んでいる候補の位置。Tab を押すまでは nil
     private(set) var nextWordIndex: Int?
-    /// 続きの予測の問い合わせの番号。キーを打ったら古い結果を捨てる
+    /// 予測入力の問い合わせの番号。キーを打ったら古い結果を捨てる
     private var nextWordGeneration = 0
     /// 確定した回数。キー処理の前後で比べて、確定したら続きを予測する
     private var fixedTextCount = 0
-    /// 続きの予測が変わったときに通知される。空配列のときは予測を消す
+    /// 予測入力の候補が変わったときに通知される。空配列のときは候補を消す
     let nextWordEvent: AnyPublisher<[String], Never>
     private let nextWordEventSubject = PassthroughSubject<[String], Never>()
-    /// 続きの予測で出す候補の数
+    /// 予測入力で出す候補の数
     static let nextWordCount = 5
-    /// 続きの予測の先頭の候補を薄い未確定文字列としても出すか。
+    /// 予測入力の先頭の候補を薄い未確定文字列としても出すか。
     /// Terminal は未確定文字列がないと Tab を IME に渡さないので、未確定文字列を置いてキーが IME に届くようにする
     var showsNextWordAsMarkedText = false
-    /// 続きの予測の先頭の候補を薄い未確定文字列としても出すアプリ
+    /// 予測入力の先頭の候補を薄い未確定文字列としても出すアプリ
     static let nextWordMarkedTextBundleIdentifiers: Set<String> = ["com.apple.Terminal"]
-    /// 続きの予測の未確定文字列 (薄い先頭候補か、選んでいる候補) を出しているか
+    /// 予測入力の未確定文字列 (薄い先頭候補か、選んでいる候補) を出しているか
     private var nextWordMarkedTextShown = false
     /// completionがセットされた日時。一定時間経過後に確定キーが押されたら確定とみなすために使用する
     var completionSetAt: Date? = nil
 
     /// 変換候補パネルを表示するまで表示する変換候補の数
     var inlineCandidateCount: Int
-    /// 変換候補をインラインで表示する個数。予測入力 (補完) から選ぶときは、補完候補パネルの続きとしてすぐにパネルで表示する
+    /// 変換候補をインラインで表示する個数。動的補完から選ぶときは、補完候補パネルの続きとしてすぐにパネルで表示する
     func inlineCount(for selecting: SelectingState) -> Int {
         selecting.completion ? 0 : inlineCandidateCount
     }
@@ -125,7 +125,7 @@ final class StateMachine {
     @MainActor func handle(_ action: Action) -> Bool {
         nextWordGeneration += 1
         if Global.predictNextWords {
-            logger.info("キー: \(String(describing: action.keyBind), privacy: .public) 続きの予測 \(self.nextWords.count) 個")
+            logger.info("キー: \(String(describing: action.keyBind), privacy: .public) 予測入力の候補 \(self.nextWords.count) 個")
         }
         if !nextWords.isEmpty, let handled = handleNextWords(action) {
             return handled
@@ -1340,7 +1340,7 @@ final class StateMachine {
                 return handleComposingStartConvert(action, composing: newComposing, specialState: specialState)
             }
         case .up, .down:
-            // 予測入力 (変換候補の補完) のパネルが出ているときは、上下キーでも選び始める。下は先頭から、上は末尾から
+            // 動的補完 (変換候補の補完) のパネルが出ているときは、上下キーでも選び始める。下は先頭から、上は末尾から
             if case .candidates(let candidateWords) = completion, !candidateWords.isEmpty {
                 selectCompletionCandidate(candidateWords,
                                           index: action.keyBind == .up ? candidateWords.count - 1 : 0,
@@ -1672,7 +1672,7 @@ final class StateMachine {
             }
             return true
         case .backspace:
-            // 予測入力から選んでいるときはパネル表示でも、ページ単位ではなくインライン表示と同じく1つずつ扱う
+            // 動的補完から選んでいるときはパネル表示でも、ページ単位ではなくインライン表示と同じく1つずつ扱う
             let backspaceInlineCount = selecting.completion ? selecting.candidates.count : inlineCount(for: selecting)
             switch Global.selectingBackspace {
             case .cancel:
@@ -1949,9 +1949,9 @@ final class StateMachine {
     ///   - 状態がUnregister (ユーザー辞書から削除するか質問中)
     ///     - 空文字列で確定する
     @MainActor func commitComposition() {
-        // 続きの予測を選んでいる途中なら、選んでいる候補 (未確定文字列) は確定せずに消す
+        // 予測入力の候補を選んでいる途中なら、選んでいる候補 (未確定文字列) は確定せずに消す
         if !nextWords.isEmpty {
-            logger.info("入力先が確定を求めたので続きの予測を消します")
+            logger.info("入力先が確定を求めたので予測入力の候補を消します")
         }
         clearNextWords()
         if state.specialState != nil {
@@ -2077,7 +2077,7 @@ final class StateMachine {
         contextBuffer.reset()
         nextWordGeneration += 1
         if !nextWords.isEmpty {
-            logger.info("入力先が変わったかクリックされたので続きの予測を消します")
+            logger.info("入力先が変わったかクリックされたので予測入力の候補を消します")
         }
         clearNextWords()
     }
@@ -2227,7 +2227,7 @@ extension StateMachine {
 }
 
 extension StateMachine {
-    /// 予測入力 (変換候補の補完) の候補から選ぶ状態に移る
+    /// 動的補完 (変換候補の補完) の候補から選ぶ状態に移る
     @MainActor func selectCompletionCandidate(_ candidateWords: [Candidate], index: Int, composing: ComposingState) {
         let trimmedComposing = composing.trim(kanaRule: Global.kanaRule)
         let yomiText = trimmedComposing.yomi(for: state.inputMode, kanaRule: Global.kanaRule)
@@ -2245,7 +2245,7 @@ extension StateMachine {
     }
 
     /**
-     * 確定した文の続きを予測して出しているときのキー操作を処理する。
+     * 予測入力の候補 (確定した文の続き) を出しているときのキー操作を処理する。
      *
      * Tab か上下で候補を選び始め、選んでいるあいだは Tab・Shift-Tab・上下で選ぶ候補を変え、Enter か選択キーで確定、
      * キャンセルで消す。それ以外のキーを打ったら予測を消して、そのキーは普通に処理する。
@@ -2259,7 +2259,7 @@ extension StateMachine {
         }
         let count = nextWords.count
         let shift = action.shiftIsPressed()
-        logger.info("続きの予測を出しているときのキー: \(String(describing: action.keyBind), privacy: .public) (選択中 \(String(describing: self.nextWordIndex), privacy: .public))")
+        logger.info("予測入力の候補を出しているときのキー: \(String(describing: action.keyBind), privacy: .public) (選択中 \(String(describing: self.nextWordIndex), privacy: .public))")
         guard let index = nextWordIndex else {
             // Tab か下 (↓、Ctrl-N) で先頭から、上 (↑、Ctrl-P) で末尾から選び始める
             switch action.keyBind {
@@ -2313,7 +2313,7 @@ extension StateMachine {
         }
     }
 
-    /// 続きの予測の候補を選ぶ。変換候補パネルに出して選んでいる候補を示す
+    /// 予測入力の候補を選ぶ。変換候補パネルに出して選んでいる候補を示す
     @MainActor private func selectNextWord(_ index: Int) {
         let wasSelecting = nextWordIndex != nil
         nextWordIndex = index
@@ -2328,7 +2328,7 @@ extension StateMachine {
         candidateEventSubject.send(Candidates(page: Candidates.Page(words: words, current: 0, total: 1), selected: words[index]))
     }
 
-    /// 続きの予測の候補で確定する。確定したらその続きをまた予測する
+    /// 予測入力の候補で確定する。確定したらその続きをまた予測する
     @MainActor private func fixNextWord(_ word: String) {
         // 選んでいる候補の未確定文字列は確定した文字列で置き換わるので消さない
         clearNextWords(removesMarkedText: false)
@@ -2336,10 +2336,10 @@ extension StateMachine {
         requestNextWords()
     }
 
-    /// 続きの予測を消す。選んでいる途中なら、選んでいる候補の未確定文字列も消す (`removesMarkedText` が true のとき)
+    /// 予測入力の候補を消す。選んでいる途中なら、選んでいる候補の未確定文字列も消す (`removesMarkedText` が true のとき)
     func clearNextWords(removesMarkedText: Bool = true) {
         guard !nextWords.isEmpty else { return }
-        logger.info("続きの予測を消します")
+        logger.info("予測入力の候補を消します")
         let wasSelecting = nextWordIndex != nil
         nextWords = []
         nextWordIndex = nil
@@ -2370,7 +2370,7 @@ extension StateMachine {
                   case .normal = self.state.inputMethod, self.state.specialState == nil else { return }
             self.nextWords = words
             self.nextWordIndex = nil
-            logger.info("続きの予測を \(words.count) 個出します")
+            logger.info("予測入力の候補を \(words.count) 個出します")
             self.nextWordEventSubject.send(words)
             if self.showsNextWordAsMarkedText {
                 self.nextWordMarkedTextShown = true
@@ -2399,7 +2399,7 @@ extension StateMachine: CompletionStateProtocol {
     }
 
     /**
-     * 未確定文字列に、予測入力の先頭の候補を薄い色で付け足したもの。
+     * 未確定文字列に、動的補完の先頭の候補を薄い色で付け足したもの。
      *
      * 読みの入力中 (送り仮名なし、カーソルが末尾) で、表示中の補完候補が変換候補で、
      * その先頭の候補の読みが今の読みで始まるときだけ付け足す。それ以外は ``State/displayText()`` と同じ。

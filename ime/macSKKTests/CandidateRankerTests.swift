@@ -19,7 +19,7 @@ private struct FakeScorer: CandidateScorer {
     }
 }
 
-/// 予測入力の候補 (見出し語つき) を作る
+/// 動的補完の候補 (見出し語つき) を作る
 private func completion(_ midashi: String, _ word: String) -> Candidate {
     Candidate(word).withOriginal(Candidate.Original(midashi: midashi, word: word))
 }

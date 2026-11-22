@@ -29,7 +29,7 @@ import XCTest
     }
 }
 
-/// 予測入力の候補を表記ごとに決まったスコアで採点する採点器
+/// 動的補完の候補を表記ごとに決まったスコアで採点する採点器
 private struct CompletionTableScorer: CandidateScorer {
     let table: [String: Double]
 

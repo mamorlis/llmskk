@@ -32,11 +32,11 @@ import Combine
     static let showMarkerWhenEmptyBundleIdentifiers = CurrentValueSubject<[String], Never>([])
     /// ユーザー辞書だけでなくすべての辞書から補完候補を検索するか？
     static var findCompletionFromAllDicts = false
-    /// 予測入力の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
+    /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
     static var showInlinePrediction = true
     /// ライブ変換 (入力中の読み全体を言語モデルで漢字かな交じりに変換して表示する) を使うか
     static var liveConversion = false
-    /// 確定した文の続き (まだ打っていない語) を言語モデルで予測して出すか
+    /// 予測入力 (確定した文の続き、まだ打っていない語を言語モデルで予測して出す) を使うか
     static var predictNextWords = false
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!

@@ -20,9 +20,9 @@ import AppKit
     /// 現在の補完候補。補完候補がない(補完候補パネルを表示していない)ときはnil。
     /// nilでないときは必ず1件以上の補完候補をもつ。
     var completion: Completion? { get set }
-    /// 予測入力の候補を並べ替えるための左文脈 (直前に確定した文字列)
+    /// 動的補完の候補を並べ替えるための左文脈 (直前に確定した文字列)
     var completionContext: ContextBuffer { get }
-    /// 変換候補の補完 (予測入力) を表示したときに呼ぶ。先頭の候補を未確定文字列の後ろに薄く表示する
+    /// 動的補完で変換候補を表示したときに呼ぶ。先頭の候補を未確定文字列の後ろに薄く表示する
     func showPrediction()
 }
 
@@ -79,7 +79,7 @@ extension CompletionStateProtocol {
             let findFromAllDicts = Global.findCompletionFromAllDicts
             let displayCandidateCount = Global.displayCandidateCount
             let skkservDict = Global.searchCompletionsSkkserv ? Global.skkservDict : nil
-            // 言語モデルが使えるときは、変換候補の補完 (予測入力) を左文脈で並べ替える
+            // 言語モデルが使えるときは、動的補完の変換候補を左文脈で並べ替える
             let ranker: CandidateRanker? = Global.candidateRanker.scorer != nil ? Global.candidateRanker : nil
             let context = state.completionContext
             completionTask = Task { @MainActor [weak self] in
