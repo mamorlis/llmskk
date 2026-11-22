@@ -167,7 +167,7 @@ final class SettingsViewModel: ObservableObject {
     @Published var selectCandidateKeys: String
     /// 一般辞書を補完で検索するか？
     @Published var findCompletionFromAllDicts: Bool
-    /// 左文脈を使って変換候補を並べ替えるか？
+    /// 文脈変換 (左文脈を使って変換候補を並べ替える) を使うか？
     @Published var rerankCandidates: Bool
     /// ライブ変換を使うか？
     @Published var liveConversion: Bool
@@ -770,7 +770,7 @@ final class SettingsViewModel: ObservableObject {
         $rerankCandidates.dropFirst().sink { rerankCandidates in
             UserDefaults.app.set(rerankCandidates, forKey: UserDefaultsKeys.rerankCandidates)
             CandidateScorerLoader.update(enabled: rerankCandidates)
-            logger.log("左文脈で変換候補を並べ替えるかを\(rerankCandidates)に変更しました")
+            logger.log("文脈変換を使うかを\(rerankCandidates)に変更しました")
         }.store(in: &cancellables)
         $liveConversion.dropFirst().sink { liveConversion in
             UserDefaults.app.set(liveConversion, forKey: UserDefaultsKeys.liveConversion)

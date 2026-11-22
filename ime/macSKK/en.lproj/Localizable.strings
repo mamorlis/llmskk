@@ -258,10 +258,11 @@
 "UserDictSyncStoppedByDeletion" = "Stopped syncing because the user dictionary in iCloud was removed on another Mac.";
 
 /* Reranking candidates by left context */
-"Rerank candidates by context" = "Rerank candidates by preceding text";
+"Rerank candidates by context" = "Contextual Conversion";
+"RerankCandidatesDescription" = "Reranks conversion candidates with the language model to fit the preceding text. Turning this off unloads the model and also disables Live Conversion and Predictive Input.";
 "CandidateScorerStatusDisabled" = "Candidates are shown in dictionary order.";
 "CandidateScorerStatusLoading" = "Loading the model…";
-"CandidateScorerStatusReady %@" = "Reranking with %@. Candidates you have chosen before are preferred.";
+"CandidateScorerStatusReady %@" = "Contextual conversion with %@. Candidates you have chosen before are preferred.";
 "CandidateScorerStatusModelNotFound" = "No model found. Click Install Model Automatically to download it, check that it matches the published file, and install it. To install it manually, click Download in Browser, put the downloaded file into the folder opened by Open Models Folder, and click Reload Model.";
 "CandidateScorerStatusFailed" = "Failed to load the model. The file may be broken; install it again automatically or manually.";
 "Download Model" = "Download in Browser";

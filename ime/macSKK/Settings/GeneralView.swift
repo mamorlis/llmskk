@@ -124,6 +124,7 @@ struct GeneralView: View {
                 Section {
                     Toggle(isOn: $settingsViewModel.rerankCandidates, label: {
                         Text("Rerank candidates by context")
+                        Text("RerankCandidatesDescription")
                     })
                     Toggle(isOn: $settingsViewModel.liveConversion, label: {
                         Text("Live Conversion")
