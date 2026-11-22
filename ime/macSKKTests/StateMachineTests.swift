@@ -924,6 +924,37 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(Global.dictionary.userDict?.refer("だい2", option: nil), [Word("第2")], "数値変換より通常のエントリを優先する")
     }
 
+    @MainActor func testHandleComposingStartConvertWithRanker() {
+        final class Scorer: CandidateScorer, @unchecked Sendable {
+            var context: String?
+            var candidates: [String]?
+            func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
+                self.context = context
+                self.candidates = candidates
+                return candidates.map { $0 == "帰還" ? 0 : -10 }
+            }
+        }
+        let scorer = Scorer()
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.dictionary.setEntries(["きかん": [Word("期間")]])
+        Global.dictionary.dicts.append(ReadonlyMemoryDict(entries: ["きかん": [Word("期間"), Word("機関"), Word("帰還")]]))
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing("き")])
+        ctx.step(printableKeyEventAction(character: "k"), [.composing("きk")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("きか")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("きかn")])
+        // ユーザー辞書にある「期間」は先頭のまま、残りは採点順に並ぶ
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("期間")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("帰還")])
+        XCTAssertEqual(scorer.context, "あ")
+        XCTAssertEqual(scorer.candidates, ["機関", "帰還"])
+    }
+
     // 送り仮名入力でShiftキーを押すのを子音側でするパターン
     @MainActor func testHandleComposingOkuriari() {
         Global.dictionary.setEntries(["とr": [Word("取"), Word("撮")]])

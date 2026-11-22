@@ -35,6 +35,8 @@ enum YomiEvent: Equatable {
 
 final class StateMachine {
     private(set) var state: IMEState
+    /// 直前に確定した文字列。変換候補の並べ替えに左文脈として使う
+    private(set) var contextBuffer = ContextBuffer()
     let inputMethodEvent: AnyPublisher<InputMethodEvent, Never>
     private let inputMethodEventSubject = PassthroughSubject<InputMethodEvent, Never>()
     let candidateEvent: AnyPublisher<Candidates?, Never>
@@ -1515,9 +1517,12 @@ final class StateMachine {
             yomiText = String(yomiText.dropFirst())
             candidateWords = candidates(for: yomiText, option: .suffix) + candidates(for: yomiText, option: nil)
         } else if let okuri = composing.okuri, !okuri.isEmpty {
-            candidateWords = candidates(for: yomiText, option: .okuri(okuri.map { $0.kana }.joined()))
+            let okuriKana = okuri.map { $0.kana }.joined()
+            candidateWords = rerankCandidates(candidates(for: yomiText, option: .okuri(okuriKana)),
+                                              yomi: yomiText,
+                                              okuri: okuriKana)
         } else {
-            candidateWords = candidates(for: yomiText, option: nil)
+            candidateWords = rerankCandidates(candidates(for: yomiText, option: nil), yomi: yomiText, okuri: nil)
         }
         if candidateWords.isEmpty {
             if case .register(let registerState, let prev) = specialState {
@@ -1919,6 +1924,7 @@ final class StateMachine {
                 inputMethodEventSubject.send(.markedText(MarkedText([])))
             } else {
                 inputMethodEventSubject.send(.fixedText(text))
+                contextBuffer.append(text)
             }
             yomiEventSubject.send(.other(""))
         }
@@ -1975,6 +1981,25 @@ final class StateMachine {
     /// 「う゛」は「ゔ」にしてから引く
     @MainActor func candidates(for yomi: String, option: DictReferringOption? = nil) -> [Candidate] {
         return Global.dictionary.referDicts(yomi.replacing("う゛", with: "ゔ"), option: option)
+    }
+
+    /**
+     * 左文脈を使って変換候補を並べ替える。
+     *
+     * 採点器が設定されていないとき、Abbrev モードのときは辞書順のまま返す。
+     * ユーザー辞書にある候補は学習済みの順序を尊重して並べ替えない。
+     */
+    @MainActor private func rerankCandidates(_ candidates: [Candidate], yomi: String, okuri: String?) -> [Candidate] {
+        guard Global.candidateRanker.scorer != nil, state.inputMode != .direct, candidates.count >= 2 else {
+            return candidates
+        }
+        let option: DictReferringOption? = okuri.map { .okuri($0) }
+        let userDictWords = Set(Global.dictionary.refer(yomi.replacing("う゛", with: "ゔ"), option: option).map(\.word))
+        return Global.candidateRanker.rerank(candidates,
+                                             userDictWords: userDictWords,
+                                             yomi: yomi,
+                                             okuri: okuri,
+                                             context: contextBuffer)
     }
 
     /// 単語登録中から候補選択に戻る
