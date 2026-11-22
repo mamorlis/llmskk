@@ -2128,7 +2128,7 @@ extension StateMachine: CompletionStateProtocol {
      * 読みの入力中 (送り仮名なし、カーソルが末尾) で、表示中の補完候補が変換候補で、
      * その先頭の候補の読みが今の読みで始まるときだけ付け足す。それ以外は ``State/displayText()`` と同じ。
      */
-    @MainActor func displayTextWithPrediction() -> MarkedText {
+    func displayTextWithPrediction() -> MarkedText {
         let text = state.displayText()
         guard showsPrediction, state.specialState == nil,
               case .composing(let composing) = state.inputMethod,
@@ -2136,7 +2136,7 @@ extension StateMachine: CompletionStateProtocol {
               case .candidates(let candidates) = completion,
               let first = candidates.first,
               let midashi = first.original?.midashi,
-              let yomi = currentComposingYomi, !yomi.isEmpty, midashi.hasPrefix(yomi) else {
+              case let yomi = composing.subText().joined(), !yomi.isEmpty, midashi.hasPrefix(yomi) else {
             return text
         }
         var elements = text.elements
