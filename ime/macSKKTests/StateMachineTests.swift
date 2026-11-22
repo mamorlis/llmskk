@@ -1019,9 +1019,9 @@ final class StateMachineTests: XCTestCase {
         // ほかのキーは予測を消して普通に入力する
         ctx.step(printableKeyEventAction(character: "i"), [.fixedText("い")])
         XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あい")
-        // キャンセルでも消える
+        // 選び始める前のキャンセルは予測を消して、キーはアプリに渡す (Vim などで Esc を食べないように)
         await waitForNextWords(ctx)
-        ctx.step(cancelAction)
+        ctx.step(cancelAction, returns: false)
         XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
     }
 
