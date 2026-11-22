@@ -1,0 +1,37 @@
+// SPDX-FileCopyrightText: 2026 Mamoru Komachi
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+
+/**
+ * 変換候補を採点する XPC サービスのインターフェース。
+ *
+ * 言語モデル (llama.cpp) を IME 本体とは別のプロセスで動かし、モデルの読み込みや推論で落ちても
+ * IME 本体は辞書順のまま変換を続けられるようにする。
+ */
+@objc protocol CandidateScorerServiceProtocol {
+    /**
+     * モデルを読み込む。読み込み済みのモデルは置き換える。
+     *
+     * サービスは IME 本体とは別のサンドボックスで動くので、モデルはパスではなく開いたファイルで渡す。
+     *
+     * - Parameters:
+     *   - model: 読み取り用に開いた gguf ファイル
+     *   - maxCandidates: 一度に採点する候補の最大数
+     *   - reply: 成功したら nil、失敗したらその理由
+     */
+    func loadModel(_ model: FileHandle, maxCandidates: Int, reply: @escaping @Sendable (String?) -> Void)
+
+    /**
+     * 変換候補を採点する。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - kana: 読み (カタカナ)。送りありのときは送り仮名を含む。
+     *   - candidates: 採点する変換候補の表記
+     *   - timeout: 採点に使える秒数。超えたら打ち切る
+     *   - reply: candidates と同じ長さの対数尤度。モデルがない、打ち切った、他の採点中などのときは nil
+     */
+    func score(context: String, kana: String, candidates: [String], timeout: TimeInterval,
+               reply: @escaping @Sendable ([NSNumber]?) -> Void)
+}

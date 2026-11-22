@@ -162,4 +162,22 @@ final class CandidateRankerTests: XCTestCase {
         XCTAssertEqual(scorer.yomi, "ふった")
         XCTAssertEqual(scorer.candidates, ["降った", "振った"])
     }
+
+    func testXPCScorerReturnsNilBeforeLoad() {
+        // モデルを読み込むまではサービスに問い合わせずに nil を返す (辞書順のまま変換する)
+        let scorer = XPCCandidateScorer(modelURL: URL(fileURLWithPath: "/nonexistent.gguf"), maxCandidates: 20) { _ in }
+        XCTAssertNil(scorer.score(context: "", yomi: "きかん", candidates: ["期間", "機関"], deadline: Date(timeIntervalSinceNow: 1)))
+    }
+
+    func testXPCScorerFailsWithoutModelFile() {
+        let failed = expectation(description: "failed")
+        let scorer = XPCCandidateScorer(modelURL: URL(fileURLWithPath: "/nonexistent.gguf"), maxCandidates: 20) { state in
+            if case .failed = state {
+                failed.fulfill()
+            }
+        }
+        scorer.load()
+        wait(for: [failed], timeout: 1)
+        XCTAssertNil(scorer.score(context: "", yomi: "きかん", candidates: ["期間", "機関"], deadline: Date(timeIntervalSinceNow: 1)))
+    }
 }
