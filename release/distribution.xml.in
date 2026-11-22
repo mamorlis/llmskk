@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- release/build-pkg.sh が %VERSION% と %PKG_ID% を置き換えて productbuild に渡す -->
+<!-- release/build-pkg.sh がバージョンと pkg の識別子を埋めて productbuild に渡す -->
 <installer-gui-script minSpecVersion="2">
     <title>llmskk %VERSION%</title>
     <allowed-os-versions>
