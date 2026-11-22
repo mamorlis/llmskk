@@ -2493,6 +2493,31 @@ final class StateMachineTests: XCTestCase {
         ctx.step(tabAction)
     }
 
+    // 予測入力の候補は上下キーでも選び始められる
+    @MainActor func testSelectCompletionByArrowKeys() throws {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("合図", original: .init(midashi: "あいず", word: "合図")),
+            Candidate("亜鉛", original: .init(midashi: "あえん", word: "亜鉛")),
+        ])
+        // 下は先頭から
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("合図")])
+        ctx.step(Action(keyBind: .down, event: generateNSEvent(character: "n", characterIgnoringModifiers: "n", modifierFlags: .control)),
+                 [.selecting("亜鉛")])
+        ctx.step(enterAction, [.fixedText("亜鉛")])
+
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("合図", original: .init(midashi: "あいず", word: "合図")),
+            Candidate("亜鉛", original: .init(midashi: "あえん", word: "亜鉛")),
+        ])
+        // 上は末尾から
+        ctx.step(Action(keyBind: .up, event: generateNSEvent(character: "p", characterIgnoringModifiers: "p", modifierFlags: .control)),
+                 [.selecting("亜鉛")])
+    }
+
     // 補完候補で変換結果を表示しているときのタブ操作。selectingBackspaceがcancelのとき。
     @MainActor func testHandleSelectingBackspaceCancelCompletion() throws {
         Global.selectingBackspace = .cancel

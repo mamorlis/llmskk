@@ -1188,19 +1188,7 @@ final class StateMachine {
                     }
                 }
             } else if case .candidates(let candidateWords) = completion {
-                let trimmedComposing = composing.trim(kanaRule: Global.kanaRule)
-                let yomiText = trimmedComposing.yomi(for: self.state.inputMode, kanaRule: Global.kanaRule)
-                let selectingState = SelectingState(
-                    prev: SelectingState.PrevState(mode: state.inputMode, composing: trimmedComposing),
-                    yomi: yomiText,
-                    candidates: candidateWords,
-                    candidateIndex: 0,
-                    remain: composing.remain(),
-                    completion: true,
-                )
-                updateCandidates(selecting: selectingState)
-                state.inputMethod = .selecting(selectingState)
-                updateMarkedText()
+                selectCompletionCandidate(candidateWords, index: 0, composing: composing)
             }
             return true
         case .stickyShift:
@@ -1351,7 +1339,15 @@ final class StateMachine {
                 let newComposing = composing.trim(kanaRule: Global.kanaRule).appendText(Romaji.Moji(firstRomaji: "", kana: ">"))
                 return handleComposingStartConvert(action, composing: newComposing, specialState: specialState)
             }
-        case .up, .down, .registerPaste, .eisu, .kana, .toggleKana, .reconvert:
+        case .up, .down:
+            // 予測入力 (変換候補の補完) のパネルが出ているときは、上下キーでも選び始める。下は先頭から、上は末尾から
+            if case .candidates(let candidateWords) = completion, !candidateWords.isEmpty {
+                selectCompletionCandidate(candidateWords,
+                                          index: action.keyBind == .up ? candidateWords.count - 1 : 0,
+                                          composing: composing)
+            }
+            return true
+        case .registerPaste, .eisu, .kana, .toggleKana, .reconvert:
             return true
         case .abbrev, .directAbbrev, .unregister, .backwardCandidate, .kakuteiUndo, .none:
             break
@@ -2231,6 +2227,23 @@ extension StateMachine {
 }
 
 extension StateMachine {
+    /// 予測入力 (変換候補の補完) の候補から選ぶ状態に移る
+    @MainActor func selectCompletionCandidate(_ candidateWords: [Candidate], index: Int, composing: ComposingState) {
+        let trimmedComposing = composing.trim(kanaRule: Global.kanaRule)
+        let yomiText = trimmedComposing.yomi(for: state.inputMode, kanaRule: Global.kanaRule)
+        let selectingState = SelectingState(
+            prev: SelectingState.PrevState(mode: state.inputMode, composing: trimmedComposing),
+            yomi: yomiText,
+            candidates: candidateWords,
+            candidateIndex: index,
+            remain: composing.remain(),
+            completion: true,
+        )
+        updateCandidates(selecting: selectingState)
+        state.inputMethod = .selecting(selectingState)
+        updateMarkedText()
+    }
+
     /**
      * 確定した文の続きを予測して出しているときのキー操作を処理する。
      *
