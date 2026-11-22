@@ -992,10 +992,10 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(ctx.stateMachine.nextWords, ["おります。", "ます。"])
         XCTAssertEqual(scorer.contexts, ["あ"])
         XCTAssertNil(ctx.stateMachine.nextWordIndex)
-        // Tab で選び始め、続けて押すと次の候補に移る
-        ctx.step(tabAction)
+        // Tab で選び始め、続けて押すと次の候補に移る。選んでいる候補は未確定文字列にも出す
+        ctx.step(tabAction, [.selecting("おります。")])
         XCTAssertEqual(ctx.stateMachine.nextWordIndex, 0)
-        ctx.step(tabAction)
+        ctx.step(tabAction, [.selecting("ます。")])
         XCTAssertEqual(ctx.stateMachine.nextWordIndex, 1)
         // Enter で選んでいる候補を確定する
         ctx.step(enterAction, [.fixedText("ます。")])
@@ -1022,6 +1022,12 @@ final class StateMachineTests: XCTestCase {
         // 選び始める前のキャンセルは予測を消して、キーはアプリに渡す (Vim などで Esc を食べないように)
         await waitForNextWords(ctx)
         ctx.step(cancelAction, returns: false)
+        XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
+        // 選んでいる途中のキャンセルは未確定文字列を消す
+        ctx.step(printableKeyEventAction(character: "u"), [.fixedText("う")])
+        await waitForNextWords(ctx)
+        ctx.step(tabAction, [.selecting("おります。")])
+        ctx.step(cancelAction, [.markedText(MarkedText([]))])
         XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
     }
 

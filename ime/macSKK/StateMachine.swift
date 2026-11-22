@@ -1946,6 +1946,8 @@ final class StateMachine {
     ///   - 状態がUnregister (ユーザー辞書から削除するか質問中)
     ///     - 空文字列で確定する
     @MainActor func commitComposition() {
+        // 続きの予測を選んでいる途中なら、選んでいる候補 (未確定文字列) は確定せずに消す
+        clearNextWords()
         if state.specialState != nil {
             state.inputMethod = .normal
             state.specialState = nil
@@ -2276,6 +2278,8 @@ extension StateMachine {
             // 補完候補パネルの表示は消して、変換候補パネルで選ぶ
             nextWordEventSubject.send([])
         }
+        // 選んでいる候補は未確定文字列としてカーソル位置にも出す (変換候補パネルを出せないアプリでもわかるように)
+        inputMethodEventSubject.send(.markedText(MarkedText([.markerSelect, .emphasized(nextWords[index])])))
         let words = nextWords.map { Candidate($0) }
         candidateEventSubject.send(Candidates(page: Candidates.Page(words: words, current: 0, total: 1), selected: words[index]))
     }
@@ -2297,6 +2301,7 @@ extension StateMachine {
         nextWordEventSubject.send([])
         if wasSelecting {
             candidateEventSubject.send(nil)
+            inputMethodEventSubject.send(.markedText(MarkedText([])))
         }
     }
 
