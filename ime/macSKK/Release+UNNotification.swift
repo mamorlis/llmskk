@@ -6,7 +6,7 @@ import UserNotifications
 
 extension Release {
     /// 新しいバージョンが出たときの通知のID。通知を識別するために使うので将来はバージョンごとに異なるようにするかも。
-    static let userNotificationIdentifier = "net.mtgto.inputmethod.macSKK.userNotification.newVersion"
+    static let userNotificationIdentifier = "io.github.mamorlis.inputmethod.llmskk.userNotification.newVersion"
     static let userNotificationUserInfoKey = "ReleaseVersion"
     static let userNotificationUserInfoNameUrl = "url"
 

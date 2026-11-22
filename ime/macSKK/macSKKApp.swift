@@ -37,7 +37,7 @@ struct macSKKApp: App {
     @ObservedObject var settingsViewModel: SettingsViewModel
     private let settingsWindowController: NSWindowController
     /// SKK辞書を配置するディレクトリ
-    /// "~/Library/Containers/net.mtgto.inputmethod.macSKK/Data/Documents/Dictionaries"
+    /// "~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries"
     private let dictionariesDirectoryUrl: URL
     private let userNotificationDelegate = UserNotificationDelegate()
     private let settingsWatcher: SettingsWatcher?

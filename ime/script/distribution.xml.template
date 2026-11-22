@@ -12,6 +12,6 @@
         <line choice="default" />
     </choices-outline>
     <choice id="default" title="macSKK" enabled="false">
-        <pkg-ref id="net.mtgto.inputmethod.macSKK.app">app.pkg</pkg-ref>
+        <pkg-ref id="io.github.mamorlis.inputmethod.llmskk.app">app.pkg</pkg-ref>
     </choice>
 </installer-gui-script>

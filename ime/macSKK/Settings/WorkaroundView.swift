@@ -107,12 +107,12 @@ struct WorkaroundView: View {
 
 #Preview {
     WorkaroundView(settingsViewModel: try! SettingsViewModel(workaroundApplications: [
-        WorkaroundApplication(bundleIdentifier: "net.mtgto.inputmethod.macSKK",
+        WorkaroundApplication(bundleIdentifier: "io.github.mamorlis.inputmethod.llmskk",
                               insertBlankString: true,
                               treatFirstCharacterAsMarkedText: true,
                               showMarkerWhenEmpty: true,
                               icon: NSImage(named: "AppIcon"), displayName: "macSKK"),
-        WorkaroundApplication(bundleIdentifier: "net.mtgto.inputmethod.macSKK.not-resolved",
+        WorkaroundApplication(bundleIdentifier: "io.github.mamorlis.inputmethod.llmskk.not-resolved",
                               insertBlankString: false,
                               treatFirstCharacterAsMarkedText: false,
                               showMarkerWhenEmpty: false,

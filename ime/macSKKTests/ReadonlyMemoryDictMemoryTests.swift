@@ -19,7 +19,7 @@ import XCTest
 //   2. 辞書ファイル SKK-JISYO.L (EUC-JIS-2004) を
 //      `FileManager.default.temporaryDirectory/macSKKTests/SKK-JISYO.L` に置く。
 //      サンドボックス下のテストでは通常
-//      `~/Library/Containers/net.mtgto.inputmethod.macSKK/Data/tmp/macSKKTests/SKK-JISYO.L`
+//      `~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/tmp/macSKKTests/SKK-JISYO.L`
 //   3. このテストクラスだけを単体で実行する。peakResidentBytes (ru_maxrss) はプロセス内の累積最大値なので、
 //      他のテストと一緒に走らせると正しい値にならない。
 //

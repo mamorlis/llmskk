@@ -1375,7 +1375,7 @@
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.SKKServClientTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.SKKServClientTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
@@ -1393,7 +1393,7 @@
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.SKKServClientTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.SKKServClientTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1548,7 +1548,7 @@
 					"@executable_path/../Frameworks",
 				);
 				OTHER_SWIFT_FLAGS = "-enable-upcoming-feature ExistentialAny";
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKK;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1579,7 +1579,7 @@
 					"@executable_path/../Frameworks",
 				);
 				OTHER_SWIFT_FLAGS = "-enable-upcoming-feature ExistentialAny";
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKK;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1595,7 +1595,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKKTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskkTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1611,7 +1611,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKKTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskkTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -1625,12 +1625,12 @@
 				CODE_SIGN_ENTITLEMENTS = FetchUpdateService/FetchUpdateService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = W3A6B7FDC7;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FetchUpdateService/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FetchUpdateService;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKK.FetchUpdateService;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.FetchUpdateService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1649,7 +1649,7 @@
 				INFOPLIST_FILE = FetchUpdateService/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = FetchUpdateService;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKK.FetchUpdateService;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.FetchUpdateService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1663,13 +1663,13 @@
 				CODE_SIGN_ENTITLEMENTS = SKKServClient/SKKServClient.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				DEVELOPMENT_TEAM = W3A6B7FDC7;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SKKServClient/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SKKServClient;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKK.SKKServClient;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.SKKServClient;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1688,7 +1688,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = SKKServClient;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = net.mtgto.inputmethod.macSKK.SKKServClient;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.SKKServClient;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

@@ -16,7 +16,7 @@
 	<string>W3A6B7FDC7</string>
 	<key>provisioningProfiles</key>
 	<dict>
-		<key>net.mtgto.inputmethod.macSKK</key>
+		<key>io.github.mamorlis.inputmethod.llmskk</key>
 		<string>macSKKRelease</string>
 	</dict>
 </dict>

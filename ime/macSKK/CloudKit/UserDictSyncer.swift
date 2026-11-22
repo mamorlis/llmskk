@@ -32,7 +32,7 @@ import Foundation
  */
 @available(macOS 14, *)
 @MainActor final class UserDictSyncer {
-    nonisolated static let containerIdentifier = "iCloud.net.mtgto.inputmethod.macSKK"
+    nonisolated static let containerIdentifier = "iCloud.io.github.mamorlis.inputmethod.llmskk"
     nonisolated static let defaultZoneID = CKRecordZone.ID(zoneName: "UserDict")
     /// このインスタンスが同期するゾーン。本番は既定の"UserDict"で、結合テストでは使い捨てのゾーンに差し替える
     nonisolated let zoneID: CKRecordZone.ID

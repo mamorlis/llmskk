@@ -20,7 +20,7 @@ final class PooledConnection: @unchecked Sendable {
     /// この接続の接続先。プールが接続先の変更を検出するのに使う。
     let destination: SKKServDestination
     private let connection: NWConnection
-    private static let queue = DispatchQueue(label: "net.mtgto.inputmethod.macSKK.SKKServClient.connection",
+    private static let queue = DispatchQueue(label: "io.github.mamorlis.inputmethod.llmskk.SKKServClient.connection",
                                              qos: .userInitiated)
 
     init(destination: SKKServDestination) {

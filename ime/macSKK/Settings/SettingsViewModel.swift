@@ -118,7 +118,7 @@ final class SettingsViewModel: ObservableObject {
     /// 辞書ファイルの読み込みに使うOperationQueue
     private let dictLoadQueue: OperationQueue = {
         let queue = OperationQueue()
-        queue.name = "net.mtgto.inputmethod.macSKK.dictLoad"
+        queue.name = "io.github.mamorlis.inputmethod.llmskk.dictLoad"
         return queue
     }()
     /// CheckUpdaterで取得した最新のリリース。取得前はnil
