@@ -36,6 +36,8 @@ import Combine
     static var showInlinePrediction = true
     /// ライブ変換 (入力中の読み全体を言語モデルで漢字かな交じりに変換して表示する) を使うか
     static var liveConversion = false
+    /// 確定した文の続き (まだ打っていない語) を言語モデルで予測して出すか
+    static var predictNextWords = false
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール

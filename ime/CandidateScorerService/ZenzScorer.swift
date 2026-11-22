@@ -314,6 +314,180 @@ final class ZenzScorer: @unchecked Sendable {
     }
 
     /**
+     * 左文脈の続きを予測する (確定した文のあとにまだ打っていない語を出す)。
+     *
+     * zenz は読み (カタカナ) も文脈から続けて生成できるので、文脈のあとに読みを生成し、その読みを変換して続きにする。
+     * 読みの 1 トークン目の確率が高い順に `count` 通りに分かれ、それぞれ貪欲に読みを伸ばす。
+     * 読みは句読点を出したところか `maxKana` 文字で切る。長く伸ばすほど話がそれていくので短く切る。
+     *
+     * - Parameters:
+     *   - leftContext: 左文脈。空のときは予測しない
+     *   - count: 予測する候補の数の上限
+     *   - deadline: この時刻までに終わらなければ nil を返す
+     * - Returns: 続きの候補 (表記)。もっともらしい順
+     */
+    func predict(context leftContext: String, count: Int, deadline: Date) -> [String]? {
+        guard !leftContext.isEmpty, count > 0 else { return nil }
+        let start = Date()
+        func fail(_ reason: String) -> [String]? {
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            logger.info("続きの予測を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
+        defer { self.deadline.withLock { $0 = .infinity } }
+
+        let branches = min(count, maxSequences - 1)
+        let prompt = tokenize(Self.completionPrompt(context: leftContext))
+        let maxKanaTokens = Self.maxPredictionKana
+        let maxOutputTokens = Self.maxPredictionKana + 8
+        // 読みと表記の区切りはバイト単位の複数トークンになることがある
+        let outputTokens = tokenize(Self.outputTag)
+        guard !prompt.isEmpty, !outputTokens.isEmpty,
+              prompt.count + branches * (maxKanaTokens + maxOutputTokens + outputTokens.count) <= maxBatch else {
+            return fail("トークン数 \(prompt.count)")
+        }
+        let memory = llama_get_memory(context)
+        llama_memory_clear(memory, true)
+        var batch = llama_batch_init(Int32(max(prompt.count, branches)), 0, 1)
+        defer { llama_batch_free(batch) }
+        for (i, token) in prompt.enumerated() {
+            Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
+        }
+        var result = llama_decode(context, batch)
+        guard result == 0 else { return fail("プロンプトの計算 \(result)") }
+        guard let firstLogits = llama_get_logits_ith(context, -1) else { return fail("出力の取得") }
+        // 読みの 1 トークン目はカタカナだけのトークンから選ぶ
+        var firstTokens: [(token: llama_token, logit: Float)] = []
+        for i in 0..<nVocab {
+            let token = llama_token(i)
+            let logit = firstLogits[i]
+            if firstTokens.count == branches, let last = firstTokens.last, logit <= last.logit {
+                continue
+            }
+            guard Self.isPredictionKana(tokenText(token), first: true) else { continue }
+            firstTokens.append((token, logit))
+            firstTokens.sort { $0.logit > $1.logit }
+            if firstTokens.count > branches {
+                firstTokens.removeLast()
+            }
+        }
+        guard !firstTokens.isEmpty else { return fail("読みの候補がない") }
+
+        // 候補 k は seq k+1 でプロンプトの KV を共有して続ける
+        struct Branch {
+            var tokens: [llama_token]
+            var kana: String
+            var output: [llama_token] = []
+            /// 次に入れるトークン (読みと表記の区切りの残り)。入れ終わるまで出力は使わない
+            var pending: [llama_token] = []
+            var converting = false
+            var done = false
+            var failed = false
+        }
+        var states = firstTokens.map { Branch(tokens: [$0.token], kana: tokenText($0.token)) }
+        for k in states.indices {
+            llama_memory_seq_cp(memory, 0, Int32(k + 1), -1, -1)
+        }
+        var nextTokens = states.map { $0.tokens[0] }
+        var positions = Array(repeating: Int32(prompt.count), count: states.count)
+        while true {
+            batch.n_tokens = 0
+            var rows: [Int] = []
+            for k in states.indices where !states[k].done {
+                Self.add(&batch, token: nextTokens[k], pos: positions[k], seq: Int32(k + 1), output: true)
+                positions[k] += 1
+                rows.append(k)
+            }
+            if rows.isEmpty { break }
+            result = llama_decode(context, batch)
+            guard result == 0 else { return fail("生成 \(result)") }
+            for (row, k) in rows.enumerated() {
+                if !states[k].pending.isEmpty {
+                    nextTokens[k] = states[k].pending.removeFirst()
+                    continue
+                }
+                guard let logits = llama_get_logits_ith(context, Int32(row)) else { return fail("出力の取得") }
+                var best: llama_token = 0
+                var bestLogit = -Float.infinity
+                for i in 0..<nVocab where logits[i] > bestLogit {
+                    bestLogit = logits[i]
+                    best = llama_token(i)
+                }
+                if states[k].converting {
+                    if best == eos || llama_vocab_is_eog(vocab, best) {
+                        states[k].done = true
+                    } else if states[k].output.count >= maxOutputTokens {
+                        states[k].done = true
+                        states[k].failed = true
+                    } else {
+                        states[k].output.append(best)
+                        nextTokens[k] = best
+                    }
+                    continue
+                }
+                // 読みを伸ばす。句読点を出したら、またはカタカナ以外が来たら、または長くなったら変換に移る
+                let text = tokenText(best)
+                let endsWithPunctuation = states[k].kana.last.map { Self.predictionPunctuation.contains($0) } ?? false
+                if !endsWithPunctuation, states[k].kana.count < maxKanaTokens,
+                   Self.isPredictionKana(text, first: false) {
+                    states[k].tokens.append(best)
+                    states[k].kana += text
+                    nextTokens[k] = best
+                } else {
+                    states[k].converting = true
+                    nextTokens[k] = outputTokens[0]
+                    states[k].pending = Array(outputTokens.dropFirst())
+                }
+            }
+        }
+        var seen = Set<String>()
+        var predictions: [String] = []
+        for state in states where !state.failed {
+            let text = detokenize(state.output)
+            guard Self.isConsistent(text, kana: state.kana), Self.isPredictionText(text), seen.insert(text).inserted else { continue }
+            predictions.append(text)
+        }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        logger.info("続きを \(predictions.count) 通り予測しました (文脈 \(leftContext.count) 文字, \(ms) ms)")
+        return predictions
+    }
+
+    /// 続きの予測で生成する読みの最大の文字数
+    static let maxPredictionKana = 8
+    /// 続きの予測で読みを切る句読点
+    static let predictionPunctuation: Set<Character> = ["、", "。", "！", "？"]
+
+    /// 続きの予測の読みに使えるトークンか。1 トークン目はカタカナだけ、2 トークン目以降は句読点も使える
+    static func isPredictionKana(_ text: String, first: Bool) -> Bool {
+        guard !text.isEmpty else { return false }
+        return text.allSatisfy { char in
+            if !first && predictionPunctuation.contains(char) { return true }
+            return char.unicodeScalars.allSatisfy { (0x30A1...0x30FA).contains($0.value) || $0.value == 0x30FC }
+        }
+    }
+
+    /// 続きの候補として出してよい表記か。絵文字や記号の並びのような候補ははじく
+    static func isPredictionText(_ text: String) -> Bool {
+        text.unicodeScalars.allSatisfy { scalar in
+            switch scalar.value {
+            case 0x3041...0x3096, 0x30A1...0x30FA, 0x30FC, 0x3005, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF:
+                return true
+            case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0xFF10...0xFF19, 0xFF21...0xFF3A, 0xFF41...0xFF5A:
+                return true
+            default:
+                return predictionPunctuation.contains(Character(scalar))
+            }
+        }
+    }
+
+    private func tokenText(_ token: llama_token) -> String {
+        detokenize([token])
+    }
+
+    /**
      * 生成した変換結果が読みと矛盾しないか。
      *
      * 漢字の読みまでは確かめられないので、変換結果のかな (ひらがな・カタカナ) が読みのかなを順に拾った並びになっているか、

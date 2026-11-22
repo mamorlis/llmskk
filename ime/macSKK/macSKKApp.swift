@@ -229,6 +229,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.findCompletionFromAllDicts: false,
             UserDefaultsKeys.rerankCandidates: true,
             UserDefaultsKeys.liveConversion: false,
+            UserDefaultsKeys.predictNextWords: false,
             UserDefaultsKeys.keyBindingSets: [],
             UserDefaultsKeys.selectedKeyBindingSetId: KeyBindingSet.defaultKeyBindingSet.id,
             UserDefaultsKeys.enterNewLine: false,

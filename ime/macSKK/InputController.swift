@@ -25,6 +25,8 @@ class InputController: IMKInputController {
     // Global.completionPanelが@MainActorなためnonisolatedなinitのプロパティ初期化式では生成できない。
     // setUp(inputClient:)で初期化する。
     private var completionPresenter: CompletionPresenter!
+    /// 確定した文の続きの予測を補完候補パネルに出しているか
+    private var showsNextWords = false
     private static let notFoundRange = NSRange(location: NSNotFound, length: NSNotFound)
     /// 変換候補として選択されている単語を流すストリーム
     private let selectedWord = PassthroughSubject<Word.Word?, Never>()
@@ -173,6 +175,22 @@ class InputController: IMKInputController {
                 self.selectedWord.send(nil)
                 Global.candidatesPanel.orderOut(nil)
             }
+        }.store(in: &cancellables)
+        // 確定した文の続きの予測は補完候補パネルに出す (Tab で選び始めたら変換候補パネルに移る)
+        stateMachine.nextWordEvent.sink { [weak self] words in
+            guard let self else { return }
+            if words.isEmpty {
+                if self.showsNextWords {
+                    Global.completionPanel.orderOut(nil)
+                    self.showsNextWords = false
+                }
+                return
+            }
+            let cursorPosition = self.cursorPosition(for: textInput)
+            guard cursorPosition != .zero else { return }
+            Global.completionPanel.setCompletion(.candidates(words.map { Candidate($0) }))
+            Global.completionPanel.show(at: cursorPosition, windowLevel: self.windowLevel(for: textInput))
+            self.showsNextWords = true
         }.store(in: &cancellables)
         Global.candidatesPanel.viewModel.$selected.compactMap { $0 }.sink { [weak self] selected in
             self?.stateMachine.didSelectCandidate(selected)

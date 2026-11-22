@@ -28,6 +28,7 @@ final class StateMachineTests: XCTestCase {
             Global.backToSelectingFromRegistering = false
             Global.yomiCompletionByTabInRegistering = false
             Global.displayCandidateCount = 9
+            Global.predictNextWords = false
         }
     }
 
@@ -953,6 +954,88 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: " "), [.selecting("期間")])
         XCTAssertEqual(scorer.context, "あ")
         XCTAssertEqual(scorer.candidates, ["期間", "機関", "帰還"])
+    }
+
+    private final class NextWordScorer: CandidateScorer, @unchecked Sendable {
+        let words: [String]
+        private let lock = NSLock()
+        private var _contexts: [String] = []
+        var contexts: [String] { lock.withLock { _contexts } }
+        init(words: [String]) { self.words = words }
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        func predict(context: String, count: Int, deadline: Date) -> [String]? {
+            lock.withLock { _contexts.append(context) }
+            return Array(words.prefix(count))
+        }
+    }
+
+    /// 続きの予測が届くまで待つ
+    @MainActor private func waitForNextWords(_ ctx: StateMachineTestContext) async {
+        let expectation = expectation(description: "nextWords")
+        let cancellable = ctx.stateMachine.nextWordEvent.sink { words in
+            if !words.isEmpty { expectation.fulfill() }
+        }
+        await fulfillment(of: [expectation], timeout: 2)
+        cancellable.cancel()
+    }
+
+    @MainActor func testPredictNextWords() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        XCTAssertEqual(ctx.stateMachine.nextWords, ["おります。", "ます。"])
+        XCTAssertEqual(scorer.contexts, ["あ"])
+        XCTAssertNil(ctx.stateMachine.nextWordIndex)
+        // Tab で選び始め、続けて押すと次の候補に移る
+        ctx.step(tabAction)
+        XCTAssertEqual(ctx.stateMachine.nextWordIndex, 0)
+        ctx.step(tabAction)
+        XCTAssertEqual(ctx.stateMachine.nextWordIndex, 1)
+        // Enter で選んでいる候補を確定する
+        ctx.step(enterAction, [.fixedText("ます。")])
+        XCTAssertNil(ctx.stateMachine.nextWordIndex)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あます。")
+        // 確定したらその続きをまた予測する
+        await waitForNextWords(ctx)
+        XCTAssertEqual(scorer.contexts.last, "あます。")
+    }
+
+    @MainActor func testPredictNextWordsDismissedByOtherKey() async {
+        let scorer = NextWordScorer(words: ["おります。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        // ほかのキーは予測を消して普通に入力する
+        ctx.step(printableKeyEventAction(character: "i"), [.fixedText("い")])
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あい")
+        // キャンセルでも消える
+        await waitForNextWords(ctx)
+        ctx.step(cancelAction)
+        XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
+    }
+
+    @MainActor func testPredictNextWordsDisabled() {
+        let scorer = NextWordScorer(words: ["おります。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        XCTAssertTrue(scorer.contexts.isEmpty)
+        // 予測がないときの Tab はアプリに渡す
+        ctx.step(tabAction, returns: false)
     }
 
     @MainActor func testContextBufferFollowsPassedKeys() {

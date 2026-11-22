@@ -59,4 +59,15 @@ import Foundation
      *   - reply: 変換結果。変換できなかったときは nil
      */
     func convert(context: String, kana: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void)
+
+    /**
+     * 左文脈の続き (まだ打っていない語) を予測する。
+     *
+     * - Parameters:
+     *   - context: 左文脈 (直前に確定した文字列)
+     *   - count: 予測する候補の数の上限
+     *   - timeout: 予測に使える秒数。超えたら打ち切る
+     *   - reply: 続きの候補 (もっともらしい順)。予測できなかったときは nil
+     */
+    func predict(context: String, count: Int, timeout: TimeInterval, reply: @escaping @Sendable ([String]?) -> Void)
 }

@@ -64,6 +64,19 @@ final class StateMachine {
     var liveConversion: (yomi: String, text: String)?
     /// ライブ変換の問い合わせの番号。読みが変わったら古い結果を捨てる
     private var liveConversionGeneration = 0
+    /// 確定した文の続きの予測 (``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
+    private(set) var nextWords: [String] = []
+    /// 続きの予測から選んでいる候補の位置。Tab を押すまでは nil
+    private(set) var nextWordIndex: Int?
+    /// 続きの予測の問い合わせの番号。キーを打ったら古い結果を捨てる
+    private var nextWordGeneration = 0
+    /// 確定した回数。キー処理の前後で比べて、確定したら続きを予測する
+    private var fixedTextCount = 0
+    /// 続きの予測が変わったときに通知される。空配列のときは予測を消す
+    let nextWordEvent: AnyPublisher<[String], Never>
+    private let nextWordEventSubject = PassthroughSubject<[String], Never>()
+    /// 続きの予測で出す候補の数
+    static let nextWordCount = 5
     /// completionがセットされた日時。一定時間経過後に確定キーが押されたら確定とみなすために使用する
     var completionSetAt: Date? = nil
 
@@ -96,15 +109,24 @@ final class StateMachine {
         inputMethodEvent = inputMethodEventSubject.eraseToAnyPublisher()
         candidateEvent = candidateEventSubject.removeDuplicates().eraseToAnyPublisher()
         yomiEvent = yomiEventSubject.removeDuplicates().eraseToAnyPublisher()
+        nextWordEvent = nextWordEventSubject.eraseToAnyPublisher()
         self.inlineCandidateCount = inlineCandidateCount
         self.enableMarkedTextWorkaround = enableMarkedTextWorkaround
     }
 
     /// `Action`をハンドルした場合には`true`、しなかった場合は`false`を返す
     @MainActor func handle(_ action: Action) -> Bool {
+        nextWordGeneration += 1
+        if !nextWords.isEmpty, let handled = handleNextWords(action) {
+            return handled
+        }
+        let fixedTextCountBefore = fixedTextCount
         let handled = handleAction(action)
         if !handled, case .normal = state.inputMethod, state.specialState == nil {
             updateContextForPassedEvent(action)
+        }
+        if fixedTextCount != fixedTextCountBefore {
+            requestNextWords()
         }
         return handled
     }
@@ -130,6 +152,7 @@ final class StateMachine {
             if event.type == .keyDown {
                 // ファンクションキーなど。入力先で何が起きるかわからないので左文脈を捨てる
                 contextBuffer.reset()
+                clearNextWords()
             }
             return false
         case .composing, .selecting:
@@ -1957,6 +1980,7 @@ final class StateMachine {
             } else {
                 inputMethodEventSubject.send(.fixedText(text))
                 contextBuffer.append(text)
+                fixedTextCount += 1
             }
             yomiEventSubject.send(.other(""))
         }
@@ -2040,6 +2064,8 @@ final class StateMachine {
     /// 左文脈を捨てる。入力先が切り替わったときやクリックでカーソルが動いたときに呼ぶ
     func resetContext() {
         contextBuffer.reset()
+        nextWordGeneration += 1
+        clearNextWords()
     }
 
     /**
@@ -2181,6 +2207,120 @@ extension StateMachine {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(returning: scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: 0.3)))
+            }
+        }
+    }
+}
+
+extension StateMachine {
+    /**
+     * 確定した文の続きを予測して出しているときのキー操作を処理する。
+     *
+     * Tab で候補を選び始め、選んでいるあいだは Tab・Shift-Tab・上下で選ぶ候補を変え、Enter か選択キーで確定、
+     * キャンセルで消す。それ以外のキーを打ったら予測を消して、そのキーは普通に処理する。
+     *
+     * - Returns: 処理したときは true、普通に処理するときは nil
+     */
+    @MainActor private func handleNextWords(_ action: Action) -> Bool? {
+        guard case .normal = state.inputMethod, state.specialState == nil else {
+            clearNextWords()
+            return nil
+        }
+        let count = nextWords.count
+        let shift = action.shiftIsPressed()
+        guard let index = nextWordIndex else {
+            if action.keyBind == .tab && !shift {
+                selectNextWord(0)
+                return true
+            }
+            clearNextWords()
+            return nil
+        }
+        switch action.keyBind {
+        case .tab:
+            selectNextWord((index + (shift ? count - 1 : 1)) % count)
+            return true
+        case .down:
+            selectNextWord((index + 1) % count)
+            return true
+        case .up:
+            selectNextWord((index + count - 1) % count)
+            return true
+        case .enter:
+            fixNextWord(nextWords[index])
+            return true
+        case .cancel:
+            clearNextWords()
+            return true
+        default:
+            let modifiers = action.event.modifierFlags.intersection([.shift, .control, .command, .option])
+            if modifiers.isEmpty, let first = action.event.charactersIgnoringModifiers?.lowercased().first,
+               let selected = Global.selectCandidateKeys.firstIndex(of: first), selected < count {
+                fixNextWord(nextWords[selected])
+                return true
+            }
+            clearNextWords()
+            return nil
+        }
+    }
+
+    /// 続きの予測の候補を選ぶ。変換候補パネルに出して選んでいる候補を示す
+    @MainActor private func selectNextWord(_ index: Int) {
+        let wasSelecting = nextWordIndex != nil
+        nextWordIndex = index
+        if !wasSelecting {
+            // 補完候補パネルの表示は消して、変換候補パネルで選ぶ
+            nextWordEventSubject.send([])
+        }
+        let words = nextWords.map { Candidate($0) }
+        candidateEventSubject.send(Candidates(page: Candidates.Page(words: words, current: 0, total: 1), selected: words[index]))
+    }
+
+    /// 続きの予測の候補で確定する。確定したらその続きをまた予測する
+    @MainActor private func fixNextWord(_ word: String) {
+        clearNextWords()
+        addFixedText(word)
+        requestNextWords()
+    }
+
+    /// 続きの予測を消す
+    func clearNextWords() {
+        guard !nextWords.isEmpty else { return }
+        let wasSelecting = nextWordIndex != nil
+        nextWords = []
+        nextWordIndex = nil
+        nextWordEventSubject.send([])
+        if wasSelecting {
+            candidateEventSubject.send(nil)
+        }
+    }
+
+    /// 入力前の状態で、確定した文の続きを予測する。結果が届く前にキーを打っていたら捨てる
+    @MainActor func requestNextWords() {
+        guard Global.predictNextWords, state.inputMode == .hiragana, state.specialState == nil,
+              case .normal = state.inputMethod, let scorer = Global.candidateRanker.scorer else {
+            return
+        }
+        let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
+        guard !context.isEmpty else { return }
+        let generation = nextWordGeneration
+        Task { @MainActor [weak self] in
+            let words = await Self.predictInBackground(scorer: scorer, context: context)
+            guard let self, generation == self.nextWordGeneration, let words, !words.isEmpty,
+                  case .normal = self.state.inputMethod, self.state.specialState == nil else { return }
+            self.nextWords = words
+            self.nextWordIndex = nil
+            self.nextWordEventSubject.send(words)
+        }
+    }
+
+    /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで予測する
+    private nonisolated static func predictInBackground(scorer: any CandidateScorer, context: String) async -> [String]? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: scorer.predict(context: context,
+                                                              count: nextWordCount,
+                                                              deadline: Date(timeIntervalSinceNow: 0.5)))
             }
         }
     }

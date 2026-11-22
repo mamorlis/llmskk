@@ -42,6 +42,17 @@ protocol CandidateScorer: Sendable {
      * - Returns: 変換結果。変換できなかったときは nil
      */
     func convert(context: String, yomi: String, deadline: Date) -> String?
+
+    /**
+     * 左文脈の続き (まだ打っていない語) を予測する。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空のときは予測しない
+     *   - count: 予測する候補の数の上限
+     *   - deadline: この時刻までに終わらなければ nil を返す。
+     * - Returns: 続きの候補 (もっともらしい順)。予測できなかったときは nil
+     */
+    func predict(context: String, count: Int, deadline: Date) -> [String]?
 }
 
 extension CandidateScorer {
@@ -50,6 +61,10 @@ extension CandidateScorer {
     }
 
     func convert(context: String, yomi: String, deadline: Date) -> String? {
+        nil
+    }
+
+    func predict(context: String, count: Int, deadline: Date) -> [String]? {
         nil
     }
 }
