@@ -38,7 +38,11 @@ final class CandidateRankerTests: XCTestCase {
         XCTAssertEqual(buffer.text, "はいい天気")
         XCTAssertEqual(buffer.suffix(2), "天気")
         XCTAssertEqual(buffer.suffix(10), "はいい天気")
+        buffer.dropLast()
+        XCTAssertEqual(buffer.text, "はいい天")
         buffer.reset()
+        XCTAssertEqual(buffer.text, "")
+        buffer.dropLast()
         XCTAssertEqual(buffer.text, "")
     }
 

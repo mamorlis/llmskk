@@ -955,6 +955,38 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(scorer.candidates, ["期間", "機関", "帰還"])
     }
 
+    @MainActor func testContextBufferFollowsPassedKeys() {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        ctx.step(printableKeyEventAction(character: "i"), [.fixedText("い")])
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あい")
+        // バックスペースは入力先で 1 文字消えるので左文脈からも消す
+        ctx.step(backspaceAction, returns: false)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あ")
+        // 矢印キーはカーソルが動くので捨てる
+        ctx.step(leftKeyAction, returns: false)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "")
+    }
+
+    @MainActor func testContextBufferInDirectMode() {
+        // 英数モードで入力先にそのまま渡した文字は左文脈に足す
+        let ctx = StateMachineTestContext(inputMode: .direct)
+        ctx.step(printableKeyEventAction(character: "a"), returns: false)
+        ctx.step(printableKeyEventAction(character: "b"), returns: false)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "ab")
+        ctx.stateMachine.resetContext()
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "")
+    }
+
+    @MainActor func testContextBufferResetByShortcut() {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        // ⌘V などのショートカットは入力先の内容が変わるので捨てる
+        let commandV = Action(keyBind: nil, event: generateNSEvent(character: "v", characterIgnoringModifiers: "v", modifierFlags: .command))
+        ctx.step(commandV, returns: false)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "")
+    }
+
     // 送り仮名入力でShiftキーを押すのを子音側でするパターン
     @MainActor func testHandleComposingOkuriari() {
         Global.dictionary.setEntries(["とr": [Word("取"), Word("撮")]])

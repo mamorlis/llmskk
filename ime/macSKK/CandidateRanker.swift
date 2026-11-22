@@ -47,6 +47,13 @@ struct ContextBuffer: Equatable {
         text = ""
     }
 
+    /// 末尾の 1 文字を消す (入力先でバックスペースが押されたとき)
+    mutating func dropLast() {
+        if !text.isEmpty {
+            text.removeLast()
+        }
+    }
+
     /// 末尾から最大 count 文字
     func suffix(_ count: Int) -> String {
         String(text.suffix(count))
