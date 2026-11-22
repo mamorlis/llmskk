@@ -262,5 +262,8 @@
 "CandidateScorerStatusDisabled" = "辞書の順に変換候補を表示します。";
 "CandidateScorerStatusLoading" = "モデルを読み込んでいます…";
 "CandidateScorerStatusReady %@" = "モデル %@ で並べ替えます。選んだことのある候補は優先します。";
-"CandidateScorerStatusModelNotFound" = "モデルがありません。~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Models に zenz の gguf ファイルを置いて、設定を入れ直してください。";
-"CandidateScorerStatusFailed" = "モデルを読み込めませんでした。ファイルが壊れていないか、pre-tokenizer を書き換えたもの (*.patched.gguf) か確かめてください。";
+"CandidateScorerStatusModelNotFound" = "モデルがありません。「モデルをダウンロード」でファイルを取得し、「Models フォルダを開く」で開いたフォルダに入れてから「読み込み直す」を押してください。";
+"CandidateScorerStatusFailed" = "モデルを読み込めませんでした。ダウンロードが途中で止まっていないか確かめて、入れ直してください。";
+"Download Model" = "モデルをダウンロード";
+"Open Models Folder" = "Models フォルダを開く";
+"Reload Model" = "読み込み直す";

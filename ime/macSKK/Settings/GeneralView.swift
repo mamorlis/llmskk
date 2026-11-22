@@ -7,6 +7,7 @@ struct GeneralView: View {
     @StateObject var settingsViewModel: SettingsViewModel
     @State private var isShowingInputModeSettings = false
     @State private var isShowingSelectCandidateKeysSheet = false
+    @Environment(\.openURL) private var openURL
 
     /// Pickerで「カスタム…」を表すタグ。空文字列は選択キーとして不正なので実際の値と衝突しない
     private static let customSelectCandidateKeysTag = ""
@@ -127,6 +128,21 @@ struct GeneralView: View {
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    HStack {
+                        Button("Download Model") {
+                            openURL(CandidateScorerLoader.modelDownloadURL)
+                        }
+                        Button("Open Models Folder") {
+                            if let url = CandidateScorerLoader.prepareModelsDirectory() {
+                                openURL(url)
+                            }
+                        }
+                        Spacer()
+                        Button("Reload Model") {
+                            settingsViewModel.reloadCandidateScorer()
+                        }
+                        .disabled(!settingsViewModel.rerankCandidates)
+                    }
                 }
             }
             .formStyle(.grouped)
