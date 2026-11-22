@@ -36,12 +36,14 @@ struct MarkedText: Equatable {
         case emphasized(String)
         /// カーソル
         case cursor
+        /// 予測入力の先頭の候補。カーソルの後ろに薄い色で表示する。Tab で選ぶまでは入力した文字列には含めない
+        case prediction(String)
 
         var text: String? {
             switch self {
             case .plain(let text), .emphasized(let text):
                 return text
-            case .markerCompose, .markerSelect, .cursor:
+            case .markerCompose, .markerSelect, .cursor, .prediction:
                 return nil
             }
         }
@@ -70,6 +72,8 @@ struct MarkedText: Equatable {
                 result += AttributedString(text, attributes: .init([.underlineStyle: NSUnderlineStyle.thick.rawValue]))
             case .cursor:
                 result += AttributedString("", attributes: .init([.cursor: NSCursor.iBeam]))
+            case .prediction(let text):
+                result += AttributedString(text, attributes: .init([.foregroundColor: NSColor.secondaryLabelColor]))
             }
         }
         if !elements.contains(where: { $0 == .cursor }) {
@@ -86,7 +90,7 @@ struct MarkedText: Equatable {
                 if showMarker { location += 1 }
             case .plain(let string):
                 location += string.count
-            case .emphasized(let string):
+            case .emphasized(let string), .prediction(let string):
                 location += string.count
             case .cursor:
                 return NSRange(location: location, length: 0)

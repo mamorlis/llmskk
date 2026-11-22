@@ -22,10 +22,13 @@ import AppKit
     var completion: Completion? { get set }
     /// 予測入力の候補を並べ替えるための左文脈 (直前に確定した文字列)
     var completionContext: ContextBuffer { get }
+    /// 変換候補の補完 (予測入力) を表示したときに呼ぶ。先頭の候補を未確定文字列の後ろに薄く表示する
+    func showPrediction()
 }
 
 extension CompletionStateProtocol {
     var completionContext: ContextBuffer { ContextBuffer() }
+    func showPrediction() {}
 }
 
 /// 読みの更新イベントを受け取って補完候補を検索し、補完候補パネルへ反映(提示)する。
@@ -216,6 +219,7 @@ extension CompletionStateProtocol {
             // 先頭1ページ分だけ補完候補パネルに表示する。
             panel.setCompletion(.candidates(Array(candidates.prefix(displayCandidateCount))))
             showIfPositioned(at: cursorPosition, windowLevel: windowLevel)
+            state.showPrediction()
         default:
             // 補完候補が0件のときは補完候補パネルを閉じて補完候補なしにする
             panel.orderOut(nil)
@@ -262,6 +266,7 @@ extension CompletionStateProtocol {
             // 先頭1ページ分だけ補完候補パネルに表示する。
             panel.setCompletion(.candidates(Array(merged.prefix(displayCandidateCount))))
             showIfPositioned(at: cursorPosition, windowLevel: windowLevel)
+            state.showPrediction()
         }
     }
 

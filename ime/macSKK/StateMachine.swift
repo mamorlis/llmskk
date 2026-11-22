@@ -55,8 +55,11 @@ final class StateMachine {
     var completion: Completion? = nil {
         didSet {
             completionSetAt = completion == nil ? nil : Date()
+            showsPrediction = false
         }
     }
+    /// 予測入力の先頭の候補を未確定文字列の後ろに薄く表示するか。補完候補パネルを表示したときに CompletionPresenter が立てる
+    private var showsPrediction = false
     /// completionがセットされた日時。一定時間経過後に確定キーが押されたら確定とみなすために使用する
     var completionSetAt: Date? = nil
 
@@ -1948,7 +1951,7 @@ final class StateMachine {
      * - Parameter nextCompletion: 次の読みの補完要素。Tabキー入力による補完が発生した場合のみ渡される。
      */
     private func updateMarkedText(nextCompletion: String? = nil) {
-        inputMethodEventSubject.send(.markedText(state.displayText()))
+        inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
         // 読み部分を取得してyomiEventに通知する
         if case let .composing(composing) = state.inputMethod, composing.okuri == nil {
             // ComposingState#yomi(for:) とComposingState#subText()の違いは未確定ローマ字が"n"のときに「ん」として扱うか否か
@@ -2113,6 +2116,37 @@ final class StateMachine {
 }
 
 extension StateMachine: CompletionStateProtocol {
+    @MainActor func showPrediction() {
+        guard Global.showInlinePrediction else { return }
+        showsPrediction = true
+        inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
+    }
+
+    /**
+     * 未確定文字列に、予測入力の先頭の候補を薄い色で付け足したもの。
+     *
+     * 読みの入力中 (送り仮名なし、カーソルが末尾) で、表示中の補完候補が変換候補で、
+     * その先頭の候補の読みが今の読みで始まるときだけ付け足す。それ以外は ``State/displayText()`` と同じ。
+     */
+    @MainActor func displayTextWithPrediction() -> MarkedText {
+        let text = state.displayText()
+        guard showsPrediction, state.specialState == nil,
+              case .composing(let composing) = state.inputMethod,
+              composing.okuri == nil, composing.cursor == nil,
+              case .candidates(let candidates) = completion,
+              let first = candidates.first,
+              let midashi = first.original?.midashi,
+              let yomi = currentComposingYomi, !yomi.isEmpty, midashi.hasPrefix(yomi) else {
+            return text
+        }
+        var elements = text.elements
+        if !elements.contains(.cursor) {
+            elements.append(.cursor)
+        }
+        elements.append(.prediction(first.word))
+        return MarkedText(elements)
+    }
+
     @MainActor var completionContext: ContextBuffer {
         contextBuffer
     }

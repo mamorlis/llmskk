@@ -1513,6 +1513,23 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(Global.dictionary.refer("いろん"), [Word("異論")])
     }
 
+    @MainActor func testShowPrediction() {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("色", original: Candidate.Original(midashi: "いろ", word: "色")),
+            Candidate("異論", original: Candidate.Original(midashi: "いろん", word: "異論")),
+        ])
+        // 補完候補パネルを表示したことが通知されるまでは付け足さない
+        XCTAssertFalse(ctx.stateMachine.displayTextWithPrediction().elements.contains(.prediction("色")))
+        ctx.stateMachine.showPrediction()
+        ctx.expect([.markedText(MarkedText([.markerCompose, .plain("い"), .cursor, .prediction("色")]))])
+        XCTAssertEqual(ctx.stateMachine.displayTextWithPrediction().elements.suffix(2), [.cursor, .prediction("色")])
+        // 補完候補が変わったら消える
+        ctx.stateMachine.completion = .yomi(["いろは"], 0)
+        XCTAssertFalse(ctx.stateMachine.displayTextWithPrediction().elements.contains(.prediction("色")))
+    }
+
     @MainActor func testHandleComposingAbbrevSpace() {
         Global.dictionary.setEntries(["n": [Word("美")]])
 
