@@ -58,4 +58,4 @@ git subtree pull --prefix=ime https://github.com/mtgto/macSKK main
 
 ## ライセンス
 
-GPL-3.0。`ime/` 以下は macSKK の著作権表示とライセンスに従います。IME が使う llama.cpp(MIT)と、それに含まれるソフトウェアのライセンス表示は `ime/macSKK/Credits.rtf`(アプリの「llmskk について」に表示)の末尾にあります。zenz のモデル(CC BY-SA 4.0)は同梱していません。
+GPL-3.0。`ime/` 以下は macSKK の著作権表示とライセンスに従います。IME が使う llama.cpp(MIT)と、それに含まれるソフトウェアのライセンス表示は `ime/macSKK/Credits.rtf`(llmskk.app の Resources に同梱)の末尾にあります。zenz のモデル(CC BY-SA 4.0)は同梱していません。
