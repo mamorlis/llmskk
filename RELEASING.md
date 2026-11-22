@@ -1,6 +1,6 @@
 # リリースの作り方
 
-GitHub Actions のワークフロー `release`（[.github/workflows/release.yml](.github/workflows/release.yml)）が、ビルド、Developer ID での署名、pkg の作成、Apple の公証、下書きリリースの作成までを行います。リリースの公開だけは GitHub の画面で手で行います。
+GitHub Actions のワークフロー `release` ([.github/workflows/release.yml](.github/workflows/release.yml)) が、ビルド、Developer ID での署名、pkg の作成、Apple の公証、下書きリリースの作成までを行います。リリースの公開だけは GitHub の画面で手で行います。
 
 ## 最初に一度だけ用意するもの
 
@@ -76,7 +76,7 @@ gh secret set DEVELOPER_ID_P12_PASSWORD -R mamorlis/llmskk   # 聞かれたら�
 - [release/build-pkg.sh](release/build-pkg.sh): Release ビルドのアーカイブ → 署名の確認 → pkg の組み立て → pkg の署名 → 公証と staple。`--unsigned` を付けるとアドホック署名で pkg を組み立てるところまで行います（配布はできません）。
 - [release/import-certificates.sh](release/import-certificates.sh): GitHub Actions の中で、Secrets の証明書を一時キーチェーンに読み込みます。キーチェーンはワークフローの最後に消します。
 - `release/` やワークフローを変えた PR では、署名なしでビルドと pkg の組み立てができるかだけを確かめます（Secrets は使いません）。
-- インストーラは `/Library/Input Methods`（「自分専用にインストール」を選んだときは `~/Library/Input Methods`）に llmskk.app を入れ、動いている llmskk を終了させます（`ime/script/scripts/postinstall`）。上流 macSKK と違い、同じ識別子の開発版がほかの場所にあってもそちらを上書きしないようにしています（[release/component.plist](release/component.plist) の BundleIsRelocatable）。
+- インストーラは `/Library/Input Methods`（「自分専用にインストール」を選んだときは `~/Library/Input Methods`）に llmskk.app を入れ、動いている llmskk を終了させます (`ime/script/scripts/postinstall`)。上流 macSKK と違い、同じ識別子の開発版がほかの場所にあってもそちらを上書きしないようにしています（[release/component.plist](release/component.plist) の BundleIsRelocatable）。
 - SKK 辞書と言語モデルは同梱しません。
 
 ### リリース版で使えないもの

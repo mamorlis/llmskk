@@ -82,7 +82,7 @@ ARCHIVE="$WORK/$APP_NAME.xcarchive"
 
 # 1. アーカイブ（Release ビルド）
 #
-# iCloud 同期の entitlement（macSKK-iCloud.entitlements）はプロビジョニングプロファイルが要るので使わない。
+# iCloud 同期の entitlement (macSKK-iCloud.entitlements) はプロビジョニングプロファイルが要るので使わない。
 # iCloud 同期の設定が無効になるだけで、ほかの機能は同じように動く（macSKK/Config/macSKK.xcconfig を参照）。
 # 公証では get-task-allow が付いていると通らないので、CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO にする。
 build_settings=(
