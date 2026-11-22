@@ -36,6 +36,8 @@ import Combine
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール
     static var defaultKanaRule: Romaji!
+    /// 変換候補を左文脈で並べ替えるもの。採点器 (scorer) が nil のときは辞書順のまま
+    static var candidateRanker = CandidateRanker()
     /// 現在のキーバインディング
     static var keyBinding: KeyBindingSet = KeyBindingSet.defaultKeyBindingSet
     /// 変換候補パネルから選択するときに使用するキーの配列。英字の場合は小文字にしておくこと。
