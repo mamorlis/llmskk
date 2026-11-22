@@ -1,2 +1,14 @@
 # release/build-pkg.sh の作業ディレクトリ
 /build/
+
+# 署名の証明書や秘密鍵（RELEASING.md の手順で書き出したものをコミットしないように）
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# 言語モデル（同梱しない）
+*.gguf
+
+# macOS
+.DS_Store
