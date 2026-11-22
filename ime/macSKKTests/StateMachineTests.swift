@@ -948,11 +948,11 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: "k"), [.composing("きk")])
         ctx.step(printableKeyEventAction(character: "a"), [.composing("きか")])
         ctx.step(printableKeyEventAction(character: "n"), [.composing("きかn")])
-        // ユーザー辞書にある「期間」は先頭のまま、残りは採点順に並ぶ
-        ctx.step(printableKeyEventAction(character: " "), [.selecting("期間")])
+        // 左文脈があるのでユーザー辞書にある「期間」も採点する。加点しても文脈の差が大きい「帰還」が先頭になる
         ctx.step(printableKeyEventAction(character: " "), [.selecting("帰還")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("期間")])
         XCTAssertEqual(scorer.context, "あ")
-        XCTAssertEqual(scorer.candidates, ["機関", "帰還"])
+        XCTAssertEqual(scorer.candidates, ["期間", "機関", "帰還"])
     }
 
     // 送り仮名入力でShiftキーを押すのを子音側でするパターン
