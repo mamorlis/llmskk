@@ -71,3 +71,5 @@ fastlane/test_output
 
 # iCloud同期を有効にしたビルドを作るためのローカル設定
 macSKK/Config/Local.xcconfig
+# 署名に使う Team ID (人によって違う)
+macSKK/Config/Team.xcconfig

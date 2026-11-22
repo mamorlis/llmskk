@@ -1,0 +1,6 @@
+// 署名に使う Team ID。このファイルを Team.xcconfig にコピーして書き換える。
+// Team.xcconfig は .gitignore に入れてあるのでコミットされない。
+// Team ID は https://developer.apple.com/account の Membership details か、
+// Xcode の Settings → Accounts で確認できる (無料の Personal Team でもよい)。
+
+DEVELOPMENT_TEAM = XXXXXXXXXX
