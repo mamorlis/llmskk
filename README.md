@@ -20,6 +20,15 @@ mkdir -p "$D" && cp p0/dict/SKK-JISYO.L "$D/"   # p0/scripts/fetch_models.sh で
 
 識別子は `io.github.mamorlis.inputmethod.llmskk` なので、リリース版 macSKK と並べて入れても設定や辞書は共有しません。
 
+**注意:** 同じ識別子のアプリを別の名前で 2 つ入れると、入力ソースが増え続けることがあります(以前の開発版を `macSKK.app` として入れていた場合など)。入れ替える前に古いアプリを消し、macOS の登録も外してください。
+
+```sh
+LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+rm -rf ~/Library/Input\ Methods/macSKK.app
+$LSR -u ~/Library/Input\ Methods/macSKK.app
+$LSR -dump | grep -E "path: .*/(llmskk|macSKK)\.app" | sort -u   # llmskk.app の 1 行だけになっていること
+```
+
 ## 上流 macSKK の更新を取り込む
 
 `ime/` は `git subtree` で取り込んでいます。上流の更新は次で反映します。
