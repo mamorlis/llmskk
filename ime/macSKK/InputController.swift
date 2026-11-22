@@ -88,6 +88,7 @@ class InputController: IMKInputController {
             logger.log("Bundle Identifierをもたないアプリケーションから接続されました")
             targetApp = TargetApplication(bundleIdentifier: nil, localizedName: nil)
         }
+        stateMachine.showsNextWordAsMarkedText = StateMachine.nextWordMarkedTextBundleIdentifiers.contains(targetApp.bundleIdentifier ?? "")
 
         stateMachine.inputMethodEvent.sink { [weak self] event in
             if let self {

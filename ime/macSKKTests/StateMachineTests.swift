@@ -1031,6 +1031,27 @@ final class StateMachineTests: XCTestCase {
         XCTAssertTrue(ctx.stateMachine.nextWords.isEmpty)
     }
 
+    @MainActor func testPredictNextWordsAsMarkedText() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.stateMachine.showsNextWordAsMarkedText = true
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        // 先頭の候補を薄い未確定文字列としても出す
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        ctx.step(tabAction, [.selecting("おります。")])
+        ctx.step(enterAction, [.fixedText("おります。")])
+        await waitForNextWords(ctx)
+        ctx.expect([.markedText(MarkedText([.cursor, .prediction("おります。")]))])
+        // ほかのキーは薄い表示を消してから普通に入力する
+        ctx.step(printableKeyEventAction(character: "i"), [.markedText(MarkedText([])), .fixedText("い")])
+    }
+
     @MainActor func testPredictNextWordsDisabled() {
         let scorer = NextWordScorer(words: ["おります。"])
         let originalRanker = Global.candidateRanker

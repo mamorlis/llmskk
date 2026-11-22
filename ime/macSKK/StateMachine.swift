@@ -77,6 +77,13 @@ final class StateMachine {
     private let nextWordEventSubject = PassthroughSubject<[String], Never>()
     /// 続きの予測で出す候補の数
     static let nextWordCount = 5
+    /// 続きの予測の先頭の候補を薄い未確定文字列としても出すか。
+    /// Terminal は未確定文字列がないと Tab を IME に渡さないので、未確定文字列を置いてキーが IME に届くようにする
+    var showsNextWordAsMarkedText = false
+    /// 続きの予測の先頭の候補を薄い未確定文字列としても出すアプリ
+    static let nextWordMarkedTextBundleIdentifiers: Set<String> = ["com.apple.Terminal"]
+    /// 続きの予測の未確定文字列 (薄い先頭候補か、選んでいる候補) を出しているか
+    private var nextWordMarkedTextShown = false
     /// completionがセットされた日時。一定時間経過後に確定キーが押されたら確定とみなすために使用する
     var completionSetAt: Date? = nil
 
@@ -2285,6 +2292,7 @@ extension StateMachine {
             nextWordEventSubject.send([])
         }
         // 選んでいる候補は未確定文字列としてカーソル位置にも出す (変換候補パネルを出せないアプリでもわかるように)
+        nextWordMarkedTextShown = true
         inputMethodEventSubject.send(.markedText(MarkedText([.markerSelect, .emphasized(nextWords[index])])))
         let words = nextWords.map { Candidate($0) }
         candidateEventSubject.send(Candidates(page: Candidates.Page(words: words, current: 0, total: 1), selected: words[index]))
@@ -2308,6 +2316,9 @@ extension StateMachine {
         nextWordEventSubject.send([])
         if wasSelecting {
             candidateEventSubject.send(nil)
+        }
+        if nextWordMarkedTextShown {
+            nextWordMarkedTextShown = false
             if removesMarkedText {
                 inputMethodEventSubject.send(.markedText(MarkedText([])))
             }
@@ -2331,6 +2342,10 @@ extension StateMachine {
             self.nextWordIndex = nil
             logger.info("続きの予測を \(words.count) 個出します")
             self.nextWordEventSubject.send(words)
+            if self.showsNextWordAsMarkedText {
+                self.nextWordMarkedTextShown = true
+                self.inputMethodEventSubject.send(.markedText(MarkedText([.cursor, .prediction(words[0])])))
+            }
         }
     }
 
