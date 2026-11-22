@@ -9,7 +9,7 @@
 ## 準備(macOS / Apple Silicon 想定)
 
 ```sh
-cd p0
+cd eval
 uv sync                      # llama-cpp-python は Mac では Metal 付きでビルドされる
 ./scripts/fetch_models.sh    # zenz v3.2 (small / xsmall) と SKK-JISYO.L を取得
 ```
@@ -23,20 +23,20 @@ zenz の gguf は独自の pre-tokenizer 名を持っていて本家 llama.cpp �
 1 問だけ試す:
 
 ```sh
-uv run python -m llmskk_p0.rerank --dict dict/SKK-JISYO.L \
+uv run python -m llmskk_eval.rerank --dict dict/SKK-JISYO.L \
   --model models/zenz-v3.2-small.patched.gguf "自動販売機に" こうか
 ```
 
 自分の文章で評価セットを作る(文章はこのマシンの外に出ません):
 
 ```sh
-uv run python -m llmskk_p0.make_eval --dict dict/SKK-JISYO.L ~/Documents/notes/*.txt > data/eval.jsonl
+uv run python -m llmskk_eval.make_eval --dict dict/SKK-JISYO.L ~/Documents/notes/*.txt > data/eval.jsonl
 ```
 
 評価する:
 
 ```sh
-uv run python -m llmskk_p0.evaluate --dict dict/SKK-JISYO.L \
+uv run python -m llmskk_eval.evaluate --dict dict/SKK-JISYO.L \
   --model models/zenz-v3.2-small.patched.gguf data/eval.jsonl --json data/result.json
 ```
 

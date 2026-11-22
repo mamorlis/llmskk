@@ -4,7 +4,7 @@
 「左文脈・読み・正解」の 1 問にする。連続する名詞は長い方から辞書を引く。
 文章はこのマシンの外に出ない。
 
-    uv run python -m llmskk_p0.make_eval --dict SKK-JISYO.L notes/*.txt > data/eval.jsonl
+    uv run python -m llmskk_eval.make_eval --dict SKK-JISYO.L notes/*.txt > data/eval.jsonl
 """
 
 from __future__ import annotations

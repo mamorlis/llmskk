@@ -1,6 +1,6 @@
 """評価セットで「辞書順」と「LLM 並べ替え」を比べ、正解率とレイテンシを出す。
 
-    uv run python -m llmskk_p0.evaluate --dict SKK-JISYO.L --model models/zenz-v3.2-small.patched.gguf data/eval.jsonl
+    uv run python -m llmskk_eval.evaluate --dict SKK-JISYO.L --model models/zenz-v3.2-small.patched.gguf data/eval.jsonl
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def main(argv=None):
         f"採点レイテンシ(1 問あたり): p50 {pct(latencies, 50):.1f} ms / p95 {pct(latencies, 95):.1f} ms"
         f" / 最大 {max(latencies):.1f} ms  (候補数 平均 {statistics.mean(r['n'] for r in per_item):.1f})"
     )
-    print("合格条件(設計書 P0): LLM 並べ替えの正解率が辞書順より明確に高く、p95 が 50 ms 以内")
+    print("目安(設計書 P0 の合格条件): LLM 並べ替えの正解率が辞書順より明確に高く、p95 が 50 ms 以内")
 
     def show(title, rows):
         if not rows or args.show <= 0:
