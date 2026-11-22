@@ -37,6 +37,8 @@ struct UserDefaultsKeys {
     // 初期値は "123456789"。
     static let selectCandidateKeys = "selectCandidateKeys"
     static let findCompletionFromAllDicts = "findCompletionFromAllDicts"
+    // 左文脈を使って変換候補を並べ替えるか (zenz のモデルが必要)
+    static let rerankCandidates = "rerankCandidates"
     // 選択中のキーバインド設定ID
     static let selectedKeyBindingSetId = "selectedKeyBindingSetId"
     // キーバインド設定の配列

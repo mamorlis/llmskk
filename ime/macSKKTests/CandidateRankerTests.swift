@@ -97,13 +97,46 @@ final class CandidateRankerTests: XCTestCase {
     }
 
     func testRankerUserDictOnlyProtectsLeadingCandidates() {
-        // ユーザー辞書の語でも先頭に連続していなければ固定しない
-        let scorer = FakeScorer(table: ["a": -3, "b": -1, "c": -2])
+        // 左文脈がないとき、ユーザー辞書の語でも先頭に連続していなければ固定しない (加点はする)
+        let scorer = FakeScorer(table: ["a": -3, "b": -1, "c": -4])
         var ranker = CandidateRanker(scorer: scorer)
         ranker.policy.beta = 0
+        ranker.policy.userDictBonus = 2
         let candidates = ["a", "b", "c"].map { Candidate($0) }
         let result = ranker.rerank(candidates, userDictWords: ["c"], yomi: "x", okuri: nil, context: ContextBuffer())
         XCTAssertEqual(result.map(\.word), ["b", "c", "a"])
+    }
+
+    func testRankerReordersUserDictCandidatesWithContext() {
+        // 左文脈があるときはユーザー辞書の候補も並べ替える。文脈の差が加点より大きければ入れ替わる
+        let scorer = FakeScorer(table: ["振った": -6, "降った": -0.1, "古った": -12])
+        var ranker = CandidateRanker(scorer: scorer)
+        ranker.policy.beta = 0
+        ranker.policy.userDictBonus = 2
+        var context = ContextBuffer()
+        context.append("雨が")
+        let candidates = ["振", "降", "古"].map { Candidate($0) }
+        let result = ranker.rerank(candidates, userDictWords: ["振"], yomi: "ふ", okuri: "った", context: context)
+        XCTAssertEqual(result.map(\.word), ["降", "振", "古"])
+    }
+
+    func testRankerKeepsUserDictCandidateWhenContextIsClose() {
+        // 文脈の差が加点より小さければユーザー辞書の候補が先頭に残る
+        let scorer = FakeScorer(table: ["期間": -2, "機関": -1])
+        var ranker = CandidateRanker(scorer: scorer)
+        ranker.policy.beta = 0
+        ranker.policy.userDictBonus = 2
+        var context = ContextBuffer()
+        context.append("この")
+        let candidates = [Candidate("期間"), Candidate("機関")]
+        let result = ranker.rerank(candidates, userDictWords: ["期間"], yomi: "きかん", okuri: nil, context: context)
+        XCTAssertEqual(result.map(\.word), ["期間", "機関"])
+    }
+
+    func testRerankUserDictBonus() {
+        let policy = RerankPolicy(beta: 0, maxCandidates: 20, userDictBonus: 1)
+        XCTAssertEqual(policy.rerank(["a", "b"], protectedCount: 0, scores: [-1.5, -1]) { $0 == "a" }, ["a", "b"])
+        XCTAssertEqual(policy.rerank(["a", "b"], protectedCount: 0, scores: [-2.5, -1]) { $0 == "a" }, ["b", "a"])
     }
 
     func testRankerFallsBackWhenScorerFails() {

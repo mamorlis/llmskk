@@ -70,6 +70,9 @@
 		CE2F3B132C030C9A00CE342B /* KeyBindingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE2F3B122C030C9A00CE342B /* KeyBindingTests.swift */; };
 		CE313A1F2AF5213700A49142 /* Candidate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE313A1E2AF5213700A49142 /* Candidate.swift */; };
 		A1B2C3D4E5F6071829304A02 /* CandidateRanker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */; };
+		A1B2C3D4E5F6071829304B02 /* ZenzScorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */; };
+		A1B2C3D4E5F6071829304B04 /* CandidateScorerLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */; };
+		A1B2C3D4E5F6071829304B07 /* LlamaFramework in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071829304B06 /* LlamaFramework */; };
 		CE3926303094D54B005C00D5 /* UserDictSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE39262F3094D54B005C00D5 /* UserDictSyncRecord.swift */; };
 		CE3926323094D54E005C00D5 /* UserDictSyncRecord+CloudKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3926313094D54E005C00D5 /* UserDictSyncRecord+CloudKit.swift */; };
 		CE3926343094D550005C00D5 /* UserDictSyncRecordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3926333094D550005C00D5 /* UserDictSyncRecordTests.swift */; };
@@ -317,6 +320,9 @@
 		CE2F3B122C030C9A00CE342B /* KeyBindingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingTests.swift; sourceTree = "<group>"; };
 		CE313A1E2AF5213700A49142 /* Candidate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Candidate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateRanker.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenzScorer.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateScorerLoader.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829304B05 /* LlamaFramework */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = LlamaFramework; sourceTree = "<group>"; };
 		CE39262F3094D54B005C00D5 /* UserDictSyncRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDictSyncRecord.swift; sourceTree = "<group>"; };
 		CE3926313094D54E005C00D5 /* UserDictSyncRecord+CloudKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UserDictSyncRecord+CloudKit.swift"; sourceTree = "<group>"; };
 		CE3926333094D550005C00D5 /* UserDictSyncRecordTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDictSyncRecordTests.swift; sourceTree = "<group>"; };
@@ -497,6 +503,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CE496C982B440CDA001C623C /* libiconv.tbd in Frameworks */,
+				A1B2C3D4E5F6071829304B07 /* LlamaFramework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -578,6 +585,7 @@
 			isa = PBXGroup;
 			children = (
 				CE5ECF342957034B00E7BE7D /* macSKK */,
+				A1B2C3D4E5F6071829304B05 /* LlamaFramework */,
 				CED7CA2A2A8394F7004EF988 /* FetchUpdateService */,
 				CEF3D8722B9EF0C000BD1D3A /* SKKServClient */,
 				CE5ECF462957034D00E7BE7D /* macSKKTests */,
@@ -618,6 +626,8 @@
 				CEE2D9762A99FE1B00A4CD76 /* Word.swift */,
 				CE313A1E2AF5213700A49142 /* Candidate.swift */,
 				A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */,
+				A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */,
+				A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */,
 				CEFC174A2E53600600037468 /* Completion.swift */,
 				CE84A3EA295DA715009394C4 /* Dict.swift */,
 				CE39264F3096F044005C00D5 /* SearchableDict.swift */,
@@ -925,6 +935,7 @@
 			);
 			name = macSKK;
 			packageProductDependencies = (
+				A1B2C3D4E5F6071829304B06 /* LlamaFramework */,
 			);
 			productName = macSKK;
 			productReference = CE5ECF322957034B00E7BE7D /* llmskk.app */;
@@ -1221,6 +1232,8 @@
 				CE97887B2A9B93EB00F9B196 /* DirectModeView.swift in Sources */,
 				CE313A1F2AF5213700A49142 /* Candidate.swift in Sources */,
 				A1B2C3D4E5F6071829304A02 /* CandidateRanker.swift in Sources */,
+				A1B2C3D4E5F6071829304B02 /* ZenzScorer.swift in Sources */,
+				A1B2C3D4E5F6071829304B04 /* CandidateScorerLoader.swift in Sources */,
 				CE6DBA8F2A845E8B00F5A227 /* ReleaseVersion.swift in Sources */,
 				CEB088902A7F73B400EFD1E3 /* Pasteboard.swift in Sources */,
 				CE1B006C2BA54D9800C830FD /* SKKServService.swift in Sources */,
@@ -1762,6 +1775,13 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F6071829304B06 /* LlamaFramework */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LlamaFramework;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = CE5ECF2A2957034B00E7BE7D /* Project object */;
 }

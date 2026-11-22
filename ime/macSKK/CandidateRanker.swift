@@ -56,13 +56,15 @@ struct ContextBuffer: Equatable {
 /**
  * 辞書の候補を、採点器のスコアと辞書順を組み合わせて並べ替える方針。
  *
- * - ユーザー辞書にある候補 (先頭の protectedCount 個) は、学習済みの順序を尊重してそのまま先頭に置く。
+ * - 先頭の protectedCount 個はそのまま先頭に置く。
  * - それ以降の候補のうち先頭 maxCandidates 個だけを採点して並べ替え、残りは辞書順のまま後ろに付ける。
- * - スコア = 対数尤度 + beta × log(1 / (辞書内順位 + 1))
+ * - スコア = 対数尤度 + beta × log(1 / (辞書内順位 + 1)) + (ユーザー辞書にあれば userDictBonus)
  */
 struct RerankPolicy: Equatable {
     var beta: Double = 0.5
     var maxCandidates: Int = 20
+    /// ユーザー辞書にある (= 選んだことのある) 候補に足す点。文脈の差がこれより大きければ順位が入れ替わる
+    var userDictBonus: Double = 2.0
 
     /// 採点対象になる範囲
     func scoredRange(count: Int, protectedCount: Int) -> Range<Int> {
@@ -80,14 +82,17 @@ struct RerankPolicy: Equatable {
      *   - items: 辞書順の候補
      *   - protectedCount: 先頭から何個をユーザー辞書の候補として固定するか
      *   - scores: ``scoredRange(count:protectedCount:)`` の範囲の候補の対数尤度。長さが合わなければ並べ替えない
+     *   - inUserDict: 候補がユーザー辞書にあるか。nil ならどれもないものとして扱う
      */
-    func rerank<T>(_ items: [T], protectedCount: Int, scores: [Double]) -> [T] {
+    func rerank<T>(_ items: [T], protectedCount: Int, scores: [Double], inUserDict: ((T) -> Bool)? = nil) -> [T] {
         let range = scoredRange(count: items.count, protectedCount: protectedCount)
         guard range.count >= 2, scores.count == range.count else {
             return items
         }
         let scored = items[range].enumerated().map { (rank, item) in
-            (item: item, rank: rank, score: scores[rank] + beta * Self.dictPrior(rank: rank))
+            (item: item,
+             rank: rank,
+             score: scores[rank] + beta * Self.dictPrior(rank: rank) + (inUserDict?(item) == true ? userDictBonus : 0))
         }
         // 同点のときは辞書順を保つ
         let sorted = scored.sorted { lhs, rhs in
@@ -101,6 +106,9 @@ struct RerankPolicy: Equatable {
  * 変換開始時に候補を並べ替える。
  *
  * 採点器が設定されていないとき、採点が時間内に終わらないとき、候補が 1 つ以下のときは何もしない。
+ *
+ * ユーザー辞書の候補は、左文脈があるときは加点したうえで他の候補と一緒に並べ替える。
+ * 左文脈がないときは言語モデルに判断材料がないので、先頭に並ぶユーザー辞書の候補を学習済みの順序のまま固定する。
  */
 struct CandidateRanker {
     var scorer: (any CandidateScorer)?
@@ -113,7 +121,7 @@ struct CandidateRanker {
     /**
      * - Parameters:
      *   - candidates: 辞書順の候補
-     *   - userDictWords: ユーザー辞書にある表記。先頭からこれに含まれる候補は並べ替えない
+     *   - userDictWords: ユーザー辞書にある表記
      *   - yomi: 読み (送り仮名を含まない)
      *   - okuri: 送り仮名。送りなしのときは nil
      *   - context: 左文脈
@@ -126,7 +134,8 @@ struct CandidateRanker {
         guard let scorer, candidates.count >= 2 else {
             return candidates
         }
-        let protectedCount = candidates.prefix { userDictWords.contains($0.word) }.count
+        let contextText = context.suffix(contextLength)
+        let protectedCount = contextText.isEmpty ? candidates.prefix { userDictWords.contains($0.word) }.count : 0
         let range = policy.scoredRange(count: candidates.count, protectedCount: protectedCount)
         guard range.count >= 2 else {
             return candidates
@@ -134,12 +143,12 @@ struct CandidateRanker {
         let suffix = okuri ?? ""
         let surfaces = candidates[range].map { $0.word + suffix }
         let deadline = Date(timeIntervalSinceNow: timeBudget)
-        guard let scores = scorer.score(context: context.suffix(contextLength),
+        guard let scores = scorer.score(context: contextText,
                                         yomi: yomi + suffix,
                                         candidates: surfaces,
                                         deadline: deadline) else {
             return candidates
         }
-        return policy.rerank(candidates, protectedCount: protectedCount, scores: scores)
+        return policy.rerank(candidates, protectedCount: protectedCount, scores: scores) { userDictWords.contains($0.word) }
     }
 }

@@ -120,10 +120,35 @@ struct GeneralView: View {
                         Text("Ignore User Dict in Private Mode")
                     })
                 }
+                Section {
+                    Toggle(isOn: $settingsViewModel.rerankCandidates, label: {
+                        Text("Rerank candidates by context")
+                    })
+                    candidateScorerStatusText
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .formStyle(.grouped)
         }.onAppear {
             settingsViewModel.loadInputSources()
+        }
+    }
+}
+
+extension GeneralView {
+    private var candidateScorerStatusText: Text {
+        switch settingsViewModel.candidateScorerStatus {
+        case .disabled:
+            Text("CandidateScorerStatusDisabled")
+        case .loading:
+            Text("CandidateScorerStatusLoading")
+        case .ready(let name):
+            Text("CandidateScorerStatusReady \(name)")
+        case .modelNotFound:
+            Text("CandidateScorerStatusModelNotFound")
+        case .failed:
+            Text("CandidateScorerStatusFailed")
         }
     }
 }
