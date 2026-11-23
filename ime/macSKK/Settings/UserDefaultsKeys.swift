@@ -55,6 +55,8 @@ struct UserDefaultsKeys {
     static let systemDict = "systemDict"
     // 変換候補選択中のバックスペースの挙動
     static let selectingBackspace = "selectingBackspace"
+    // 変換候補パネルを表示しているときのスペースの挙動
+    static let selectingSpace = "selectingSpace"
     // カンマ、ピリオド入力時の句読点
     static let punctuation = "punctuation"
     static let privateMode = "privateMode"

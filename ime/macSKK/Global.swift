@@ -59,6 +59,8 @@ import Combine
     static var systemDict: SystemDict.Kind = .daijirin
     /// 変換候補選択中のバックスペースの挙動
     static var selectingBackspace: SelectingBackspace = .default
+    /// 変換候補パネルを表示しているときのスペースの挙動
+    static var selectingSpace: SelectingSpace = .default
     /// カンマかピリオドを入力したときに入力する句読点の設定
     static var punctuation: Punctuation = .default
     /// ▽と▼を表示するか

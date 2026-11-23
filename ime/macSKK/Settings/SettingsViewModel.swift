@@ -90,6 +90,28 @@ enum SelectingBackspace: Int, CaseIterable, Identifiable {
     }
 }
 
+/// 変換候補パネルを表示しているときのスペースの挙動の列挙
+enum SelectingSpace: Int, CaseIterable, Identifiable {
+    typealias ID = Int
+    var id: ID { rawValue }
+    /// 次ページの先頭の変換候補に移る。macSKKの挙動。
+    case nextPage = 0
+    /// インライン表示と同じく、次の変換候補に移る。
+    /// このときバックスペースで前ページに戻る設定でも、前の変換候補に戻るようにする。
+    case nextCandidate = 1
+
+    static let `default` = nextPage
+
+    var description: String {
+        switch self {
+        case .nextPage:
+            return String(localized: "SelectingSpaceNextPage")
+        case .nextCandidate:
+            return String(localized: "SelectingSpaceNextCandidate")
+        }
+    }
+}
+
 /// 変換候補リストの表示方向
 enum CandidateListDirection: Int, CaseIterable, Identifiable {
     typealias ID = Int
@@ -259,6 +281,7 @@ final class SettingsViewModel: ObservableObject {
     @Published var fixedCompletionByPeriod: Bool
     @Published var systemDict: SystemDict.Kind
     @Published var selectingBackspace: SelectingBackspace
+    @Published var selectingSpace: SelectingSpace
     @Published var period: Punctuation.Period
     @Published var comma: Punctuation.Comma
     /// プライベートモード時に変換候補にユーザー辞書を無視するかどうか
@@ -399,6 +422,7 @@ final class SettingsViewModel: ObservableObject {
         backToSelectingFromRegistering = UserDefaults.app.bool(forKey: UserDefaultsKeys.backToSelectingFromRegistering)
         yomiCompletionByTabInRegistering = UserDefaults.app.bool(forKey: UserDefaultsKeys.yomiCompletionByTabInRegistering)
         selectingBackspace = SelectingBackspace(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.selectingBackspace)) ?? SelectingBackspace.default
+        selectingSpace = SelectingSpace(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.selectingSpace)) ?? SelectingSpace.default
         comma = Punctuation.Comma(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
         period = Punctuation.Period(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
         ignoreUserDictInPrivateMode = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreUserDictInPrivateMode)
@@ -434,6 +458,7 @@ final class SettingsViewModel: ObservableObject {
         Global.fixedCompletionByPeriod = fixedCompletionByPeriod
         Global.systemDict = systemDict
         Global.selectingBackspace = selectingBackspace
+        Global.selectingSpace = selectingSpace
         Global.punctuation = Punctuation(comma: comma, period: period)
         Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
         Global.candidateListDirection.send(candidateListDirection)
@@ -838,6 +863,12 @@ final class SettingsViewModel: ObservableObject {
             Global.selectingBackspace = selectingBackspace
         }.store(in: &cancellables)
 
+        $selectingSpace.dropFirst().sink { selectingSpace in
+            logger.log("変換候補パネルでのスペースの挙動を \(selectingSpace.description, privacy: .public) に変更しました")
+            UserDefaults.app.set(selectingSpace.rawValue, forKey: UserDefaultsKeys.selectingSpace)
+            Global.selectingSpace = selectingSpace
+        }.store(in: &cancellables)
+
         $comma.combineLatest($period).dropFirst().sink { (comma, period) in
             logger.log("句読点の入力が変更されました。 カンマ: \(comma.description, privacy: .public), ピリオド: \(period.description, privacy: .public)")
             let punctuation = Punctuation(comma: comma, period: period)
@@ -1226,6 +1257,10 @@ final class SettingsViewModel: ObservableObject {
             if let selectingBackspace = SelectingBackspace(rawValue: UserDefaults.app.integer(forKey: key)) {
                 self.selectingBackspace = selectingBackspace
             }
+        case UserDefaultsKeys.selectingSpace:
+            if let selectingSpace = SelectingSpace(rawValue: UserDefaults.app.integer(forKey: key)) {
+                self.selectingSpace = selectingSpace
+            }
         case UserDefaultsKeys.punctuation:
             let rawValue = UserDefaults.app.integer(forKey: key)
             if let comma = Punctuation.Comma(rawValue: rawValue), let period = Punctuation.Period(rawValue: rawValue) {
@@ -1382,6 +1417,7 @@ final class SettingsViewModel: ObservableObject {
         yomiCompletionByTabInRegistering = false
         systemDict = .daijirin
         selectingBackspace = SelectingBackspace.default
+        selectingSpace = SelectingSpace.default
         comma = Punctuation.default.comma
         period = Punctuation.default.period
         ignoreUserDictInPrivateMode = false

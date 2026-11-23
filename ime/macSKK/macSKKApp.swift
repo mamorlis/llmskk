@@ -236,6 +236,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.showCompletion: true,
             UserDefaultsKeys.systemDict: SystemDict.Kind.daijirin.rawValue,
             UserDefaultsKeys.selectingBackspace: SelectingBackspace.default.rawValue,
+            UserDefaultsKeys.selectingSpace: SelectingSpace.default.rawValue,
             UserDefaultsKeys.punctuation: Punctuation.default.rawValue,
             UserDefaultsKeys.privateMode: false,
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,

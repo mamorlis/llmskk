@@ -22,6 +22,7 @@ final class StateMachineTests: XCTestCase {
             Global.selectCandidateKeys = "123456789".map { $0 }
             Global.enterNewLine = false
             Global.selectingBackspace = SelectingBackspace.default
+            Global.selectingSpace = SelectingSpace.default
             Global.candidateListDirection.send(.vertical)
             Global.keyBinding = KeyBindingSet.defaultKeyBindingSet
             Global.ignoreLeadingSpacesWhenRegistering = true
@@ -2709,6 +2710,90 @@ final class StateMachineTests: XCTestCase {
                      XCTAssertEqual($0?.selected.word, "D")
                      XCTAssertEqual($0?.page?.current, 1)
                  }])
+    }
+
+    // スペースで次の変換候補に進む設定。インラインで表示する変換候補の数が0のとき
+    @MainActor func testHandleSelectingSpaceNextCandidate() {
+        Global.selectingSpace = .nextCandidate
+        Global.dictionary.setEntries(["あ": "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".map { Word(String($0)) }])
+
+        let ctx = StateMachineTestContext(verifying: [.inputMethod, .candidate])
+        ctx.stateMachine.inlineCandidateCount = 0
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        // 最初から変換候補パネルで表示する
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("1")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "1")
+                     XCTAssertEqual($0?.page?.current, 0)
+                     XCTAssertEqual($0?.page?.total, 4, "35個の変換候補を9個ずつ4ページで表示する")
+                 }])
+        // 次ページではなく次の変換候補に進む
+        for word in "23456789" {
+            ctx.step(printableKeyEventAction(character: " "), [.selecting(String(word))],
+                     candidate: [{
+                         XCTAssertEqual($0?.selected.word, String(word))
+                         XCTAssertEqual($0?.page?.current, 0)
+                     }])
+        }
+        // ページの末尾からは次ページの先頭に進む
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("A")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "A")
+                     XCTAssertEqual($0?.page?.current, 1)
+                 }])
+        // Shift-Spaceも同じ
+        ctx.step(printableKeyEventAction(character: " ", withShift: true), [.selecting("B")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "B")
+                     XCTAssertEqual($0?.page?.current, 1)
+                 }])
+        // バックスペースも前ページではなく前の変換候補に戻る
+        ctx.step(backspaceAction, [.selecting("A")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "A")
+                     XCTAssertEqual($0?.page?.current, 1)
+                 }])
+        ctx.step(backspaceAction, [.selecting("9")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "9")
+                     XCTAssertEqual($0?.page?.current, 0)
+                 }])
+        Global.selectingBackspace = .dropLastInlineOnly
+        ctx.step(backspaceAction, [.selecting("8")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "8")
+                     XCTAssertEqual($0?.page?.current, 0)
+                 }])
+    }
+
+    // スペースで次の変換候補に進む設定でも、インライン表示はこれまでどおり
+    @MainActor func testHandleSelectingSpaceNextCandidateWithInline() {
+        Global.selectingSpace = .nextCandidate
+        Global.dictionary.setEntries(["あ": "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".map { Word(String($0)) }])
+
+        let ctx = StateMachineTestContext(verifying: [.inputMethod, .candidate])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("1")],
+                 candidate: [{ XCTAssertNil($0?.page) }])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("2")],
+                 candidate: [{ XCTAssertNil($0?.page) }])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("3")],
+                 candidate: [{ XCTAssertNil($0?.page) }])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("4")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "4")
+                     XCTAssertEqual($0?.page?.current, 0)
+                 }])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("5")],
+                 candidate: [{
+                     XCTAssertEqual($0?.selected.word, "5")
+                     XCTAssertEqual($0?.page?.current, 0)
+                 }])
+        // パネルの先頭からバックスペースで戻るとインライン表示に戻る
+        ctx.step(backspaceAction, [.selecting("4")],
+                 candidate: [{ XCTAssertEqual($0?.page?.current, 0) }])
+        ctx.step(backspaceAction, [.selecting("3")],
+                 candidate: [{ XCTAssertNil($0?.page) }])
     }
 
     @MainActor func testHandleSelectingDisplayCandidateCount() {
