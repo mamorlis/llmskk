@@ -11,6 +11,7 @@ import os
  * プロンプトは「U+EE02 左文脈 U+EE00 読み(カタカナ) U+EE01」で、続けて候補と文末記号を置いたときの対数尤度を返す。
  * プロンプト部分は一度だけ計算して KV キャッシュを全候補で共有し、候補はまとめて 1 回のバッチで計算する。
  * 締め切りを過ぎたら計算を打ち切って nil を返す。
+ * llama.cpp には拡張バッチ (llama_batch_ext) を llama_process で渡す (llama_batch と llama_decode は非推奨になった)。
  *
  * zenz の gguf は Hugging Face で配布されているものをそのまま使える (pre-tokenizer 名は読み込み時に上書きする)。
  */
@@ -39,6 +40,8 @@ final class ZenzScorer: @unchecked Sendable {
     private let model: OpaquePointer
     private let context: OpaquePointer
     private let vocab: OpaquePointer
+    /// 計算に渡すバッチ (llama_batch_ext)。ロックの中でしか使わないので 1 つを空にしながら使い回す
+    private let batch: OpaquePointer
     private let eos: llama_token
     private let nVocab: Int
     private let maxSequences: Int
@@ -81,8 +84,15 @@ final class ZenzScorer: @unchecked Sendable {
             llama_model_free(model)
             throw LoadError.context
         }
+        // 入れられるトークン数はコンテキストの n_batch (= maxBatch) まで
+        guard let batch = llama_batch_ext_init(context) else {
+            llama_free(context)
+            llama_model_free(model)
+            throw LoadError.context
+        }
         self.model = model
         self.context = context
+        self.batch = batch
         vocab = llama_model_get_vocab(model)
         nVocab = Int(llama_vocab_n_tokens(vocab))
         // zenz の文末記号は "</s>" で、llama_vocab_eos が返すものとは違う
@@ -107,6 +117,7 @@ final class ZenzScorer: @unchecked Sendable {
     }
 
     deinit {
+        llama_batch_ext_free(batch)
         llama_free(context)
         llama_model_free(model)
     }
@@ -194,14 +205,10 @@ final class ZenzScorer: @unchecked Sendable {
 
         let memory = llama_get_memory(context)
         llama_memory_clear(memory, true)
-        var batch = llama_batch_init(Int32(max(prompt.count, total)), 0, Int32(maxSequences))
-        defer { llama_batch_free(batch) }
 
         // プロンプトを seq 0 で計算し、最後のトークンの出力 (= 候補の 1 トークン目の分布) だけを取る
-        for (i, token) in prompt.enumerated() {
-            Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
-        }
-        let promptResult = llama_decode(context, batch)
+        guard setPrompt(prompt) else { return fail("バッチに入らない") }
+        let promptResult = decode()
         guard promptResult == 0, let promptLogits = llama_get_logits_ith(context, -1) else {
             return fail("プロンプトの計算 \(promptResult)")
         }
@@ -211,23 +218,25 @@ final class ZenzScorer: @unchecked Sendable {
         for k in candidates.indices {
             llama_memory_seq_cp(memory, 0, Int32(k + 1), -1, -1)
         }
-        batch.n_tokens = 0
+        llama_batch_ext_clear(batch)
         // outputIndex[k][j]: 候補 k の j トークン目の出力がバッチの何番目か (最後のトークンは出力不要)
         var outputIndex: [[Int32]] = []
         for (k, tokens) in candidateTokens.enumerated() {
             var indices: [Int32] = []
             for (j, token) in tokens.enumerated() {
                 let output = j < tokens.count - 1
-                if output {
-                    indices.append(batch.n_tokens)
+                guard let index = add(token, pos: Int32(prompt.count + j), seq: Int32(k + 1), output: output) else {
+                    return fail("バッチに入らない")
                 }
-                Self.add(&batch, token: token, pos: Int32(prompt.count + j), seq: Int32(k + 1), output: output)
+                if output {
+                    indices.append(index)
+                }
             }
             outputIndex.append(indices)
         }
         let needsDecode = outputIndex.contains { !$0.isEmpty }
         if needsDecode {
-            let candidateResult = llama_decode(context, batch)
+            let candidateResult = decode()
             guard candidateResult == 0 else {
                 return fail("候補の計算 \(candidateResult)")
             }
@@ -279,12 +288,8 @@ final class ZenzScorer: @unchecked Sendable {
         }
         let memory = llama_get_memory(context)
         llama_memory_clear(memory, true)
-        var batch = llama_batch_init(Int32(prompt.count), 0, 1)
-        defer { llama_batch_free(batch) }
-        for (i, token) in prompt.enumerated() {
-            Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
-        }
-        var result = llama_decode(context, batch)
+        guard setPrompt(prompt) else { return fail("バッチに入らない") }
+        var result = decode()
         guard result == 0 else { return fail("プロンプトの計算 \(result)") }
 
         var output: [llama_token] = []
@@ -300,9 +305,11 @@ final class ZenzScorer: @unchecked Sendable {
                 break
             }
             output.append(best)
-            batch.n_tokens = 0
-            Self.add(&batch, token: best, pos: Int32(prompt.count + output.count - 1), seq: 0, output: true)
-            result = llama_decode(context, batch)
+            llama_batch_ext_clear(batch)
+            guard add(best, pos: Int32(prompt.count + output.count - 1), seq: 0, output: true) != nil else {
+                return fail("バッチに入らない")
+            }
+            result = decode()
             guard result == 0 else { return fail("生成 \(result)") }
         }
         guard output.count < maxTokens else { return fail("長すぎる") }
@@ -351,12 +358,8 @@ final class ZenzScorer: @unchecked Sendable {
         }
         let memory = llama_get_memory(context)
         llama_memory_clear(memory, true)
-        var batch = llama_batch_init(Int32(max(prompt.count, branches)), 0, 1)
-        defer { llama_batch_free(batch) }
-        for (i, token) in prompt.enumerated() {
-            Self.add(&batch, token: token, pos: Int32(i), seq: 0, output: i == prompt.count - 1)
-        }
-        var result = llama_decode(context, batch)
+        guard setPrompt(prompt) else { return fail("バッチに入らない") }
+        var result = decode()
         guard result == 0 else { return fail("プロンプトの計算 \(result)") }
         guard let firstLogits = llama_get_logits_ith(context, -1) else { return fail("出力の取得") }
         // 読みの 1 トークン目はカタカナだけのトークンから選ぶ
@@ -394,22 +397,25 @@ final class ZenzScorer: @unchecked Sendable {
         var nextTokens = states.map { $0.tokens[0] }
         var positions = Array(repeating: Int32(prompt.count), count: states.count)
         while true {
-            batch.n_tokens = 0
-            var rows: [Int] = []
+            llama_batch_ext_clear(batch)
+            // rows: 計算する候補と、その出力がバッチの何番目か
+            var rows: [(k: Int, index: Int32)] = []
             for k in states.indices where !states[k].done {
-                Self.add(&batch, token: nextTokens[k], pos: positions[k], seq: Int32(k + 1), output: true)
+                guard let index = add(nextTokens[k], pos: positions[k], seq: Int32(k + 1), output: true) else {
+                    return fail("バッチに入らない")
+                }
                 positions[k] += 1
-                rows.append(k)
+                rows.append((k, index))
             }
             if rows.isEmpty { break }
-            result = llama_decode(context, batch)
+            result = decode()
             guard result == 0 else { return fail("生成 \(result)") }
-            for (row, k) in rows.enumerated() {
+            for (k, index) in rows {
                 if !states[k].pending.isEmpty {
                     nextTokens[k] = states[k].pending.removeFirst()
                     continue
                 }
-                guard let logits = llama_get_logits_ith(context, Int32(row)) else { return fail("出力の取得") }
+                guard let logits = llama_get_logits_ith(context, index) else { return fail("出力の取得") }
                 var best: llama_token = 0
                 var bestLogit = -Float.infinity
                 for i in 0..<nVocab where logits[i] > bestLogit {
@@ -538,18 +544,36 @@ final class ZenzScorer: @unchecked Sendable {
         return Array(tokens.prefix(Int(max(n, 0))))
     }
 
-    private static func add(_ batch: inout llama_batch, token: llama_token, pos: llama_pos, seq: llama_seq_id, output: Bool) {
-        let i = Int(batch.n_tokens)
-        batch.token[i] = token
-        batch.pos[i] = pos
-        batch.n_seq_id[i] = 1
-        batch.seq_id[i]![0] = seq
-        batch.logits[i] = output ? 1 : 0
-        batch.n_tokens += 1
+    /// バッチを空にしてプロンプトを seq 0 に入れる。出力 (ロジット) は最後のトークンの分だけ取る
+    private func setPrompt(_ tokens: [llama_token]) -> Bool {
+        llama_batch_ext_clear(batch)
+        for (i, token) in tokens.enumerated() {
+            guard add(token, pos: Int32(i), seq: 0, output: i == tokens.count - 1) != nil else { return false }
+        }
+        return true
+    }
+
+    /**
+     * バッチにトークンを 1 つ足す。
+     *
+     * - Returns: バッチの何番目に入ったか (出力を llama_get_logits_ith で取るときに使う)。バッチがいっぱいなどで足せなければ nil
+     */
+    private func add(_ token: llama_token, pos: llama_pos, seq: llama_seq_id, output: Bool) -> Int32? {
+        let index = llama_batch_ext_add_token(batch, seq, token)
+        var pos = pos
+        guard index >= 0, llama_batch_ext_set_pos(batch, index, &pos), llama_batch_ext_set_output_logits(batch, index, output) else {
+            return nil
+        }
+        return index
+    }
+
+    /// バッチを計算する。戻り値は llama_decode と同じ (0 は成功、2 は締め切りでの打ち切り)
+    private func decode() -> Int32 {
+        llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch)
     }
 }
 
-/// ロジット 1 行分の log-softmax。llama のバッファは次の decode で上書きされるのでコピーして持つ
+/// ロジット 1 行分の log-softmax。llama のバッファは次の計算で上書きされるのでコピーして持つ
 private struct LogSoftmax {
     let logits: [Float]
     let logSumExp: Double
