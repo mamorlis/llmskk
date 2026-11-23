@@ -115,6 +115,11 @@ struct GeneralView: View {
                             Text(selectingBackspace.description).tag(selectingBackspace)
                         }
                     }
+                    Picker("Space in candidates panel", selection: $settingsViewModel.selectingSpace) {
+                        ForEach(SelectingSpace.allCases, id: \.id) { selectingSpace in
+                            Text(selectingSpace.description).tag(selectingSpace)
+                        }
+                    }
                 }
                 Section {
                     Toggle(isOn: $settingsViewModel.ignoreUserDictInPrivateMode, label: {

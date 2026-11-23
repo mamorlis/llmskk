@@ -80,6 +80,7 @@ final class SettingsSync {
                     UserDefaultsKeys.backToSelectingFromRegistering,
                     UserDefaultsKeys.yomiCompletionByTabInRegistering,
                     UserDefaultsKeys.selectingBackspace,
+                    UserDefaultsKeys.selectingSpace,
                     UserDefaultsKeys.punctuation,
                     UserDefaultsKeys.candidateListDirection,
                     UserDefaultsKeys.showsMarkedTextMarker,

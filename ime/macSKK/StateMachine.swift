@@ -1678,23 +1678,23 @@ final class StateMachine {
         case .backspace:
             // 動的補完から選んでいるときはパネル表示でも、ページ単位ではなくインライン表示と同じく1つずつ扱う
             let backspaceInlineCount = selecting.completion ? selecting.candidates.count : inlineCount(for: selecting)
+            // パネル表示中に戻る数。スペースで次の変換候補に進む設定のときは、ページ単位ではなく1つずつ戻る
+            let panelPreviousDiff = Global.selectingSpace == .nextCandidate ? -1 :
+                -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
             switch Global.selectingBackspace {
             case .cancel:
                 let diff: Int
                 if selecting.candidateIndex >= backspaceInlineCount {
-                    // 前ページの先頭
-                    diff =
-                        -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
+                    // 前ページの先頭 (スペースで次の変換候補に進む設定では前の変換候補)
+                    diff = panelPreviousDiff
                 } else {
                     diff = -1
                 }
                 return handleSelectingPrevious(diff: diff, selecting: selecting)
             case .dropLastInlineOnly:
                 if selecting.candidateIndex >= backspaceInlineCount {
-                    // 前ページの先頭
-                    let diff =
-                        -((selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount) - Global.displayCandidateCount
-                    return handleSelectingPrevious(diff: diff, selecting: selecting)
+                    // 前ページの先頭 (スペースで次の変換候補に進む設定では前の変換候補)
+                    return handleSelectingPrevious(diff: panelPreviousDiff, selecting: selecting)
                 } else {
                     // インライン選択中は変換候補の末尾を一字消して確定
                     fixCurrentSelect(dropLast: true)
@@ -1724,6 +1724,10 @@ final class StateMachine {
             if selecting.completion {
                 // TODO 補完を中断して現在の読みで変換開始する
                 return true
+            }
+            if Global.selectingSpace == .nextCandidate {
+                // パネル表示中もインライン表示と同じく次の変換候補に進む
+                return handleSelectingNext(action, diff: 1, selecting: selecting, specialState: specialState)
             }
             return handleSelectingNextPage(action, selecting: selecting, specialState: specialState)
         case .backwardCandidate:
