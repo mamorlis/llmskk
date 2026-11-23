@@ -950,6 +950,7 @@ final class StateMachine {
             // 未確定ローマ字はn以外は入力されずに削除される. nだけは"ん"として変換する
             state.inputMethod = .normal
             // ライブ変換を表示しているときは表示どおりに確定する (ユーザー辞書には登録しない)
+            // 送り仮名の入力中は、通常の確定と同じく送り仮名を捨てて読みの部分を確定する
             if let live = liveConversionText(composing: composing) {
                 // 未確定ローマ字は通常の確定と同じく n だけ「ん」にする
                 addFixedText(live + (composing.romaji == "n" ? "ん" : ""))
@@ -1584,6 +1585,9 @@ final class StateMachine {
             candidateWords = rerankCandidates(candidates(for: yomiText, option: nil), yomi: yomiText, okuri: nil)
         }
         if candidateWords.isEmpty {
+            if startNextComposingIfLiveConversion(composing: composing, specialState: specialState) {
+                return true
+            }
             if case .register(let registerState, let prev) = specialState {
                 // 単語登録中に単語登録する
                 state.specialState = .register(
@@ -2176,13 +2180,14 @@ extension StateMachine {
     /**
      * 今の読みに対するライブ変換の表示。
      *
-     * ひらがなで読みを入力中 (▽、送り仮名なし、カーソルが末尾) で、ライブ変換の結果の読みが今の読みと同じか、
+     * ひらがなで読みを入力中 (▽、カーソルが末尾) で、ライブ変換の結果の読みが今の読みと同じか、
      * 今の読みの先頭部分のときに返す。先頭部分のときは、新しい結果が届くまで続きのかなをそのまま後ろに付けて表示する。
-     * 未確定ローマ字は含まない。
+     * 未確定ローマ字と送り仮名は含まない。送り仮名の入力中も、送り仮名の前の読みの部分はライブ変換の結果で表示し、
+     * 送り仮名つきの候補が辞書になくて次の▽に移るときは、この表示どおりに確定する。
      */
     func liveConversionText(composing: ComposingState) -> String? {
         guard let liveConversion, state.inputMode == .hiragana, composing.isShift,
-              composing.okuri == nil, composing.cursor == nil, composing.fixedWorkaroundText == nil else {
+              composing.cursor == nil, composing.fixedWorkaroundText == nil else {
             return nil
         }
         let yomi = composing.text.joined()
@@ -2191,11 +2196,44 @@ extension StateMachine {
     }
 
     /**
+     * ライブ変換中に、送り仮名つきの候補が辞書になかったときの処理。
+     *
+     * ライブ変換は読み全体を言語モデルで変換するので、大文字は文節の区切りとしても使う。
+     * 送り仮名つきの候補が辞書にあればこれまでどおり変換し、なければ単語登録には入らず、送り仮名の前までを表示どおりに確定して、
+     * 送り仮名のかなを読みとして次の▽を始める (「▽きょうは」で T E と打つと「今日は」を確定して「▽て」)。
+     * 確定のしかたは Enter と同じで、ユーザー辞書には登録しない。ライブ変換の結果が届いていない部分はかなのまま確定する。
+     *
+     * - Returns: 次の▽を始めたら true。ライブ変換を使っていないとき、単語登録中、カーソルが末尾にないときは何もせず false
+     */
+    @MainActor private func startNextComposingIfLiveConversion(composing: ComposingState, specialState: SpecialState?) -> Bool {
+        guard Global.liveConversion, Global.candidateRanker.scorer != nil, state.inputMode == .hiragana, specialState == nil,
+              composing.isShift, composing.cursor == nil, composing.fixedWorkaroundText == nil,
+              let okuri = composing.okuri, !okuri.isEmpty, !composing.text.isEmpty else {
+            return false
+        }
+        let shown = liveConversionText(composing: composing) ?? composing.text.joined()
+        liveConversion = nil
+        state.inputMethod = .normal
+        addFixedText(shown)
+        state.inputMethod = .composing(ComposingState(isShift: true,
+                                                      text: okuri.flatMap { $0.kana.map { String($0) } },
+                                                      okuri: nil,
+                                                      romaji: composing.romaji,
+                                                      prevMode: composing.prevMode))
+        updateMarkedText()
+        return true
+    }
+
+    /**
      * 読みが変わったときに呼ぶ。ライブ変換が有効なら、裏で読み全体の変換を頼み、結果が届いたら未確定文字列を置き換える。
      *
      * - Parameter yomi: 今の読み (ひらがな、未確定ローマ字を含まない)。読みの入力中でなければ空文字列
      */
     @MainActor func requestLiveConversion(yomi: String) {
+        // 送り仮名の入力中は読みが変わらないので、送り仮名を始める前の読みの結果をそのまま使う
+        if yomi.isEmpty, case .composing(let composing) = state.inputMethod, composing.okuri != nil {
+            return
+        }
         liveConversionGeneration += 1
         let generation = liveConversionGeneration
         guard Global.liveConversion, !yomi.isEmpty, state.inputMode == .hiragana,
@@ -2407,7 +2445,9 @@ extension StateMachine: CompletionStateProtocol {
     func displayTextWithPrediction() -> MarkedText {
         if state.specialState == nil, case .composing(let composing) = state.inputMethod,
            let live = liveConversionText(composing: composing) {
-            return MarkedText([.markerCompose, .plain(live + composing.romaji)])
+            // 送り仮名の入力中は、読みの部分だけライブ変換の結果にして、送り仮名は通常と同じく "*" の後ろに出す
+            let okuriText = composing.okuri.map { "*" + $0.map { $0.string(for: state.inputMode) }.joined() } ?? ""
+            return MarkedText([.markerCompose, .plain(live + okuriText + composing.romaji)])
         }
         let text = state.displayText()
         guard showsPrediction, state.specialState == nil,

@@ -1690,6 +1690,71 @@ final class StateMachineTests: XCTestCase {
         ctx.step(enterAction, [.fixedText("い")])
     }
 
+    /// ライブ変換を有効にして (何もしない採点器を設定して) body を実行する
+    @MainActor private func withLiveConversion(_ body: () -> Void) {
+        struct NoopScorer: CandidateScorer {
+            func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        }
+        let originalRanker = Global.candidateRanker
+        let originalLiveConversion = Global.liveConversion
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.liveConversion = originalLiveConversion
+        }
+        Global.candidateRanker = CandidateRanker(scorer: NoopScorer())
+        Global.liveConversion = true
+        body()
+    }
+
+    @MainActor func testLiveConversionOkuriWithoutCandidatesStartsNextComposing() {
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+            ctx.step(printableKeyEventAction(character: "m"), [.composing("いm")])
+            ctx.step(printableKeyEventAction(character: "a"), [.composing("いま")])
+            ctx.stateMachine.liveConversion = (yomi: "いま", text: "今")
+            // 送り仮名の入力中も、読みの部分はライブ変換の結果で表示する
+            ctx.step(printableKeyEventAction(character: "k", withShift: true),
+                     [.markedText(MarkedText([.markerCompose, .plain("今*k")]))])
+            // 「いまk」の候補は辞書にないので、単語登録には入らず、表示どおりに確定して送り仮名から次の▽を始める
+            ctx.step(printableKeyEventAction(character: "a"), [.fixedText("今"), .composing("か")])
+            XCTAssertNil(ctx.stateMachine.liveConversion)
+            // 母音の大文字も同じ。ライブ変換の結果が届いていないときはかなのまま確定する
+            ctx.step(printableKeyEventAction(character: "e", withShift: true), [.fixedText("か"), .composing("え")])
+            // 「ん」が確定してから送り仮名を始めたときは「ん」まで確定する
+            ctx.step(printableKeyEventAction(character: "n"), [.composing("えn")])
+            ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("えん*t")])
+            ctx.step(printableKeyEventAction(character: "o"), [.fixedText("えん"), .composing("と")])
+        }
+    }
+
+    @MainActor func testLiveConversionOkuriWithCandidates() {
+        Global.dictionary.setEntries(["とr": [Word("取")]])
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("t")])
+            ctx.step(printableKeyEventAction(character: "o"), [.composing("と")])
+            ctx.stateMachine.liveConversion = (yomi: "と", text: "都")
+            ctx.step(printableKeyEventAction(character: "r", withShift: true),
+                     [.markedText(MarkedText([.markerCompose, .plain("都*r")]))])
+            // 送り仮名つきの候補が辞書にあれば、これまでどおり変換する
+            ctx.step(printableKeyEventAction(character: "u"), [.selecting("取る")])
+            ctx.step(enterAction, [.fixedText("取る")])
+        }
+    }
+
+    @MainActor func testLiveConversionEnterWhileTypingOkuri() {
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+            ctx.stateMachine.liveConversion = (yomi: "い", text: "胃")
+            ctx.step(printableKeyEventAction(character: "t", withShift: true),
+                     [.markedText(MarkedText([.markerCompose, .plain("胃*t")]))])
+            // 送り仮名の入力中の Enter は、通常の確定と同じく送り仮名を捨てて、読みの部分を表示どおりに確定する
+            ctx.step(enterAction, [.fixedText("胃")])
+        }
+    }
+
     @MainActor func testHandleComposingAbbrevSpace() {
         Global.dictionary.setEntries(["n": [Word("美")]])
 
