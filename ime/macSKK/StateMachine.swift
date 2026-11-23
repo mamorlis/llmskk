@@ -1392,6 +1392,9 @@ final class StateMachine {
 
         switch state.inputMode {
         case .hiragana, .katakana, .hankaku:
+            if isLiveConversionBoundary(input: input, converted: converted, action: action, composing: composing) {
+                return fixLiveConversionAndStartComposing(input: input, converted: converted, action: action, composing: composing)
+            }
             // ローマ字が確定してresult.inputがない
             // StickyShiftでokuriが[]になっている、またはShift押しながら入力した
             if let moji = converted.kakutei {
@@ -2188,6 +2191,52 @@ extension StateMachine {
         let yomi = composing.text.joined()
         guard !yomi.isEmpty, yomi.hasPrefix(liveConversion.yomi) else { return nil }
         return liveConversion.text + yomi.dropFirst(liveConversion.yomi.count)
+    }
+
+    /**
+     * ライブ変換中の▽で、送り仮名の開始になるはずの大文字 (Shift を押しながらのアルファベット) が入力されたかを返す。
+     *
+     * ライブ変換は読み全体を言語モデルで変換するので送り仮名で区切らなくてよい。そのためライブ変換中は大文字を文節の区切りに使う。
+     * ライブ変換の表示を使う場面 (ひらがなで読みを入力中、送り仮名なし、カーソルが末尾) に限る。
+     * Shift-1 の "!" のように送り仮名の開始にならない入力や、`gq,が<okuri>い` のような送り仮名つきのルールはこれまでどおり扱う。
+     */
+    @MainActor private func isLiveConversionBoundary(input: String, converted: Romaji.ConvertedMoji, action: Action, composing: ComposingState) -> Bool {
+        guard Global.liveConversion, Global.candidateRanker.scorer != nil, state.inputMode == .hiragana,
+              composing.isShift, !composing.text.isEmpty, composing.okuri == nil, composing.cursor == nil,
+              composing.fixedWorkaroundText == nil, action.shiftIsPressed(), !input.isEmpty, input.isAlphabet else {
+            return false
+        }
+        if let moji = converted.kakutei {
+            // "n" + "T" の「ん」のように前のローマ字だけがかなになったときも、これまでは送り仮名の開始になっていた
+            if !converted.input.isEmpty {
+                return true
+            }
+            return moji.kana.isHiragana && Global.kanaRule.okuriTable[composing.romaji + input] == nil
+        }
+        return Global.kanaRule.isPrefix(input, modifierFlags: action.event.modifierFlags, treatAsAlphabet: action.treatAsAlphabet)
+    }
+
+    /**
+     * ライブ変換中の▽で大文字が入力されたときに、ここまでを表示どおりに確定して、押したキーから次の▽を始める。
+     *
+     * 確定のしかたは Enter と同じで、ユーザー辞書には登録しない。ライブ変換の結果が届いていない部分はかなのまま確定する。
+     * 未確定のローマ字は、押したキーと合わせてかなになるとき ("k" + "A" の「か」) や、まだかなにならないとき ("k" + "Y" の "ky") は次の▽に入れる。
+     * 押したキーで前のローマ字だけがかなになるとき ("n" + "T" の「ん」、"t" + "T" の「っ」) は、そのかなまでを確定する。
+     */
+    @MainActor private func fixLiveConversionAndStartComposing(input: String, converted: Romaji.ConvertedMoji, action: Action, composing: ComposingState) -> Bool {
+        let shown = liveConversionText(composing: composing) ?? composing.text.joined()
+        liveConversion = nil
+        state.inputMethod = .normal
+        if let moji = converted.kakutei, !converted.input.isEmpty {
+            addFixedText(shown + moji.string(for: state.inputMode))
+            return handle(action)
+        }
+        addFixedText(shown)
+        return handleComposingPrintable(input: input,
+                                        converted: converted,
+                                        action: action,
+                                        composing: ComposingState(isShift: true, text: [], okuri: nil, romaji: composing.romaji, prevMode: composing.prevMode),
+                                        specialState: state.specialState)
     }
 
     /**

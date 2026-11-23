@@ -286,4 +286,4 @@
 "Live Conversion" = "Live Conversion";
 "Predict Next Words" = "Predictive Input";
 "PredictNextWordsDescription" = "Right after you commit text, predicts the words that may come next with the language model and shows them in a panel. Tab or the arrow keys select a candidate and Return commits it. Typing any other key dismisses them.";
-"LiveConversionDescription" = "Converts the reading you are typing into kanji and kana as you type, using the preceding text. Return commits what is shown; Space selects candidates as before.";
+"LiveConversionDescription" = "Converts the reading you are typing into kanji and kana as you type, using the preceding text. Return commits what is shown; Space selects candidates as before. An uppercase letter commits what is shown and starts the next reading instead of starting okurigana.";
