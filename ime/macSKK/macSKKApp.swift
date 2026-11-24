@@ -207,7 +207,9 @@ struct macSKKApp: App {
             UserDefaultsKeys.directModeBundleIdentifiers: [String](),
             UserDefaultsKeys.selectedInputSource: InputSource.defaultInputSourceId,
             UserDefaultsKeys.showAnnotation: true,
-            UserDefaultsKeys.inlineCandidateCount: 3,
+            // llmskk では文脈変換で変換候補の順番が直前の文章によって変わるので、macSKK (3) と違い
+            // 最初のスペースからパネルに出して並びを見せる。パネルでのスペースも1つずつ進める (selectingSpace)
+            UserDefaultsKeys.inlineCandidateCount: 0,
             UserDefaultsKeys.selectCandidateKeys: "123456789",
             UserDefaultsKeys.workarounds: [
                 ["bundleIdentifier": "net.kovidgoyal.kitty", "insertBlankString": true, "treatFirstCharacterAsMarkedText": false, "showMarkerWhenEmpty": true],
@@ -228,7 +230,8 @@ struct macSKKApp: App {
                 enableCompletion: false).encode(),
             UserDefaultsKeys.findCompletionFromAllDicts: false,
             UserDefaultsKeys.rerankCandidates: true,
-            UserDefaultsKeys.liveConversion: false,
+            // 言語モデルを入れたときだけ働く。▽でのEnterや大文字の動きが変わるので、macSKKと同じにしたい人は設定でオフにする
+            UserDefaultsKeys.liveConversion: true,
             UserDefaultsKeys.predictNextWords: false,
             UserDefaultsKeys.suggestUnknownWords: true,
             UserDefaultsKeys.keyBindingSets: [],
@@ -237,7 +240,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.showCompletion: true,
             UserDefaultsKeys.systemDict: SystemDict.Kind.daijirin.rawValue,
             UserDefaultsKeys.selectingBackspace: SelectingBackspace.default.rawValue,
-            UserDefaultsKeys.selectingSpace: SelectingSpace.default.rawValue,
+            UserDefaultsKeys.selectingSpace: SelectingSpace.nextCandidate.rawValue,
             UserDefaultsKeys.punctuation: Punctuation.default.rawValue,
             UserDefaultsKeys.privateMode: false,
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,

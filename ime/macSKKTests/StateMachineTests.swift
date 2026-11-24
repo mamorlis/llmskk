@@ -30,6 +30,8 @@ final class StateMachineTests: XCTestCase {
             Global.yomiCompletionByTabInRegistering = false
             Global.displayCandidateCount = 9
             Global.predictNextWords = false
+            // テストを動かすアプリの起動時に設定の初期値 (オン) が入るので、ライブ変換を使うテスト以外はオフにする
+            Global.liveConversion = false
         }
     }
 
