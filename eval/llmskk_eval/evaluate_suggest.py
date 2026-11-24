@@ -7,6 +7,11 @@
     uv run python -m llmskk_eval.evaluate_suggest --leave-one-out --dict dict/SKK-JISYO.L \\
       --model models/zenz-v3.2-small.patched.gguf data/eval.jsonl
 
+送りありの語(make_eval --okuri)も同じように試せる。読みと送り仮名を続けて生成させ、送り仮名で終わる案の送り仮名の前までを案とする。
+
+    uv run python -m llmskk_eval.evaluate_suggest --leave-one-out --dict dict/SKK-JISYO.L \\
+      --model models/zenz-v3.2-small.patched.gguf data/known_okuri.jsonl
+
 場面は 2 つ。「候補なし」は辞書にその読みがなく、すぐ単語登録に入る場合。
 「候補を見た後」は辞書の候補をすべて見て(どれも違って)単語登録に入る場合で、見せた候補は案にしない。
 --leave-one-out では正解をその読みの辞書の候補から除き、ほかの候補を見せたものとする。
@@ -38,7 +43,9 @@ def main(argv=None):
     ap.add_argument("--leave-one-out", action="store_true", help="辞書にある語の正解を辞書から除いて試す")
     ap.add_argument("--context-chars", type=int, default=40)
     ap.add_argument("--beams", default="1,4", help="試すビーム幅(カンマ区切り。IME は 4)")
-    ap.add_argument("--count", type=int, default=2, help="生成して IME に返す案の数(IME と同じ 2)")
+    ap.add_argument("--count", type=int, default=1, help="生成して IME に返す案の数(IME と同じ 1。表示する生成結果の数にもなる)")
+    ap.add_argument("--free-okuri", action="store_true",
+                    help="送りありでも送り仮名で終わらない案を数える(2026-11-24 までの作り方。比べる用)")
     ap.add_argument("--limit", type=int, default=0, help="先頭から何問使うか(0 はすべて)")
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--show", type=int, default=15, help="例を何件表示するか")
@@ -61,8 +68,11 @@ def main(argv=None):
     rows = []
     for it in items:
         yomi, gold = it["yomi"], it["gold"]
+        # 送りありは yomi が送り仮名を除いた読み、okuri が送り仮名。候補と正解は送り仮名を含まない
+        okuri = it.get("okuri") or None
         if args.leave_one_out:
-            shown = [c for c in dic.lookup(yomi) if c != gold]
+            cands = dic.lookup_okuri(it["midashi"]) if okuri else dic.lookup(yomi)
+            shown = [c for c in cands if c != gold]
         else:
             shown = it.get("dict_candidates", [])
         row = {
@@ -71,8 +81,11 @@ def main(argv=None):
             "kind": "漢字を含む" if KANJI.search(gold) else "カタカナ",
         }
         for b in beams:
-            g = suggester.generate(it["context"], yomi, excluded=shown, beam=b, count=args.count)
-            row[b] = {"ms": g.seconds * 1000, "nbest": g.nbest, "word": pick([t for t, _ in g.nbest], yomi, None)}
+            g = suggester.generate(
+                it["context"], yomi + (okuri or ""), excluded=[c + (okuri or "") for c in shown], beam=b, count=args.count,
+                okuri=None if args.free_okuri else okuri,
+            )
+            row[b] = {"ms": g.seconds * 1000, "nbest": g.nbest, "word": pick([t for t, _ in g.nbest], yomi, okuri)}
         rows.append(row)
         print(f"\r{len(rows)}/{len(items)}", end="", file=sys.stderr)
     print(file=sys.stderr)
@@ -113,7 +126,7 @@ def main(argv=None):
             for r in sel:
                 it = r["item"]
                 nb = " / ".join(f"{t}({s:.1f})" for t, s in r[b]["nbest"])
-                print(f"…{it['context'][-15:]}[{it['yomi']}] 正解={it['gold']} 案={r[b]['word']}  生成: {nb}")
+                print(f"…{it['context'][-15:]}[{it['yomi']}{'*' + it['okuri'] if it.get('okuri') else ''}] 正解={it['gold']} 案={r[b]['word']}  生成: {nb}")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(summary, f, ensure_ascii=False, indent=2)

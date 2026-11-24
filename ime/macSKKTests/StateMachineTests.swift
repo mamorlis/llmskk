@@ -962,6 +962,7 @@ final class StateMachineTests: XCTestCase {
         struct Request: Equatable {
             let context: String
             let yomi: String
+            let okuri: String?
             let excluded: [String]
         }
         let suggestions: [String]
@@ -970,9 +971,10 @@ final class StateMachineTests: XCTestCase {
         var requests: [Request] { lock.withLock { _requests } }
         init(_ suggestions: [String]) { self.suggestions = suggestions }
         func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
-        func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]? {
-            lock.withLock { _requests.append(Request(context: context, yomi: yomi, excluded: excluded)) }
-            return Array(suggestions.prefix(count))
+        /// 採点サービスと同じく、見せた候補を除いてから上から count 個を返す
+        func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]? {
+            lock.withLock { _requests.append(Request(context: context, yomi: yomi, okuri: okuri, excluded: excluded)) }
+            return Array(suggestions.filter { !excluded.contains($0) }.prefix(count))
         }
     }
 
@@ -1008,7 +1010,7 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain(prompt)])
         await waitForRegisterSuggestion(ctx)
         ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("亜")]))])
-        XCTAssertEqual(scorer.requests, [SuggestionScorer.Request(context: "い", yomi: "あ", excluded: [])])
+        XCTAssertEqual(scorer.requests, [SuggestionScorer.Request(context: "い", yomi: "あ", okuri: nil, excluded: [])])
         // Tab で案を登録欄に入れ、Enter で登録して確定する
         ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("亜")]))])
         ctx.step(enterAction, [.fixedText("亜")])
@@ -1041,7 +1043,7 @@ final class StateMachineTests: XCTestCase {
     }
 
     @MainActor func testRegisterSuggestionExcludesShownCandidates() async {
-        // 採点サービスも見せた候補を除くが、IME 本体でも除く
+        // 見せた候補は採点サービスに渡して、案にしないようにする
         let scorer = SuggestionScorer(["亜", "阿"])
         let originalRanker = Global.candidateRanker
         let originalSuggest = Global.suggestUnknownWords
@@ -1081,9 +1083,10 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("あ*k")])
         ctx.step(printableKeyEventAction(character: "e"), [.modeChanged(.hiragana), .markedPlain(prompt)])
         await waitForRegisterSuggestion(ctx)
-        // 言語モデルには送り仮名つきの読みを渡し、送り仮名の前までを案にする
+        // 言語モデルには送り仮名つきの読みと送り仮名を渡し、送り仮名の前までを案にする
         ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("明")]))])
         XCTAssertEqual(scorer.requests.map(\.yomi), ["あけ"])
+        XCTAssertEqual(scorer.requests.map(\.okuri), ["け"])
         ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("明")]))])
         ctx.step(enterAction, [.fixedText("明け")])
         XCTAssertEqual(Global.dictionary.refer("あk"), [Word("明", okuri: "け")])

@@ -2306,6 +2306,7 @@ extension StateMachine {
                 let okuri = reading.okuri ?? ""
                 let suggestions = scorer.suggest(context: context,
                                                  yomi: reading.kana,
+                                                 okuri: reading.okuri,
                                                  excluded: shown.map { $0 + okuri },
                                                  count: UnknownWordSuggestion.candidateCount,
                                                  deadline: Date(timeIntervalSinceNow: UnknownWordSuggestion.timeBudget))

@@ -77,11 +77,12 @@ import Foundation
      * - Parameters:
      *   - context: 左文脈。空文字列のこともある。
      *   - kana: 読み (カタカナ)。送りありのときは送り仮名を含む。
+     *   - okuri: 送り仮名 (ひらがな)。送りなしは nil。送りありは送り仮名で終わる案だけを返す
      *   - excluded: 案にしない表記 (見せた辞書の候補。送りありは送り仮名を付けたもの)
      *   - count: 案の数の上限
      *   - timeout: 生成に使える秒数。超えたら打ち切る
      *   - reply: 案 (もっともらしい順)。作れなかったときは nil
      */
-    func suggest(context: String, kana: String, excluded: [String], count: Int, timeout: TimeInterval,
+    func suggest(context: String, kana: String, okuri: String?, excluded: [String], count: Int, timeout: TimeInterval,
                  reply: @escaping @Sendable ([String]?) -> Void)
 }
