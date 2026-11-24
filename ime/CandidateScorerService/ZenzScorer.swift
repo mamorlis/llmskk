@@ -461,6 +461,207 @@ final class ZenzScorer: @unchecked Sendable {
         return predictions
     }
 
+    /// 単語登録の案のビーム幅
+    static let suggestionBeam = 4
+
+    /**
+     * 辞書にない語の案 (単語登録の案) を作る。読みに続く変換結果をビームサーチで生成し、もっともらしい順に返す。
+     *
+     * IME 本体は返した中からいちばん上 (送りありは送り仮名で終わるもの) を 1 つだけ、単語登録の欄に薄く出す。
+     * 送りありで送り仮名で終わらないときのために数個を返す。
+     * 読みのかなと合わないもの、使えない文字を含むもの、見せた辞書の候補 (`excluded`) と同じもの、
+     * 読みのひらがなそのままのものは数えない。
+     *
+     * ビームは 1 回のバッチでまとめて計算する。ビームごとに seq を割り当て、伸ばすたびに親の seq を写してから 1 トークン足す
+     * (プロンプトと共通部分の KV は写すだけで計算し直さない)。親と子が同じ seq にならないよう、seq は 2 組を交互に使う。
+     *
+     * - Parameters:
+     *   - leftContext: 左文脈
+     *   - kana: 読み (カタカナ)。送りありは送り仮名を含む
+     *   - excluded: 案にしない表記 (見せた辞書の候補。送りありは送り仮名を付けたもの)
+     *   - count: 返す案の数の上限
+     *   - deadline: この時刻までに終わらなければ nil を返す
+     * - Returns: 案 (もっともらしい順)。生成に失敗したときは nil
+     */
+    func suggest(context leftContext: String, kana: String, excluded: Set<String>, count: Int, deadline: Date) -> [String]? {
+        guard !kana.isEmpty, count > 0 else { return nil }
+        let start = Date()
+        func fail(_ reason: String) -> [String]? {
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            logger.info("単語登録の案の生成を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
+        defer { self.deadline.withLock { $0 = .infinity } }
+
+        let beam = min(Self.suggestionBeam, (maxSequences - 1) / 2)
+        guard beam > 0 else { return fail("seq が足りない") }
+        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana))
+        // 案は読みよりトークンが多くなることはまずない
+        let maxTokens = kana.count + 4
+        guard !prompt.isEmpty, prompt.count + beam * (maxTokens + 1) <= maxBatch else {
+            return fail("トークン数 \(prompt.count)")
+        }
+        let hiragana = Self.hiragana(kana)
+        let memory = llama_get_memory(context)
+        llama_memory_clear(memory, true)
+        guard setPrompt(prompt) else { return fail("バッチに入らない") }
+        var result = decode()
+        guard result == 0 else { return fail("プロンプトの計算 \(result)") }
+
+        struct Hypothesis {
+            var tokens: [llama_token]
+            var score: Double
+            /// KV が入っている seq と、最後のトークンの出力がバッチの何番目か
+            var seq: Int32
+            var outputIndex: Int32
+        }
+        struct Extension {
+            let parent: Int
+            /// nil は文末記号 (ここで終わる)
+            let token: llama_token?
+            let score: Double
+        }
+        var live = [Hypothesis(tokens: [], score: 0, seq: 0, outputIndex: -1)]
+        var finished: [(text: String, score: Double)] = []
+        var bank: Int32 = 0
+        for _ in 0...maxTokens {
+            var extensions: [Extension] = []
+            for (parent, hypothesis) in live.enumerated() {
+                guard let logits = llama_get_logits_ith(context, hypothesis.outputIndex) else { return fail("出力の取得") }
+                let logProbs = LogSoftmax(logits: logits, count: nVocab)
+                for token in Self.topTokens(logProbs.logits, count: beam) {
+                    let score = hypothesis.score + logProbs[token]
+                    if token == eos || llama_vocab_is_eog(vocab, token) {
+                        if !hypothesis.tokens.isEmpty {
+                            extensions.append(Extension(parent: parent, token: nil, score: score))
+                        }
+                    } else if hypothesis.tokens.count < maxTokens {
+                        extensions.append(Extension(parent: parent, token: token, score: score))
+                    }
+                }
+            }
+            extensions.sort { $0.score > $1.score }
+            var next: [Hypothesis] = []
+            for candidate in extensions {
+                // 対数尤度は伸ばすほど下がるので、上位 count 個に届かないものは伸ばしても入らない
+                if finished.count >= count, let last = finished.last, candidate.score <= last.score {
+                    break
+                }
+                let parent = live[candidate.parent]
+                guard let token = candidate.token else {
+                    let text = detokenize(parent.tokens)
+                    if Self.isSuggestionText(text), Self.isConsistent(text, kana: kana), text != hiragana,
+                       !excluded.contains(text), !finished.contains(where: { $0.text == text }) {
+                        finished.append((text, candidate.score))
+                        finished.sort { $0.score > $1.score }
+                        if finished.count > count {
+                            finished.removeLast()
+                        }
+                    }
+                    continue
+                }
+                guard next.count < beam else { continue }
+                let tokens = parent.tokens + [token]
+                guard Self.isSuggestionPrefix(detokenize(tokens), kana: kana) else { continue }
+                next.append(Hypothesis(tokens: tokens, score: candidate.score, seq: parent.seq, outputIndex: -1))
+            }
+            if next.isEmpty { break }
+            // 子は親とは別の組の seq に入れる (プロンプトの seq 0 は写すだけで書き換えない)
+            bank = bank == 1 ? 2 : 1
+            llama_batch_ext_clear(batch)
+            for k in next.indices {
+                let seq = (bank - 1) * Int32(beam) + Int32(k) + 1
+                llama_memory_seq_rm(memory, seq, -1, -1)
+                llama_memory_seq_cp(memory, next[k].seq, seq, -1, -1)
+                let pos = Int32(prompt.count + next[k].tokens.count - 1)
+                guard let index = add(next[k].tokens[next[k].tokens.count - 1], pos: pos, seq: seq, output: true) else {
+                    return fail("バッチに入らない")
+                }
+                next[k].seq = seq
+                next[k].outputIndex = index
+            }
+            result = decode()
+            guard result == 0 else { return fail("生成 \(result)") }
+            live = next
+        }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        logger.info("単語登録の案を \(finished.count) 個作りました (文脈 \(leftContext.count) 文字, 読み \(kana.count) 文字, \(ms) ms)")
+        return finished.map(\.text)
+    }
+
+    /// ロジットの大きい順に count 個のトークン
+    private static func topTokens(_ logits: [Float], count: Int) -> [llama_token] {
+        var top: [(token: llama_token, logit: Float)] = []
+        for (i, logit) in logits.enumerated() {
+            if top.count == count, let last = top.last, logit <= last.logit {
+                continue
+            }
+            top.append((llama_token(i), logit))
+            top.sort { $0.logit > $1.logit }
+            if top.count > count {
+                top.removeLast()
+            }
+        }
+        return top.map(\.token)
+    }
+
+    /// カタカナをひらがなにする (読みのひらがなそのままの案をはじくため)
+    static func hiragana(_ kana: String) -> String {
+        String(String.UnicodeScalarView(kana.unicodeScalars.map { scalar in
+            (0x30A1...0x30F6).contains(scalar.value) ? Unicode.Scalar(scalar.value - 0x60)! : scalar
+        }))
+    }
+
+    /// 単語登録の案に使ってよい文字か。かな、漢字、長音、々・〆、中黒、英数字 (全角・半角)
+    static func isSuggestionScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3041...0x3096, 0x30A1...0x30FC, 0x3005, 0x3006, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF:
+            return true
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0xFF10...0xFF19, 0xFF21...0xFF3A, 0xFF41...0xFF5A:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// 単語登録の案として出してよい表記か
+    static func isSuggestionText(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy(isSuggestionScalar)
+    }
+
+    /**
+     * 生成の途中の文字列が、伸ばせば単語登録の案になりうるか (枝刈り用)。
+     *
+     * 使えない文字がなく、かなが読みのかなを順に拾った並びになっていること。
+     * バイト単位のトークンで文字の途中まで生成したときは末尾が U+FFFD になるので、そこは見ない。
+     */
+    static func isSuggestionPrefix(_ text: String, kana: String) -> Bool {
+        var scalars = Array(text.unicodeScalars)
+        while scalars.last == "\u{FFFD}" {
+            scalars.removeLast()
+        }
+        guard scalars.allSatisfy(isSuggestionScalar) else { return false }
+        let reading = kana.unicodeScalars.compactMap(normalizeKana)
+        var index = reading.startIndex
+        for case let scalar? in scalars.map(normalizeKana) {
+            guard let found = reading[index...].firstIndex(of: scalar) else { return false }
+            index = reading.index(after: found)
+        }
+        return true
+    }
+
+    /// かなをカタカナにそろえる。かな以外は nil
+    private static func normalizeKana(_ scalar: Unicode.Scalar) -> Unicode.Scalar? {
+        switch scalar.value {
+        case 0x3041...0x3096: return Unicode.Scalar(scalar.value + 0x60)
+        case 0x30A1...0x30FA, 0x30FC: return scalar
+        default: return nil
+        }
+    }
+
     /// 予測入力で生成する読みの最大の文字数
     static let maxPredictionKana = 8
     /// 予測入力で読みを切る句読点

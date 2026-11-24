@@ -195,6 +195,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var liveConversion: Bool
     /// 予測入力 (確定した文の続きを予測する) を使うか？
     @Published var predictNextWords: Bool
+    /// 単語登録で辞書にない語の案を出すか？
+    @Published var suggestUnknownWords: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
     /// 設定画面のボタンで自動で入れている SKK-JISYO.L の状態
@@ -395,6 +397,7 @@ final class SettingsViewModel: ObservableObject {
         rerankCandidates = UserDefaults.app.bool(forKey: UserDefaultsKeys.rerankCandidates)
         liveConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.liveConversion)
         predictNextWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.predictNextWords)
+        suggestUnknownWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.suggestUnknownWords)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -466,6 +469,7 @@ final class SettingsViewModel: ObservableObject {
         CandidateScorerLoader.update(enabled: rerankCandidates)
         Global.liveConversion = liveConversion
         Global.predictNextWords = predictNextWords
+        Global.suggestUnknownWords = suggestUnknownWords
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -806,6 +810,11 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(predictNextWords, forKey: UserDefaultsKeys.predictNextWords)
             Global.predictNextWords = predictNextWords
             logger.log("予測入力を使うかを\(predictNextWords)に変更しました")
+        }.store(in: &cancellables)
+        $suggestUnknownWords.dropFirst().sink { suggestUnknownWords in
+            UserDefaults.app.set(suggestUnknownWords, forKey: UserDefaultsKeys.suggestUnknownWords)
+            Global.suggestUnknownWords = suggestUnknownWords
+            logger.log("単語登録で案を出すかを\(suggestUnknownWords)に変更しました")
         }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
@@ -1245,6 +1254,8 @@ final class SettingsViewModel: ObservableObject {
             liveConversion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.predictNextWords:
             predictNextWords = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.suggestUnknownWords:
+            suggestUnknownWords = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1405,6 +1416,7 @@ final class SettingsViewModel: ObservableObject {
         rerankCandidates = false
         liveConversion = false
         predictNextWords = false
+        suggestUnknownWords = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false

@@ -38,6 +38,8 @@ import Combine
     static var liveConversion = false
     /// 予測入力 (確定した文の続き、まだ打っていない語を言語モデルで予測して出す) を使うか
     static var predictNextWords = false
+    /// 単語登録に入ったとき、辞書にない語の案を言語モデルで 1 つ作って登録欄に薄く出すか (``UnknownWordSuggestion``)
+    static var suggestUnknownWords = false
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール

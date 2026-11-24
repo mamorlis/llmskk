@@ -262,7 +262,7 @@
 
 /* Reranking candidates by left context */
 "Rerank candidates by context" = "Contextual Conversion";
-"RerankCandidatesDescription" = "Reranks conversion candidates with the language model to fit the preceding text. Turning this off unloads the model and also disables Live Conversion and Predictive Input.";
+"RerankCandidatesDescription" = "Reranks conversion candidates with the language model to fit the preceding text. Turning this off unloads the model and also disables Live Conversion, Predictive Input, and suggestions when registering words.";
 "CandidateScorerStatusDisabled" = "Candidates are shown in dictionary order.";
 "CandidateScorerStatusLoading" = "Loading the model…";
 "CandidateScorerStatusReady %@" = "Contextual conversion with %@. Candidates you have chosen before are preferred.";
@@ -288,5 +288,7 @@
 /* Live conversion */
 "Live Conversion" = "Live Conversion";
 "Predict Next Words" = "Predictive Input";
+"Suggest Unknown Words" = "Suggest Words When Registering";
+"SuggestUnknownWordsDescription" = "When a word is not in the dictionary and word registration starts, shows one suggestion from the language model, based on the reading and the preceding text, faintly in the registration field. Tab puts it into the field and Return registers it. Just type to ignore it. Suggestions never appear in the candidate list.";
 "PredictNextWordsDescription" = "Right after you commit text, predicts the words that may come next with the language model and shows them in a panel. Tab or the arrow keys select a candidate and Return commits it. Typing any other key dismisses them.";
 "LiveConversionDescription" = "Converts the reading you are typing into kanji and kana as you type, using the preceding text. Return commits what is shown; Space selects candidates as before. If no dictionary entry matches the okurigana, commits what is shown and starts the next reading from the okurigana.";

@@ -141,6 +141,11 @@ struct GeneralView: View {
                         Text("PredictNextWordsDescription")
                     })
                     .disabled(!settingsViewModel.rerankCandidates)
+                    Toggle(isOn: $settingsViewModel.suggestUnknownWords, label: {
+                        Text("Suggest Unknown Words")
+                        Text("SuggestUnknownWordsDescription")
+                    })
+                    .disabled(!settingsViewModel.rerankCandidates)
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)

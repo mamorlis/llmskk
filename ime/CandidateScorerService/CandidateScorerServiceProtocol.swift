@@ -70,4 +70,18 @@ import Foundation
      *   - reply: 続きの候補 (もっともらしい順)。予測できなかったときは nil
      */
     func predict(context: String, count: Int, timeout: TimeInterval, reply: @escaping @Sendable ([String]?) -> Void)
+
+    /**
+     * 辞書にない語の案 (単語登録の案) を作る。IME 本体はこの中から 1 つだけ選んで単語登録の欄に出す。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - kana: 読み (カタカナ)。送りありのときは送り仮名を含む。
+     *   - excluded: 案にしない表記 (見せた辞書の候補。送りありは送り仮名を付けたもの)
+     *   - count: 案の数の上限
+     *   - timeout: 生成に使える秒数。超えたら打ち切る
+     *   - reply: 案 (もっともらしい順)。作れなかったときは nil
+     */
+    func suggest(context: String, kana: String, excluded: [String], count: Int, timeout: TimeInterval,
+                 reply: @escaping @Sendable ([String]?) -> Void)
 }

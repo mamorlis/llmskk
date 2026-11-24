@@ -230,6 +230,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.rerankCandidates: true,
             UserDefaultsKeys.liveConversion: false,
             UserDefaultsKeys.predictNextWords: false,
+            UserDefaultsKeys.suggestUnknownWords: true,
             UserDefaultsKeys.keyBindingSets: [],
             UserDefaultsKeys.selectedKeyBindingSetId: KeyBindingSet.defaultKeyBindingSet.id,
             UserDefaultsKeys.enterNewLine: false,

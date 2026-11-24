@@ -41,6 +41,8 @@ struct UserDefaultsKeys {
     static let rerankCandidates = "rerankCandidates"
     static let liveConversion = "liveConversion"
     static let predictNextWords = "predictNextWords"
+    // 単語登録に入ったとき、辞書にない語の案を言語モデルで作って出すか
+    static let suggestUnknownWords = "suggestUnknownWords"
     // 選択中のキーバインド設定ID
     static let selectedKeyBindingSetId = "selectedKeyBindingSetId"
     // キーバインド設定の配列

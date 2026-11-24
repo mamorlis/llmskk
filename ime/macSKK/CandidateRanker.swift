@@ -53,6 +53,19 @@ protocol CandidateScorer: Sendable {
      * - Returns: 続きの候補 (もっともらしい順)。予測できなかったときは nil
      */
     func predict(context: String, count: Int, deadline: Date) -> [String]?
+
+    /**
+     * 辞書にない語の案 (単語登録の案) を作る。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - yomi: 読み (ひらがな)。送りありのときは送り仮名を含む。
+     *   - excluded: 案にしない表記 (見せた辞書の候補。送りありは送り仮名を付けたもの)
+     *   - count: 案の数の上限
+     *   - deadline: この時刻までに終わらなければ nil を返す。
+     * - Returns: 案 (もっともらしい順)。IME 本体はこの中から ``UnknownWordSuggestion`` で 1 つ選ぶ。作れなかったときは nil
+     */
+    func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]?
 }
 
 extension CandidateScorer {
@@ -65,6 +78,10 @@ extension CandidateScorer {
     }
 
     func predict(context: String, count: Int, deadline: Date) -> [String]? {
+        nil
+    }
+
+    func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]? {
         nil
     }
 }

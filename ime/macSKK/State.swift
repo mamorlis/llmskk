@@ -532,6 +532,11 @@ struct RegisterState: SpecialStateProtocol {
     var text: String = ""
     /// カーソル位置。nilのときは末尾扱い (composing中の場合を含む) 0のときは "[登録：\(yomi)]" の直後
     var cursor: Int?
+    /**
+     * 言語モデルが作った辞書にない語の案 (``UnknownWordSuggestion``)。登録欄が空のあいだだけ薄く表示し、Tab で登録欄に入れる。
+     * 文字を入力すると (``appendText(_:)`` で作り直すので) 消える。
+     */
+    var suggestion: String? = nil
 
     /// カーソル位置に文字列を追加する。
     func appendText(_ text: String) -> Self {
