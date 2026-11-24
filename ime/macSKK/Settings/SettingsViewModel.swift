@@ -100,6 +100,7 @@ enum SelectingSpace: Int, CaseIterable, Identifiable {
     /// このときバックスペースで前ページに戻る設定でも、前の変換候補に戻るようにする。
     case nextCandidate = 1
 
+    /// macSKKの挙動。llmskkの初期値 (nextCandidate) は macSKKApp#setupUserDefaults で決める
     static let `default` = nextPage
 
     var description: String {
