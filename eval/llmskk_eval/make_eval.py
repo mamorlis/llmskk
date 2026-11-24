@@ -5,6 +5,12 @@
 文章はこのマシンの外に出ない。
 
     uv run python -m llmskk_eval.make_eval --dict SKK-JISYO.L notes/*.txt > data/eval.jsonl
+
+`--unknown` を付けると、逆に辞書にない語(その読みの候補に正解の表記がない語、送りなし)を 1 問にする。
+辞書にない語の案(`evaluate_suggest`)の評価に使う。連続する名詞が辞書にあればその部分は飛ばし、
+1 語ずつ見る(SKK では辞書にない複合語は分けて変換するので)。
+
+    uv run python -m llmskk_eval.make_eval --unknown --dict SKK-JISYO.L notes/*.txt > data/unknown.jsonl
 """
 
 from __future__ import annotations
@@ -66,6 +72,55 @@ def items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_chars: i
             i += 1
 
 
+def unknown_items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_chars: int):
+    """辞書にない語の問題。正解の表記はかな・漢字だけで漢字かカタカナを含むもの"""
+    words = list(tagger(line))
+    pos = 0
+    starts = []
+    for w in words:
+        idx = line.find(w.surface, pos)
+        starts.append(idx)
+        pos = idx + len(w.surface)
+    i = 0
+    while i < len(words):
+        # 辞書にある語(連続する名詞を含む)は飛ばす
+        known = 0
+        for n in range(min(MAX_COMPOUND, len(words) - i), 0, -1):
+            span = words[i : i + n]
+            surface = "".join(w.surface for w in span)
+            kana = "".join((w.feature.kana or "") for w in span)
+            if kana and "*" not in kana and surface in dic.lookup(kata_to_hira(kana)):
+                known = n
+                break
+        if known:
+            i += known
+            continue
+        w = words[i]
+        f = w.feature
+        kana = f.kana or ""
+        yomi = kata_to_hira(kana)
+        if (
+            f.pos1 in CONTENT_POS
+            and f.pos2 != "数詞"
+            and kana
+            and "*" not in kana
+            and re.fullmatch(r"[ぁ-ゖー]+", yomi)
+            and re.fullmatch(r"[ぁ-ゖァ-ヺー々〆㐀-鿿]+", w.surface)
+            and re.search(r"[㐀-鿿々ァ-ヺ]", w.surface)
+            and w.surface != yomi
+        ):
+            left = (prev + line[: starts[i]])[-context_chars:]
+            cands = dic.lookup(yomi)
+            yield {
+                "context": left,
+                "yomi": yomi,
+                "gold": w.surface,
+                "pos": f"{f.pos1}-{f.pos2}",
+                "dict_candidates": cands,
+            }
+        i += 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+", help="UTF-8 のテキストファイル")
@@ -73,6 +128,7 @@ def main(argv=None):
     ap.add_argument("--context-chars", type=int, default=80, help="保存する左文脈の最大文字数")
     ap.add_argument("--limit", type=int, default=0, help="最大問題数(0 は無制限、超えたら無作為抽出)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--unknown", action="store_true", help="辞書にない語の問題を作る(辞書にない語の案の評価用)")
     args = ap.parse_args(argv)
 
     dic = SKKDict()
@@ -88,8 +144,13 @@ def main(argv=None):
             if not line:
                 prev = ""  # 段落が変わったら文脈を切る
                 continue
-            items.extend(items_from_line(tagger, dic, line, prev, args.context_chars))
+            make = unknown_items_from_line if args.unknown else items_from_line
+            items.extend(make(tagger, dic, line, prev, args.context_chars))
             prev = (prev + line)[-args.context_chars :]
+    if args.unknown:
+        # 一度登録すれば次からは辞書にあるので、同じ読みと表記の組は最初の 1 問だけにする
+        seen = set()
+        items = [it for it in items if (it["yomi"], it["gold"]) not in seen and not seen.add((it["yomi"], it["gold"]))]
     if args.limit and len(items) > args.limit:
         random.Random(args.seed).shuffle(items)
         items = items[: args.limit]

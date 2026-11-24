@@ -64,6 +64,8 @@ final class StateMachine {
     var liveConversion: (yomi: String, text: String)?
     /// ライブ変換の問い合わせの番号。読みが変わったら古い結果を捨てる
     private var liveConversionGeneration = 0
+    /// 単語登録の案 (``UnknownWordSuggestion``) の問い合わせの番号。新しく単語登録に入ったら古い結果を捨てる
+    private var registerSuggestionGeneration = 0
     /// 予測入力の候補 (確定した文の続き。``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
     private(set) var nextWords: [String] = []
     /// 予測入力で選んでいる候補の位置。Tab を押すまでは nil
@@ -432,8 +434,12 @@ final class StateMachine {
                 return false
             }
         case .tab:
-            if case .register(let registerState, _) = state.specialState {
-                if Global.yomiCompletionByTabInRegistering, registerState.text.isEmpty {
+            if case .register(let registerState, let prev) = state.specialState {
+                if registerState.text.isEmpty, let suggestion = registerState.suggestion {
+                    // 薄く出している単語登録の案を登録欄に入れる。登録は Enter で行う (手直しもできる)
+                    state.specialState = .register(registerState.appendText(suggestion), prev: prev)
+                    updateMarkedText()
+                } else if Global.yomiCompletionByTabInRegistering, registerState.text.isEmpty {
                     state.inputMethod = .composing(registerState.prev.composing)
                     updateMarkedText()
                 }
@@ -1609,6 +1615,7 @@ final class StateMachine {
                 state.inputMode = .hiragana
                 inputMethodEventSubject.send(.modeChanged(.hiragana))
             }
+            requestRegisterSuggestion(shown: [])
         } else {
             let selectingState = SelectingState(
                 prev: SelectingState.PrevState(mode: state.inputMode, composing: trimmedComposing),
@@ -1884,6 +1891,7 @@ final class StateMachine {
                 state.inputMethod = .normal
                 state.inputMode = .hiragana
                 inputMethodEventSubject.send(.modeChanged(.hiragana))
+                requestRegisterSuggestion(shown: selecting.candidates.map(\.word))
             } else if specialState != nil {
                 state.inputMethod = .normal
                 state.inputMode = selecting.prev.mode
@@ -1902,6 +1910,7 @@ final class StateMachine {
                 state.inputMethod = .normal
                 state.inputMode = .hiragana
                 inputMethodEventSubject.send(.modeChanged(.hiragana))
+                requestRegisterSuggestion(shown: selecting.candidates.map(\.word))
             }
             updateCandidates(selecting: nil)
         }
@@ -2258,6 +2267,54 @@ extension StateMachine {
         }
     }
 
+    /**
+     * 単語登録に入ったときに呼ぶ。辞書にない語の案 (``UnknownWordSuggestion``) を裏で言語モデルに頼み、
+     * 届いたときにまだ同じ単語登録で登録欄が空なら、案を登録欄に薄く出す (``RegisterState/suggestion``)。
+     *
+     * - Parameter shown: 単語登録に入る前に見せた辞書の候補 (送り仮名を含まない)。これらは案にしない
+     */
+    @MainActor func requestRegisterSuggestion(shown: [String]) {
+        registerSuggestionGeneration += 1
+        let generation = registerSuggestionGeneration
+        guard Global.suggestUnknownWords, let scorer = Global.candidateRanker.scorer,
+              case .register(let registerState, _) = state.specialState,
+              let reading = UnknownWordSuggestion.reading(of: registerState) else {
+            return
+        }
+        let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
+        let yomi = registerState.yomi
+        Task { @MainActor [weak self] in
+            let word = await Self.suggestInBackground(scorer: scorer, context: context, reading: reading, shown: shown)
+            // 単語登録中に単語登録してやめたときなどは、別の読みの単語登録に戻っていることがある
+            guard let self, generation == self.registerSuggestionGeneration, let word else { return }
+            guard case .register(let current, let prev) = self.state.specialState, current.yomi == yomi,
+                  current.text.isEmpty, current.suggestion == nil else { return }
+            var updated = current
+            updated.suggestion = word
+            self.state.specialState = .register(updated, prev: prev)
+            self.inputMethodEventSubject.send(.markedText(self.displayTextWithPrediction()))
+        }
+    }
+
+    /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで案を作る
+    private nonisolated static func suggestInBackground(scorer: any CandidateScorer,
+                                                        context: String,
+                                                        reading: UnknownWordSuggestion.Reading,
+                                                        shown: [String]) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let okuri = reading.okuri ?? ""
+                let suggestions = scorer.suggest(context: context,
+                                                 yomi: reading.kana,
+                                                 excluded: shown.map { $0 + okuri },
+                                                 count: UnknownWordSuggestion.candidateCount,
+                                                 deadline: Date(timeIntervalSinceNow: UnknownWordSuggestion.timeBudget))
+                let word = suggestions.flatMap { UnknownWordSuggestion.pick($0, reading: reading, excluded: Set(shown)) }
+                continuation.resume(returning: word)
+            }
+        }
+    }
+
     /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する
     private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, yomi: String) async -> String? {
         await withCheckedContinuation { continuation in
@@ -2454,6 +2511,16 @@ extension StateMachine: CompletionStateProtocol {
             return MarkedText([.markerCompose, .plain(live + okuriText + composing.romaji)])
         }
         let text = state.displayText()
+        if case .register(let registerState, _) = state.specialState, case .normal = state.inputMethod,
+           registerState.text.isEmpty, let suggestion = registerState.suggestion {
+            // 単語登録の案は登録欄が空のあいだだけ、カーソルの後ろに薄く出す
+            var elements = text.elements
+            if !elements.contains(.cursor) {
+                elements.append(.cursor)
+            }
+            elements.append(.prediction(suggestion))
+            return MarkedText(elements)
+        }
         guard showsPrediction, state.specialState == nil,
               case .composing(let composing) = state.inputMethod,
               composing.okuri == nil, composing.cursor == nil,

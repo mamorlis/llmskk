@@ -957,6 +957,157 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(scorer.candidates, ["期間", "機関", "帰還"])
     }
 
+    /// 単語登録の案を返す採点器。頼まれた読みと見せた候補を覚えておく
+    private final class SuggestionScorer: CandidateScorer, @unchecked Sendable {
+        struct Request: Equatable {
+            let context: String
+            let yomi: String
+            let excluded: [String]
+        }
+        let suggestions: [String]
+        private let lock = NSLock()
+        private var _requests: [Request] = []
+        var requests: [Request] { lock.withLock { _requests } }
+        init(_ suggestions: [String]) { self.suggestions = suggestions }
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]? {
+            lock.withLock { _requests.append(Request(context: context, yomi: yomi, excluded: excluded)) }
+            return Array(suggestions.prefix(count))
+        }
+    }
+
+    /// 単語登録の案が届いて未確定文字列に薄く出るまで待つ
+    @MainActor private func waitForRegisterSuggestion(_ ctx: StateMachineTestContext) async {
+        let expectation = expectation(description: "registerSuggestion")
+        let cancellable = ctx.stateMachine.inputMethodEvent.sink { event in
+            if case .markedText(let markedText) = event,
+               markedText.elements.contains(where: { if case .prediction = $0 { true } else { false } }) {
+                expectation.fulfill()
+            }
+        }
+        await fulfillment(of: [expectation], timeout: 2)
+        cancellable.cancel()
+    }
+
+    @MainActor func testRegisterSuggestion() async {
+        let scorer = SuggestionScorer(["亜"])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.suggestUnknownWords = true
+
+        let ctx = StateMachineTestContext()
+        let prompt = "[登録：あ]"
+        ctx.step(printableKeyEventAction(character: "i"), [.fixedText("い")])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        // 辞書に候補がなければ、これまでどおりすぐ単語登録に入る。案は届いてから薄く付け足す
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain(prompt)])
+        await waitForRegisterSuggestion(ctx)
+        ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("亜")]))])
+        XCTAssertEqual(scorer.requests, [SuggestionScorer.Request(context: "い", yomi: "あ", excluded: [])])
+        // Tab で案を登録欄に入れ、Enter で登録して確定する
+        ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("亜")]))])
+        ctx.step(enterAction, [.fixedText("亜")])
+        XCTAssertEqual(Global.dictionary.refer("あ"), [Word("亜")])
+    }
+
+    @MainActor func testRegisterSuggestionDismissedByTyping() async {
+        let scorer = SuggestionScorer(["亜"])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.suggestUnknownWords = true
+
+        let ctx = StateMachineTestContext()
+        let prompt = "[登録：あ]"
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain(prompt)])
+        await waitForRegisterSuggestion(ctx)
+        ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("亜")]))])
+        // 打ち始めると案は消えて、いつもの単語登録になる。消してもまた出ない
+        ctx.step(printableKeyEventAction(character: "i"), [.markedText(MarkedText([.plain(prompt), .plain("い")]))])
+        ctx.step(backspaceAction, [.markedPlain(prompt)])
+        // 空の登録欄で Enter を押すと、これまでどおり登録をやめる
+        ctx.step(enterAction, [.composing("あ")])
+        XCTAssertEqual(Global.dictionary.refer("あ"), [])
+    }
+
+    @MainActor func testRegisterSuggestionExcludesShownCandidates() async {
+        // 採点サービスも見せた候補を除くが、IME 本体でも除く
+        let scorer = SuggestionScorer(["亜", "阿"])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.suggestUnknownWords = true
+        Global.dictionary.setEntries(["あ": [Word("亜")]])
+
+        let ctx = StateMachineTestContext()
+        let prompt = "[登録：あ]"
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("亜")])
+        // 候補を最後まで見たら単語登録に入り、見せた候補と違う案を出す
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain(prompt)])
+        await waitForRegisterSuggestion(ctx)
+        ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("阿")]))])
+        XCTAssertEqual(scorer.requests.map(\.excluded), [["亜"]])
+    }
+
+    @MainActor func testRegisterSuggestionOkuri() async {
+        let scorer = SuggestionScorer(["明け", "開け"])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.suggestUnknownWords = true
+
+        let ctx = StateMachineTestContext()
+        let prompt = "[登録：あ*け]"
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("あ*k")])
+        ctx.step(printableKeyEventAction(character: "e"), [.modeChanged(.hiragana), .markedPlain(prompt)])
+        await waitForRegisterSuggestion(ctx)
+        // 言語モデルには送り仮名つきの読みを渡し、送り仮名の前までを案にする
+        ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("明")]))])
+        XCTAssertEqual(scorer.requests.map(\.yomi), ["あけ"])
+        ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("明")]))])
+        ctx.step(enterAction, [.fixedText("明け")])
+        XCTAssertEqual(Global.dictionary.refer("あk"), [Word("明", okuri: "け")])
+    }
+
+    @MainActor func testRegisterSuggestionDisabled() {
+        let scorer = SuggestionScorer(["亜"])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.suggestUnknownWords = false
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain("[登録：あ]")])
+        XCTAssertTrue(scorer.requests.isEmpty)
+        // 案がないときの Tab はこれまでどおり (読みの補完がオフなら何もしない)
+        ctx.step(tabAction)
+    }
+
     private final class NextWordScorer: CandidateScorer, @unchecked Sendable {
         let words: [String]
         private let lock = NSLock()
