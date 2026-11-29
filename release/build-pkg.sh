@@ -61,6 +61,18 @@ echo "llmskk $VERSION のインストーラを作ります（署名: $([[ $SIGN 
 
 if [[ $SIGN -eq 1 ]]; then
   : "${APPLE_TEAM_ID:?APPLE_TEAM_ID を設定してください}"
+  # 貼ったときに紛れ込んだ空白や改行、かっこを取り除く（import-certificates.sh と同じ）。
+  # Apple ID と App 用パスワードも、前後の空白や改行を取り除く（どちらも空白を含まない）。
+  APPLE_TEAM_ID=$(LC_ALL=C tr -cd 'A-Za-z0-9' <<<"$APPLE_TEAM_ID")
+  [[ $APPLE_TEAM_ID =~ ^[A-Z0-9]{10}$ ]] || fail "APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）になっていません（英数字は ${#APPLE_TEAM_ID} 文字）"
+  for name in APPLE_ID APPLE_APP_SPECIFIC_PASSWORD; do
+    if [[ -n "${!name:-}" ]]; then
+      printf -v "$name" '%s' "$(LC_ALL=C tr -cd '[:graph:]' <<<"${!name}")"
+    fi
+  done
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "::add-mask::$APPLE_TEAM_ID"
+  fi
   if [[ -z "${NOTARY_KEYCHAIN_PROFILE:-}" && ( -z "${APPLE_ID:-}" || -z "${APPLE_APP_SPECIFIC_PASSWORD:-}" ) ]]; then
     fail "公証の認証情報がありません。NOTARY_KEYCHAIN_PROFILE か、APPLE_ID と APPLE_APP_SPECIFIC_PASSWORD を設定してください"
   fi
