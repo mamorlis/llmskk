@@ -467,10 +467,10 @@ final class ZenzScorer: @unchecked Sendable {
     /**
      * 辞書にない語の案 (単語登録の案) を作る。読みに続く変換結果をビームサーチで生成し、もっともらしい順に返す。
      *
-     * IME 本体は返した中からいちばん上 (送りありは送り仮名で終わるもの) を 1 つだけ、単語登録の欄に薄く出す。
-     * 送りありで送り仮名で終わらないときのために数個を返す。
+     * IME 本体は返した中からいちばん上を 1 つだけ、単語登録の欄に薄く出す。
      * 読みのかなと合わないもの、使えない文字を含むもの、見せた辞書の候補 (`excluded`) と同じもの、
-     * 読みのひらがなそのままのものは数えない。
+     * 読みのひらがなそのままのものは数えない。送りありは、送り仮名で終わり、その前の字がひらがなでないものだけを数える
+     * ("考え" は数え、"考" や "駆りたて" (かりた + て) は数えない)。SKK では送り仮名を最後の漢字のすぐあとから打つため。
      *
      * ビームは 1 回のバッチでまとめて計算する。ビームごとに seq を割り当て、伸ばすたびに親の seq を写してから 1 トークン足す
      * (プロンプトと共通部分の KV は写すだけで計算し直さない)。親と子が同じ seq にならないよう、seq は 2 組を交互に使う。
@@ -478,12 +478,14 @@ final class ZenzScorer: @unchecked Sendable {
      * - Parameters:
      *   - leftContext: 左文脈
      *   - kana: 読み (カタカナ)。送りありは送り仮名を含む
+     *   - okuri: 送り仮名 (ひらがな)。送りなしは nil
      *   - excluded: 案にしない表記 (見せた辞書の候補。送りありは送り仮名を付けたもの)
      *   - count: 返す案の数の上限
      *   - deadline: この時刻までに終わらなければ nil を返す
      * - Returns: 案 (もっともらしい順)。生成に失敗したときは nil
      */
-    func suggest(context leftContext: String, kana: String, excluded: Set<String>, count: Int, deadline: Date) -> [String]? {
+    func suggest(context leftContext: String, kana: String, okuri: String?, excluded: Set<String>, count: Int,
+                 deadline: Date) -> [String]? {
         guard !kana.isEmpty, count > 0 else { return nil }
         let start = Date()
         func fail(_ reason: String) -> [String]? {
@@ -554,6 +556,7 @@ final class ZenzScorer: @unchecked Sendable {
                 guard let token = candidate.token else {
                     let text = detokenize(parent.tokens)
                     if Self.isSuggestionText(text), Self.isConsistent(text, kana: kana), text != hiragana,
+                       Self.endsWithOkuri(text, okuri: okuri),
                        !excluded.contains(text), !finished.contains(where: { $0.text == text }) {
                         finished.append((text, candidate.score))
                         finished.sort { $0.score > $1.score }
@@ -606,6 +609,17 @@ final class ZenzScorer: @unchecked Sendable {
             }
         }
         return top.map(\.token)
+    }
+
+    /**
+     * 送りありの案として数えてよいか。送り仮名で終わり、その前の字がひらがなでないこと ("考え" + "え" はよく、"駆りたて" + "て" はだめ)。
+     * 送りなし (`okuri` が nil か空) は常に true
+     */
+    static func endsWithOkuri(_ text: String, okuri: String?) -> Bool {
+        guard let okuri, !okuri.isEmpty else { return true }
+        guard text.count > okuri.count, text.hasSuffix(okuri) else { return false }
+        let last = text.dropLast(okuri.count).unicodeScalars.last!
+        return !(0x3041...0x3096).contains(last.value)
     }
 
     /// カタカナをひらがなにする (読みのひらがなそのままの案をはじくため)

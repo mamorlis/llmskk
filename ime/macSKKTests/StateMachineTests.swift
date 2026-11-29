@@ -964,6 +964,7 @@ final class StateMachineTests: XCTestCase {
         struct Request: Equatable {
             let context: String
             let yomi: String
+            let okuri: String?
             let excluded: [String]
         }
         let suggestions: [String]
@@ -972,9 +973,10 @@ final class StateMachineTests: XCTestCase {
         var requests: [Request] { lock.withLock { _requests } }
         init(_ suggestions: [String]) { self.suggestions = suggestions }
         func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
-        func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]? {
-            lock.withLock { _requests.append(Request(context: context, yomi: yomi, excluded: excluded)) }
-            return Array(suggestions.prefix(count))
+        /// 採点サービスと同じく、見せた候補を除いてから上から count 個を返す
+        func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]? {
+            lock.withLock { _requests.append(Request(context: context, yomi: yomi, okuri: okuri, excluded: excluded)) }
+            return Array(suggestions.filter { !excluded.contains($0) }.prefix(count))
         }
     }
 
@@ -1010,7 +1012,7 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain(prompt)])
         await waitForRegisterSuggestion(ctx)
         ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("亜")]))])
-        XCTAssertEqual(scorer.requests, [SuggestionScorer.Request(context: "い", yomi: "あ", excluded: [])])
+        XCTAssertEqual(scorer.requests, [SuggestionScorer.Request(context: "い", yomi: "あ", okuri: nil, excluded: [])])
         // Tab で案を登録欄に入れ、Enter で登録して確定する
         ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("亜")]))])
         ctx.step(enterAction, [.fixedText("亜")])
@@ -1043,7 +1045,7 @@ final class StateMachineTests: XCTestCase {
     }
 
     @MainActor func testRegisterSuggestionExcludesShownCandidates() async {
-        // 採点サービスも見せた候補を除くが、IME 本体でも除く
+        // 見せた候補は採点サービスに渡して、案にしないようにする
         let scorer = SuggestionScorer(["亜", "阿"])
         let originalRanker = Global.candidateRanker
         let originalSuggest = Global.suggestUnknownWords
@@ -1083,9 +1085,10 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("あ*k")])
         ctx.step(printableKeyEventAction(character: "e"), [.modeChanged(.hiragana), .markedPlain(prompt)])
         await waitForRegisterSuggestion(ctx)
-        // 言語モデルには送り仮名つきの読みを渡し、送り仮名の前までを案にする
+        // 言語モデルには送り仮名つきの読みと送り仮名を渡し、送り仮名の前までを案にする
         ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("明")]))])
         XCTAssertEqual(scorer.requests.map(\.yomi), ["あけ"])
+        XCTAssertEqual(scorer.requests.map(\.okuri), ["け"])
         ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("明")]))])
         ctx.step(enterAction, [.fixedText("明け")])
         XCTAssertEqual(Global.dictionary.refer("あk"), [Word("明", okuri: "け")])
@@ -1866,12 +1869,15 @@ final class StateMachineTests: XCTestCase {
             ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
             ctx.step(printableKeyEventAction(character: "m"), [.composing("いm")])
             ctx.step(printableKeyEventAction(character: "a"), [.composing("いま")])
-            ctx.stateMachine.liveConversion = (yomi: "いま", text: "今")
+            ctx.step(printableKeyEventAction(character: "h"), [.composing("いまh")])
+            ctx.step(printableKeyEventAction(character: "a"), [.composing("いまは")])
+            ctx.stateMachine.liveConversion = (yomi: "いまは", text: "今は")
             // 送り仮名の入力中も、読みの部分はライブ変換の結果で表示する
             ctx.step(printableKeyEventAction(character: "k", withShift: true),
-                     [.markedText(MarkedText([.markerCompose, .plain("今*k")]))])
-            // 「いまk」の候補は辞書にないので、単語登録には入らず、表示どおりに確定して送り仮名から次の▽を始める
-            ctx.step(printableKeyEventAction(character: "a"), [.fixedText("今"), .composing("か")])
+                     [.markedText(MarkedText([.markerCompose, .plain("今は*k")]))])
+            // 「いまはk」の候補は辞書になく、送り仮名の前がひらがななので、単語登録には入らず、
+            // 表示どおりに確定して送り仮名から次の▽を始める
+            ctx.step(printableKeyEventAction(character: "a"), [.fixedText("今は"), .composing("か")])
             XCTAssertNil(ctx.stateMachine.liveConversion)
             // 母音の大文字も同じ。ライブ変換の結果が届いていないときはかなのまま確定する
             ctx.step(printableKeyEventAction(character: "e", withShift: true), [.fixedText("か"), .composing("え")])
@@ -1880,6 +1886,39 @@ final class StateMachineTests: XCTestCase {
             ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("えん*t")])
             ctx.step(printableKeyEventAction(character: "o"), [.fixedText("えん"), .composing("と")])
         }
+    }
+
+    @MainActor func testLiveConversionOkuriWordStartsRegistration() async {
+        // 送り仮名の前がライブ変換で漢字かカタカナで終わっていれば、辞書にない送りありの語として単語登録に入り、案も出す
+        let scorer = SuggestionScorer(["ググる"])
+        let originalRanker = Global.candidateRanker
+        let originalLiveConversion = Global.liveConversion
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.liveConversion = originalLiveConversion
+            Global.suggestUnknownWords = originalSuggest
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.liveConversion = true
+        Global.suggestUnknownWords = true
+
+        let ctx = StateMachineTestContext()
+        let prompt = "[登録：ぐぐ*る]"
+        ctx.step(printableKeyEventAction(character: "g", withShift: true), [.composing("g")])
+        ctx.step(printableKeyEventAction(character: "u"), [.composing("ぐ")])
+        ctx.step(printableKeyEventAction(character: "g"), [.composing("ぐg")])
+        ctx.step(printableKeyEventAction(character: "u"), [.composing("ぐぐ")])
+        ctx.stateMachine.liveConversion = (yomi: "ぐぐ", text: "ググ")
+        ctx.step(printableKeyEventAction(character: "r", withShift: true),
+                 [.markedText(MarkedText([.markerCompose, .plain("ググ*r")]))])
+        ctx.step(printableKeyEventAction(character: "u"), [.modeChanged(.hiragana), .markedPlain(prompt)])
+        await waitForRegisterSuggestion(ctx)
+        ctx.expect([.markedText(MarkedText([.plain(prompt), .cursor, .prediction("ググ")]))])
+        XCTAssertEqual(scorer.requests.map(\.okuri), ["る"])
+        ctx.step(tabAction, [.markedText(MarkedText([.plain(prompt), .plain("ググ")]))])
+        ctx.step(enterAction, [.fixedText("ググる")])
+        XCTAssertEqual(Global.dictionary.refer("ぐぐr"), [Word("ググ", okuri: "る")])
     }
 
     @MainActor func testLiveConversionOkuriWithCandidates() {

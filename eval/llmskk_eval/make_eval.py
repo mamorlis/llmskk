@@ -11,6 +11,13 @@
 1 語ずつ見る(SKK では辞書にない複合語は分けて変換するので)。
 
     uv run python -m llmskk_eval.make_eval --unknown --dict SKK-JISYO.L notes/*.txt > data/unknown.jsonl
+
+`--okuri` を付けると、送りありの語(動詞・形容詞)を 1 問にする(単語登録の案の評価用)。SKK で打つときと同じく、
+最後の漢字(かカタカナ)のあとのひらがなの 1 文字目を送り仮名とし("考え" なら見出し "かんがe"、送り仮名 "え"、正解 "考")、
+促音は次のかなまで含める("勝っ(た)" なら送り仮名 "った")。`--unknown` と一緒なら辞書にない語、なければ辞書にある語
+(`evaluate_suggest --leave-one-out` 用)を作る。
+
+    uv run python -m llmskk_eval.make_eval --unknown --okuri --dict SKK-JISYO.L notes/*.txt > data/unknown_okuri.jsonl
 """
 
 from __future__ import annotations
@@ -24,7 +31,7 @@ from pathlib import Path
 
 import fugashi
 
-from .skkdict import SKKDict, kata_to_hira
+from .skkdict import SKKDict, hira_to_kata, kata_to_hira, okuri_romaji
 
 KANJI = re.compile(r"[㐀-鿿々]")
 CONTENT_POS = {"名詞", "代名詞", "形状詞", "副詞"}
@@ -121,6 +128,54 @@ def unknown_items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_
         i += 1
 
 
+OKURI_POS = {"動詞", "形容詞"}
+OKURI_WORD = re.compile(r"(.*[㐀-鿿々〆ァ-ヺ])([ぁ-ゖ]+)")
+
+
+def okuri_items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_chars: int, unknown: bool):
+    """送りありの語(動詞・形容詞)の問題。unknown なら辞書にない語、そうでなければ辞書にある語"""
+    pos = 0
+    for w in tagger(line):
+        start = line.find(w.surface, pos)
+        pos = start + len(w.surface)
+        f = w.feature
+        if f.pos1 not in OKURI_POS or f.pos2 == "非自立可能":
+            continue
+        m = OKURI_WORD.fullmatch(w.surface)
+        kana = f.kana or ""
+        if not m or not kana or "*" in kana or not re.fullmatch(r"[ぁ-ゖァ-ヺー々〆㐀-鿿]+", w.surface):
+            continue
+        gold, tail = m.groups()
+        if not kana.endswith(hira_to_kata(tail)):
+            continue
+        yomi = kata_to_hira(kana[: len(kana) - len(tail)])
+        if not yomi or not re.fullmatch(r"[ぁ-ゖー]+", yomi):
+            continue
+        okuri = tail[0]
+        if okuri == "っ":
+            # 促音は次のかなまで打って送り仮名が決まる(KaTta なら "った")
+            rest = (tail[1:] + line[pos:])[:1]
+            if not re.fullmatch(r"[ぁ-ゖ]", rest):
+                continue
+            okuri += rest
+        romaji = okuri_romaji(okuri)
+        if not romaji:
+            continue
+        known = any(gold in dic.lookup_okuri(yomi + r) for r in romaji)
+        if known == unknown:
+            continue
+        midashi = yomi + romaji[0]
+        yield {
+            "context": (prev + line[:start])[-context_chars:],
+            "yomi": yomi,
+            "okuri": okuri,
+            "midashi": midashi,
+            "gold": gold,
+            "pos": f"{f.pos1}-{f.pos2}",
+            "dict_candidates": dic.lookup_okuri(midashi),
+        }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+", help="UTF-8 のテキストファイル")
@@ -129,6 +184,7 @@ def main(argv=None):
     ap.add_argument("--limit", type=int, default=0, help="最大問題数(0 は無制限、超えたら無作為抽出)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--unknown", action="store_true", help="辞書にない語の問題を作る(辞書にない語の案の評価用)")
+    ap.add_argument("--okuri", action="store_true", help="送りありの語(動詞・形容詞)の問題を作る(単語登録の案の評価用)")
     args = ap.parse_args(argv)
 
     dic = SKKDict()
@@ -144,13 +200,17 @@ def main(argv=None):
             if not line:
                 prev = ""  # 段落が変わったら文脈を切る
                 continue
-            make = unknown_items_from_line if args.unknown else items_from_line
-            items.extend(make(tagger, dic, line, prev, args.context_chars))
+            if args.okuri:
+                items.extend(okuri_items_from_line(tagger, dic, line, prev, args.context_chars, args.unknown))
+            else:
+                make = unknown_items_from_line if args.unknown else items_from_line
+                items.extend(make(tagger, dic, line, prev, args.context_chars))
             prev = (prev + line)[-args.context_chars :]
     if args.unknown:
         # 一度登録すれば次からは辞書にあるので、同じ読みと表記の組は最初の 1 問だけにする
         seen = set()
-        items = [it for it in items if (it["yomi"], it["gold"]) not in seen and not seen.add((it["yomi"], it["gold"]))]
+        keys = [(it.get("midashi", it["yomi"]), it["gold"]) for it in items]
+        items = [it for it, k in zip(items, keys) if k not in seen and not seen.add(k)]
     if args.limit and len(items) > args.limit:
         random.Random(args.seed).shuffle(items)
         items = items[: args.limit]

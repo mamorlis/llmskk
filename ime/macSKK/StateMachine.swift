@@ -2212,11 +2212,16 @@ extension StateMachine {
      * ライブ変換中に、送り仮名つきの候補が辞書になかったときの処理。
      *
      * ライブ変換は読み全体を言語モデルで変換するので、大文字は文節の区切りとしても使う。
-     * 送り仮名つきの候補が辞書にあればこれまでどおり変換し、なければ単語登録には入らず、送り仮名の前までを表示どおりに確定して、
+     * 送り仮名つきの候補が辞書にあればこれまでどおり変換する。なければ、送り仮名の前までを表示どおりに確定して、
      * 送り仮名のかなを読みとして次の▽を始める (「▽きょうは」で T E と打つと「今日は」を確定して「▽て」)。
      * 確定のしかたは Enter と同じで、ユーザー辞書には登録しない。ライブ変換の結果が届いていない部分はかなのまま確定する。
      *
-     * - Returns: 次の▽を始めたら true。ライブ変換を使っていないとき、単語登録中、カーソルが末尾にないときは何もせず false
+     * ただし、送り仮名の前がライブ変換で漢字かカタカナで終わっているときは、辞書にない送りありの語 (「▽ぐぐ」で R U と打って「ググ*る」)
+     * とみなし、ふつうと同じく単語登録に入る (単語登録の案も出る)。送り仮名は最後の漢字のすぐあとから打つので、区切りとして使うのは
+     * 助詞などのひらがなのあとが多いため。名詞のすぐあとで区切ったとき (「今日」 + K a) も単語登録に入る。
+     *
+     * - Returns: 次の▽を始めたら true。ライブ変換を使っていないとき、単語登録中、カーソルが末尾にないとき、
+     *   送り仮名の前が漢字かカタカナで終わっているときは何もせず false
      */
     @MainActor private func startNextComposingIfLiveConversion(composing: ComposingState, specialState: SpecialState?) -> Bool {
         guard Global.liveConversion, Global.candidateRanker.scorer != nil, state.inputMode == .hiragana, specialState == nil,
@@ -2224,7 +2229,11 @@ extension StateMachine {
               let okuri = composing.okuri, !okuri.isEmpty, !composing.text.isEmpty else {
             return false
         }
-        let shown = liveConversionText(composing: composing) ?? composing.text.joined()
+        let live = liveConversionText(composing: composing)
+        if let last = live?.unicodeScalars.last, Self.isWordEnd(last) {
+            return false
+        }
+        let shown = live ?? composing.text.joined()
         liveConversion = nil
         state.inputMethod = .normal
         addFixedText(shown)
@@ -2235,6 +2244,16 @@ extension StateMachine {
                                                       prevMode: composing.prevMode))
         updateMarkedText()
         return true
+    }
+
+    /// 送りありの語の送り仮名の前の字になりうるか (漢字、々・〆、カタカナ、長音)。``startNextComposingIfLiveConversion(composing:specialState:)`` で使う
+    nonisolated static func isWordEnd(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x3005, 0x3006, 0x30A1...0x30FA, 0x30FC:
+            return true
+        default:
+            return false
+        }
     }
 
     /**
@@ -2306,6 +2325,7 @@ extension StateMachine {
                 let okuri = reading.okuri ?? ""
                 let suggestions = scorer.suggest(context: context,
                                                  yomi: reading.kana,
+                                                 okuri: reading.okuri,
                                                  excluded: shown.map { $0 + okuri },
                                                  count: UnknownWordSuggestion.candidateCount,
                                                  deadline: Date(timeIntervalSinceNow: UnknownWordSuggestion.timeBudget))

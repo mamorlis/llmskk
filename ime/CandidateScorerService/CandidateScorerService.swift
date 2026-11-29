@@ -80,14 +80,14 @@ final class ScorerHost: @unchecked Sendable {
         return scorer?.predict(context: context, count: count, deadline: deadline)
     }
 
-    func suggest(context: String, kana: String, excluded: [String], count: Int, timeout: TimeInterval) -> [String]? {
+    func suggest(context: String, kana: String, okuri: String?, excluded: [String], count: Int, timeout: TimeInterval) -> [String]? {
         let deadline = Date(timeIntervalSinceNow: timeout)
         guard lock.lock(before: deadline) else {
             logger.info("単語登録の案を作りません: 読み込み中か採点中")
             return nil
         }
         defer { lock.unlock() }
-        return scorer?.suggest(context: context, kana: kana, excluded: Set(excluded), count: count, deadline: deadline)
+        return scorer?.suggest(context: context, kana: kana, okuri: okuri, excluded: Set(excluded), count: count, deadline: deadline)
     }
 
     /// 読み込み中や別の採点 (動的補完と変換が重なったときなど) が締め切りまでに終わらなければ諦める (IME 本体は辞書順で表示する)
@@ -147,8 +147,8 @@ final class CandidateScorerService: NSObject, CandidateScorerServiceProtocol {
         reply(ScorerHost.shared.predict(context: context, count: count, timeout: timeout))
     }
 
-    func suggest(context: String, kana: String, excluded: [String], count: Int, timeout: TimeInterval,
+    func suggest(context: String, kana: String, okuri: String?, excluded: [String], count: Int, timeout: TimeInterval,
                  reply: @escaping @Sendable ([String]?) -> Void) {
-        reply(ScorerHost.shared.suggest(context: context, kana: kana, excluded: excluded, count: count, timeout: timeout))
+        reply(ScorerHost.shared.suggest(context: context, kana: kana, okuri: okuri, excluded: excluded, count: count, timeout: timeout))
     }
 }

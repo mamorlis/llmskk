@@ -60,12 +60,13 @@ protocol CandidateScorer: Sendable {
      * - Parameters:
      *   - context: 左文脈。空文字列のこともある。
      *   - yomi: 読み (ひらがな)。送りありのときは送り仮名を含む。
+     *   - okuri: 送り仮名 (ひらがな)。送りなしは nil。送りありは送り仮名で終わる案だけを返す
      *   - excluded: 案にしない表記 (見せた辞書の候補。送りありは送り仮名を付けたもの)
      *   - count: 案の数の上限
      *   - deadline: この時刻までに終わらなければ nil を返す。
      * - Returns: 案 (もっともらしい順)。IME 本体はこの中から ``UnknownWordSuggestion`` で 1 つ選ぶ。作れなかったときは nil
      */
-    func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]?
+    func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]?
 }
 
 extension CandidateScorer {
@@ -81,7 +82,7 @@ extension CandidateScorer {
         nil
     }
 
-    func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]? {
+    func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]? {
         nil
     }
 }

@@ -135,7 +135,7 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
         return result.get()
     }
 
-    func suggest(context: String, yomi: String, excluded: [String], count: Int, deadline: Date) -> [String]? {
+    func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]? {
         let connection: NSXPCConnection? = lock.withLock {
             state == .ready ? currentConnection() : nil
         }
@@ -148,7 +148,8 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
             semaphore.signal()
         } as? any CandidateScorerServiceProtocol
         guard let proxy else { return nil }
-        proxy.suggest(context: context, kana: yomi.toKatakana(), excluded: excluded, count: count, timeout: timeout) { texts in
+        proxy.suggest(context: context, kana: yomi.toKatakana(), okuri: okuri, excluded: excluded, count: count,
+                      timeout: timeout) { texts in
             result.set(texts)
             semaphore.signal()
         }

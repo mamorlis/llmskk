@@ -5,10 +5,10 @@ IME は、辞書に候補がない読みを変換したとき(または候補を
 
 1. 生成(IME では採点サービス、ime/CandidateScorerService/ZenzScorer.swift の suggest):
    プロンプトは文脈変換と同じ「U+EE02 左文脈 U+EE00 読み(カタカナ) U+EE01」で、続きをビームサーチで生成し、
-   対数尤度の高い順に数個の案を返す。読みのかなと合わないもの、使えない文字を含むもの、見せた辞書の候補と同じもの、
-   読みのひらがなそのままのものは数えない。
+   対数尤度の高い順に案を返す(IME は 1 つ)。読みのかなと合わないもの、使えない文字を含むもの、見せた辞書の候補と同じもの、
+   読みのひらがなそのままのものは数えない。送りありは、送り仮名で終わり、その前の字がひらがなでないものだけを数える。
 2. 選択(IME 本体、ime/macSKK/UnknownWordSuggestion.swift の pick):
-   いちばん上の案を使う(送りありは送り仮名で終わるものだけ)。
+   いちばん上の案を使う(送りありは送り仮名の前まで)。
 
 漢字の部分の読みを辞書の見出しで確かめてから選ぶやり方も試したが、熟字訓や名のりなど辞書で分けて引けない読みの正解まで
 捨ててしまい、正解率が下がった(Wikipedia の辞書にある語 600 問を辞書から除いて試すと 96% → 67%)ので使っていない。
@@ -84,6 +84,13 @@ def prefix_ok(text: str, kana: str) -> bool:
     return _is_subsequence([c for c in (_normalize(ch) for ch in text) if c], reading)
 
 
+def ends_with_okuri(text: str, okuri: str | None) -> bool:
+    """送りありの案として数えてよいか(ZenzScorer.endsWithOkuri と同じ)。送り仮名で終わり、その前の字がひらがなでないこと"""
+    if not okuri:
+        return True
+    return len(text) > len(okuri) and text.endswith(okuri) and not ("ぁ" <= text[-len(okuri) - 1] <= "ゖ")
+
+
 def pick(nbest: list[str], yomi: str, okuri: str | None) -> str | None:
     """生成した案(よい順)から、登録する語を 1 つ選ぶ(UnknownWordSuggestion.pick と同じ)。
 
@@ -148,8 +155,9 @@ class ZenzSuggester:
         kana: str,
         excluded=(),
         beam: int = 4,
-        count: int = 2,
+        count: int = 1,
         max_extra_tokens: int = 4,
+        okuri: str | None = None,
     ) -> Generation:
         """
         読み(送り仮名を含む)に続く変換結果をビームサーチで生成し、対数尤度の高い順に最大 count 個返す。
@@ -158,6 +166,8 @@ class ZenzSuggester:
         - kana: 読み(ひらがな)。送りありは送り仮名を含む
         - excluded: 案にしない表記(見せた辞書の候補。送りありは送り仮名を付けたもの)
         - beam: ビーム幅。1 なら貪欲
+        - okuri: 送り仮名(ひらがな)。指定すると、送り仮名で終わり、その前の字がひらがなでないものだけを案として数える
+          ("考え" は数え、"考" や "駆りたて"(かりた + て)は数えない。ZenzScorer.endsWithOkuri と同じ)
         """
         t0 = time.perf_counter()
         llm = self.llm
@@ -198,6 +208,7 @@ class ZenzSuggester:
                         and text != kana
                         and text not in excluded
                         and all(text != f for _, f in finished)
+                        and ends_with_okuri(text, okuri)
                     ):
                         finished.append((score, text))
                         finished.sort(key=lambda x: -x[0])
