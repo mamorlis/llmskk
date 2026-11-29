@@ -61,15 +61,18 @@ echo "llmskk $VERSION のインストーラを作ります（署名: $([[ $SIGN 
 
 if [[ $SIGN -eq 1 ]]; then
   : "${APPLE_TEAM_ID:?APPLE_TEAM_ID を設定してください}"
-  # 貼ったときに紛れ込んだ空白や改行、かっこを取り除く（import-certificates.sh と同じ）。
-  # Apple ID と App 用パスワードも、前後の空白や改行を取り除く（どちらも空白を含まない）。
-  APPLE_TEAM_ID=$(LC_ALL=C tr -cd 'A-Za-z0-9' <<<"$APPLE_TEAM_ID")
-  [[ $APPLE_TEAM_ID =~ ^[A-Z0-9]{10}$ ]] || fail "APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）になっていません（英数字は ${#APPLE_TEAM_ID} 文字）"
-  for name in APPLE_ID APPLE_APP_SPECIFIC_PASSWORD; do
-    if [[ -n "${!name:-}" ]]; then
-      printf -v "$name" '%s' "$(LC_ALL=C tr -cd '[:graph:]' <<<"${!name}")"
-    fi
+  # 貼ったときに入りやすい前後の空白や改行と、Team ID を囲むかっこを取り除く（import-certificates.sh と同じ）。
+  # 途中に空白や改行があるとき（ほかの文字も一緒に貼ったとき）は止める。
+  for name in APPLE_TEAM_ID APPLE_ID APPLE_APP_SPECIFIC_PASSWORD; do
+    value=${!name:-}
+    value=${value#"${value%%[![:space:]]*}"}
+    value=${value%"${value##*[![:space:]]}"}
+    [[ $value != *[[:space:]]* ]] || fail "$name に空白か改行が入っています。値だけを入れ直してください"
+    printf -v "$name" '%s' "$value"
   done
+  APPLE_TEAM_ID=${APPLE_TEAM_ID#(}
+  APPLE_TEAM_ID=${APPLE_TEAM_ID%)}
+  [[ $APPLE_TEAM_ID =~ ^[A-Z0-9]{10}$ ]] || fail "APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）になっていません（${#APPLE_TEAM_ID} 文字）"
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
     echo "::add-mask::$APPLE_TEAM_ID"
   fi

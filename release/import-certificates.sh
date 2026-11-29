@@ -22,15 +22,20 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   exit 1
 fi
 
-# Secrets を貼ったときに紛れ込んだ空白や改行（Web ページからのコピーで入るノーブレークスペースなど）や
-# かっこを取り除く。Team ID は英大文字と数字の 10 文字。取り除いた値もログで伏せ字にする。
-APPLE_TEAM_ID=$(LC_ALL=C tr -cd 'A-Za-z0-9' <<<"$APPLE_TEAM_ID")
+# Secrets を貼ったときに入りやすい前後の空白や改行と、Team ID を囲むかっこを取り除く。
+# ほかの文字も一緒に入っているとき（2 行貼ったときなど）は、何文字・何行だったかを添えて止める。
+team_id=${APPLE_TEAM_ID#"${APPLE_TEAM_ID%%[![:space:]]*}"}
+team_id=${team_id%"${team_id##*[![:space:]]}"}
+team_id=${team_id#(}
+team_id=${team_id%)}
+if [[ ! $team_id =~ ^[A-Z0-9]{10}$ ]]; then
+  newlines=${team_id//[!$'\n']/}
+  echo "エラー: Secrets の APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）だけになっていません（${#team_id} 文字、$(( ${#newlines} + 1 )) 行）。Team ID だけを入れ直してください（手順は RELEASING.md）" >&2
+  exit 1
+fi
+APPLE_TEAM_ID=$team_id
 if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
   echo "::add-mask::$APPLE_TEAM_ID"
-fi
-if [[ ! $APPLE_TEAM_ID =~ ^[A-Z0-9]{10}$ ]]; then
-  echo "エラー: Secrets の APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）になっていません（英数字は ${#APPLE_TEAM_ID} 文字）。手順は RELEASING.md" >&2
-  exit 1
 fi
 
 TMP="${RUNNER_TEMP:?RUNNER_TEMP がありません（GitHub Actions の中で実行してください）}"
