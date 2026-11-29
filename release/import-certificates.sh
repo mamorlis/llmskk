@@ -50,11 +50,14 @@ while IFS= read -r line; do
 done < <(security list-keychains -d user)
 security list-keychains -d user -s "$KEYCHAIN" "${existing[@]}"
 
+# 一覧はいったん変数に入れてから調べる。security をそのまま grep -q につなぐと、grep が見つけた時点で
+# 読むのをやめ、残りを書こうとした security が SIGPIPE で終わり、pipefail で「見つからない」扱いになる
+identities=$(security find-identity -v -p basic "$KEYCHAIN")
 echo "読み込んだ証明書:"
-security find-identity -v -p basic "$KEYCHAIN"
+echo "$identities"
 
 for kind in "Developer ID Application" "Developer ID Installer"; do
-  if ! security find-identity -v -p basic "$KEYCHAIN" | grep -q "\"$kind: .*($APPLE_TEAM_ID)\""; then
+  if ! grep -q "\"$kind: .*($APPLE_TEAM_ID)\"" <<<"$identities"; then
     echo "エラー: .p12 に Team ID $APPLE_TEAM_ID の \"$kind\" 証明書（秘密鍵付き）が入っていません（手順は RELEASING.md）" >&2
     exit 1
   fi

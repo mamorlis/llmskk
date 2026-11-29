@@ -65,8 +65,12 @@ if [[ $SIGN -eq 1 ]]; then
     fail "公証の認証情報がありません。NOTARY_KEYCHAIN_PROFILE か、APPLE_ID と APPLE_APP_SPECIFIC_PASSWORD を設定してください"
   fi
   # Team ID の一致する証明書の名前（"Developer ID Installer: 名前 (Team ID)" の形）を探す
+  # （パイプの途中で読むのをやめるコマンドをつなぐと、pipefail で失敗扱いになることがあるので、変数を通す）
   find_identity() {
-    security find-identity -v -p "$1" | sed -n "s/.*\"\($2: .*($APPLE_TEAM_ID)\)\"$/\1/p" | head -1
+    local identities matches
+    identities=$(security find-identity -v -p "$1")
+    matches=$(sed -n "s/.*\"\($2: .*($APPLE_TEAM_ID)\)\"$/\1/p" <<<"$identities")
+    echo "${matches%%$'\n'*}"
   }
   APP_IDENTITY=$(find_identity codesigning "Developer ID Application")
   INSTALLER_IDENTITY=$(find_identity basic "Developer ID Installer")
