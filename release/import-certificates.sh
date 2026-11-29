@@ -22,6 +22,22 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   exit 1
 fi
 
+# Secrets を貼ったときに入りやすい前後の空白や改行と、Team ID を囲むかっこを取り除く。
+# ほかの文字も一緒に入っているとき（2 行貼ったときなど）は、何文字・何行だったかを添えて止める。
+team_id=${APPLE_TEAM_ID#"${APPLE_TEAM_ID%%[![:space:]]*}"}
+team_id=${team_id%"${team_id##*[![:space:]]}"}
+team_id=${team_id#(}
+team_id=${team_id%)}
+if [[ ! $team_id =~ ^[A-Z0-9]{10}$ ]]; then
+  newlines=${team_id//[!$'\n']/}
+  echo "エラー: Secrets の APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）だけになっていません（${#team_id} 文字、$(( ${#newlines} + 1 )) 行）。Team ID だけを入れ直してください（手順は RELEASING.md）" >&2
+  exit 1
+fi
+APPLE_TEAM_ID=$team_id
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  echo "::add-mask::$APPLE_TEAM_ID"
+fi
+
 TMP="${RUNNER_TEMP:?RUNNER_TEMP がありません（GitHub Actions の中で実行してください）}"
 KEYCHAIN="$TMP/llmskk-signing.keychain-db"
 KEYCHAIN_PASSWORD=$(uuidgen)
@@ -50,11 +66,14 @@ while IFS= read -r line; do
 done < <(security list-keychains -d user)
 security list-keychains -d user -s "$KEYCHAIN" "${existing[@]}"
 
+# 一覧はいったん変数に入れてから調べる。security をそのまま grep -q につなぐと、grep が見つけた時点で
+# 読むのをやめ、残りを書こうとした security が SIGPIPE で終わり、pipefail で「見つからない」扱いになる
+identities=$(security find-identity -v -p basic "$KEYCHAIN")
 echo "読み込んだ証明書:"
-security find-identity -v -p basic "$KEYCHAIN"
+echo "$identities"
 
 for kind in "Developer ID Application" "Developer ID Installer"; do
-  if ! security find-identity -v -p basic "$KEYCHAIN" | grep -q "\"$kind: .*($APPLE_TEAM_ID)\""; then
+  if ! grep -q "\"$kind: .*($APPLE_TEAM_ID)\"" <<<"$identities"; then
     echo "エラー: .p12 に Team ID $APPLE_TEAM_ID の \"$kind\" 証明書（秘密鍵付き）が入っていません（手順は RELEASING.md）" >&2
     exit 1
   fi

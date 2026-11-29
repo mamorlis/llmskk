@@ -61,12 +61,31 @@ echo "llmskk $VERSION のインストーラを作ります（署名: $([[ $SIGN 
 
 if [[ $SIGN -eq 1 ]]; then
   : "${APPLE_TEAM_ID:?APPLE_TEAM_ID を設定してください}"
+  # 貼ったときに入りやすい前後の空白や改行と、Team ID を囲むかっこを取り除く（import-certificates.sh と同じ）。
+  # 途中に空白や改行があるとき（ほかの文字も一緒に貼ったとき）は止める。
+  for name in APPLE_TEAM_ID APPLE_ID APPLE_APP_SPECIFIC_PASSWORD; do
+    value=${!name:-}
+    value=${value#"${value%%[![:space:]]*}"}
+    value=${value%"${value##*[![:space:]]}"}
+    [[ $value != *[[:space:]]* ]] || fail "$name に空白か改行が入っています。値だけを入れ直してください"
+    printf -v "$name" '%s' "$value"
+  done
+  APPLE_TEAM_ID=${APPLE_TEAM_ID#(}
+  APPLE_TEAM_ID=${APPLE_TEAM_ID%)}
+  [[ $APPLE_TEAM_ID =~ ^[A-Z0-9]{10}$ ]] || fail "APPLE_TEAM_ID が Team ID（英大文字と数字の 10 文字）になっていません（${#APPLE_TEAM_ID} 文字）"
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "::add-mask::$APPLE_TEAM_ID"
+  fi
   if [[ -z "${NOTARY_KEYCHAIN_PROFILE:-}" && ( -z "${APPLE_ID:-}" || -z "${APPLE_APP_SPECIFIC_PASSWORD:-}" ) ]]; then
     fail "公証の認証情報がありません。NOTARY_KEYCHAIN_PROFILE か、APPLE_ID と APPLE_APP_SPECIFIC_PASSWORD を設定してください"
   fi
   # Team ID の一致する証明書の名前（"Developer ID Installer: 名前 (Team ID)" の形）を探す
+  # （パイプの途中で読むのをやめるコマンドをつなぐと、pipefail で失敗扱いになることがあるので、変数を通す）
   find_identity() {
-    security find-identity -v -p "$1" | sed -n "s/.*\"\($2: .*($APPLE_TEAM_ID)\)\"$/\1/p" | head -1
+    local identities matches
+    identities=$(security find-identity -v -p "$1")
+    matches=$(sed -n "s/.*\"\($2: .*($APPLE_TEAM_ID)\)\"$/\1/p" <<<"$identities")
+    echo "${matches%%$'\n'*}"
   }
   APP_IDENTITY=$(find_identity codesigning "Developer ID Application")
   INSTALLER_IDENTITY=$(find_identity basic "Developer ID Installer")
