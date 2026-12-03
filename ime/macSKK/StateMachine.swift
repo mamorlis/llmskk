@@ -2103,7 +2103,7 @@ final class StateMachine {
      * 左文脈を使って変換候補を並べ替える。
      *
      * 採点器が設定されていないとき、Abbrev モードのときは辞書順のまま返す。
-     * ユーザー辞書にある候補は学習済みの順序を尊重して並べ替えない。
+     * 前回選んだ候補 (ユーザー辞書の先頭の候補) は、標準の SKK と同じくいつも先頭に置く (``CandidateRanker/protectedCount(_:hasContext:inUserDict:)``)。
      */
     @MainActor private func rerankCandidates(_ candidates: [Candidate], yomi: String, okuri: String?) -> [Candidate] {
         guard Global.candidateRanker.scorer != nil, state.inputMode != .direct, candidates.count >= 2 else {

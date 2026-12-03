@@ -124,30 +124,54 @@ final class CandidateRankerTests: XCTestCase {
         XCTAssertEqual(result.map(\.word), ["b", "c", "a"])
     }
 
-    func testRankerReordersUserDictCandidatesWithContext() {
-        // 左文脈があるときはユーザー辞書の候補も並べ替える。文脈の差が加点より大きければ入れ替わる
-        let scorer = FakeScorer(table: ["振った": -6, "降った": -0.1, "古った": -12])
+    func testProtectedCount() {
+        let inUserDict: (String) -> Bool = { $0.hasPrefix("u") }
+        // 左文脈があるときは、先頭がユーザー辞書の候補 (前回選んだ候補) ならその 1 個だけ
+        XCTAssertEqual(CandidateRanker.protectedCount(["u1", "u2", "a"], hasContext: true, inUserDict: inUserDict), 1)
+        XCTAssertEqual(CandidateRanker.protectedCount(["a", "u1"], hasContext: true, inUserDict: inUserDict), 0)
+        // 左文脈がないときは、先頭に並ぶユーザー辞書の候補すべて
+        XCTAssertEqual(CandidateRanker.protectedCount(["u1", "u2", "a", "u3"], hasContext: false, inUserDict: inUserDict), 2)
+        XCTAssertEqual(CandidateRanker.protectedCount(["a", "u1"], hasContext: false, inUserDict: inUserDict), 0)
+        XCTAssertEqual(CandidateRanker.protectedCount([String](), hasContext: true, inUserDict: inUserDict), 0)
+    }
+
+    func testRankerKeepsLastChosenCandidateFirstWithContext() {
+        // 左文脈があっても、前回選んだ候補 (ユーザー辞書の先頭) は文脈の差によらず先頭に残る。残りは文脈で並べ替える
+        let scorer = FakeScorer(table: ["振った": -6, "降った": -0.1, "古った": -12, "触った": -3])
         var ranker = CandidateRanker(scorer: scorer)
         ranker.policy.beta = 0
         ranker.policy.userDictBonus = 2
         var context = ContextBuffer()
         context.append("雨が")
-        let candidates = ["振", "降", "古"].map { Candidate($0) }
+        let candidates = ["振", "古", "触", "降"].map { Candidate($0) }
         let result = ranker.rerank(candidates, userDictWords: ["振"], yomi: "ふ", okuri: "った", context: context)
-        XCTAssertEqual(result.map(\.word), ["降", "振", "古"])
+        XCTAssertEqual(result.map(\.word), ["振", "降", "触", "古"])
     }
 
-    func testRankerKeepsUserDictCandidateWhenContextIsClose() {
-        // 文脈の差が加点より小さければユーザー辞書の候補が先頭に残る
-        let scorer = FakeScorer(table: ["期間": -2, "機関": -1])
+    func testRankerReordersOtherUserDictCandidatesWithContext() {
+        // 2 番目以降のユーザー辞書の候補は加点したうえでほかの候補と一緒に並べ替える
+        let scorer = FakeScorer(table: ["期間": -9, "機関": -1, "帰還": -2.5, "器官": -3])
         var ranker = CandidateRanker(scorer: scorer)
         ranker.policy.beta = 0
         ranker.policy.userDictBonus = 2
         var context = ContextBuffer()
         context.append("この")
+        let candidates = ["期間", "帰還", "機関", "器官"].map { Candidate($0) }
+        let result = ranker.rerank(candidates, userDictWords: ["期間", "帰還"], yomi: "きかん", okuri: nil, context: context)
+        // 期間は固定。帰還は -2.5 + 2 = -0.5 で機関 (-1) より上
+        XCTAssertEqual(result.map(\.word), ["期間", "帰還", "機関", "器官"])
+    }
+
+    func testRankerSkipsScoringWhenOnlyOneCandidateIsLeft() {
+        // 前回選んだ候補を固定すると残りが 1 個になるときは採点しない
+        let scorer = RecordingScorer()
+        let ranker = CandidateRanker(scorer: scorer)
+        var context = ContextBuffer()
+        context.append("この")
         let candidates = [Candidate("期間"), Candidate("機関")]
         let result = ranker.rerank(candidates, userDictWords: ["期間"], yomi: "きかん", okuri: nil, context: context)
-        XCTAssertEqual(result.map(\.word), ["期間", "機関"])
+        XCTAssertEqual(result, candidates)
+        XCTAssertNil(scorer.candidates)
     }
 
     func testRerankUserDictBonus() {
@@ -220,6 +244,7 @@ final class CandidateRankerTests: XCTestCase {
         context.append("彼は")
         XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
                        ["天才", "天気", "転勤"])
+        // 変換と違い、最後に選んだ候補 (先頭のユーザー辞書の候補) も文脈の差が加点より大きければ入れ替わる
         let lowScorer = FakeScorer(table: ["天才": -9, "天気": -2, "転勤": -2.5])
         XCTAssertEqual(CandidateRanker(scorer: lowScorer).rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
                        ["天気", "転勤", "天才"])
