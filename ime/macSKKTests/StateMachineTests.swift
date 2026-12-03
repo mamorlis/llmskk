@@ -2085,6 +2085,26 @@ final class StateMachineTests: XCTestCase {
         }
     }
 
+    @MainActor func testLiveConversionPeriodDoesNotFixCompletion() {
+        Global.fixedCompletionByPeriod = true
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+            ctx.stateMachine.liveConversion = (yomi: "あ", text: "亜")
+            ctx.stateMachine.completion = .candidates([
+                Candidate("朝", original: Candidate.Original(midashi: "あさ", word: "朝")),
+                Candidate("麻", original: Candidate.Original(midashi: "あさ", word: "麻")),
+            ])
+            // ライブ変換中は補完候補が▽に見えていないので、句読点で確定する設定がオフでも、
+            // ピリオドキーで最初の補完候補を確定せず、これまでどおり句読点を読みに付ける
+            ctx.step(printableKeyEventAction(character: "."), [.composing("亜。")])
+            XCTAssertEqual(Global.dictionary.refer("あさ"), [])
+            // 句読点で確定する設定がオンなら、表示どおりに確定する
+            Global.fixByPunctuation = true
+            ctx.step(printableKeyEventAction(character: "."), [.fixedText("亜。。")])
+        }
+    }
+
     /// ライブ変換で読みごとに決まった結果を返し、頼まれた読みを覚えておく採点器
     private final class ConvertScorer: CandidateScorer, @unchecked Sendable {
         let conversions: [String: String]

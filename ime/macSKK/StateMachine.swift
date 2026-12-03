@@ -897,8 +897,11 @@ final class StateMachine {
                     )
                 }
                 // 補完候補が変換候補であり、fixedCompletionByPeriodが有効で、ピリオドキーが入力された場合先頭の補完候補で確定する。
-                // 句読点で確定する設定でピリオドキーが句読点になるときは、そちら (表示どおりに確定して句読点を入れる) を優先する
+                // ただしライブ変換中は▽にライブ変換の結果を出していて補完候補は見えないので、補完候補では確定しない
+                // (表示と違う語が確定してしまう)。句読点で確定する設定でピリオドキーが句読点になるときも、
+                // そちら (表示どおりに確定して句読点を入れる) を優先する
                 if input == "." && !event.modifierFlags.contains(.shift) && Global.fixedCompletionByPeriod
+                    && !usesLiveConversion(composing: composing, specialState: specialState)
                     && !(composing.cursor == nil && typesFixingPunctuation(romaji: romaji, input: input)) {
                     let selecting = completionSelecting(candidateIndex: 0)
                     addWordToUserDict(yomi: original.midashi,  okuri: nil, candidate: candidate)
@@ -2265,6 +2268,17 @@ extension StateMachine {
 
     /// ライブ変換1回に使える秒数。句読点で確定するときに結果を待つ上限にも使う
     static let liveConversionTimeLimit: TimeInterval = 0.3
+
+    /**
+     * この▽の入力にライブ変換を使うか。結果が届く前 (まだかなで表示しているとき) も含む。
+     *
+     * ライブ変換中は▽にライブ変換の結果を出すので、動的補完の先頭の候補は▽の後ろに薄く出さない (``displayTextWithPrediction()``)。
+     * 単語登録中、カーソルを動かしているとき、ひらがな以外ではライブ変換を使わない。
+     */
+    @MainActor private func usesLiveConversion(composing: ComposingState, specialState: SpecialState?) -> Bool {
+        Global.liveConversion && Global.candidateRanker.scorer != nil && state.inputMode == .hiragana && specialState == nil
+            && composing.isShift && composing.cursor == nil && composing.fixedWorkaroundText == nil
+    }
 
     /// 句読点で確定する設定 (``Global/fixByPunctuation``) で、確定のきっかけにする句読点 (ローマ字かな変換の結果)
     static let fixingPunctuations: Set<String> = ["、", "。", "，", "．"]
