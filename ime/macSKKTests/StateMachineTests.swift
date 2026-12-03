@@ -32,6 +32,7 @@ final class StateMachineTests: XCTestCase {
             Global.predictNextWords = false
             // テストを動かすアプリの起動時に設定の初期値 (オン) が入るので、ライブ変換を使うテスト以外はオフにする
             Global.liveConversion = false
+            Global.fixByPunctuation = false
         }
     }
 
@@ -1967,6 +1968,177 @@ final class StateMachineTests: XCTestCase {
             // 送り仮名の入力中の Enter は、通常の確定と同じく送り仮名を捨てて、読みの部分を表示どおりに確定する
             ctx.step(enterAction, [.fixedText("胃")])
         }
+    }
+
+    @MainActor func testFixByPunctuationOff() {
+        // 初期値 (オフ) では macSKK と同じく、▽ で打った句読点は読みに付ける
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
+        ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
+        ctx.step(printableKeyEventAction(character: ","), [.composing("あめ、")])
+    }
+
+    @MainActor func testFixByPunctuation() {
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        // ▽ で句読点を打つと、表示どおりに (ライブ変換を使っていなければかなのまま) 確定して句読点を入れる
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
+        ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
+        ctx.step(printableKeyEventAction(character: ","), [.fixedText("あめ、")])
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+        // 未確定ローマ字の n は「ん」にして確定する
+        ctx.step(printableKeyEventAction(character: "h", withShift: true), [.composing("h")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("ほ")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("ほn")])
+        ctx.step(printableKeyEventAction(character: "."), [.fixedText("ほん。")])
+        // ほかの未確定ローマ字は捨てる (Enter と同じ)
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+        ctx.step(printableKeyEventAction(character: "k"), [.composing("かk")])
+        ctx.step(printableKeyEventAction(character: "."), [.fixedText("か。")])
+        // ▽ でないときはこれまでどおり
+        ctx.step(printableKeyEventAction(character: ","), [.fixedText("、")])
+        // ローマ字かな変換で句読点にならないとき ("z," は "‥") は読みに付ける
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "z"), [.composing("あz")])
+        ctx.step(printableKeyEventAction(character: ","), [.composing("あ‥")])
+        ctx.step(enterAction, [.fixedText("あ‥")])
+    }
+
+    @MainActor func testFixByPunctuationWithPunctuationSetting() {
+        let originalPunctuation = Global.punctuation
+        defer { Global.punctuation = originalPunctuation }
+        Global.fixByPunctuation = true
+        Global.punctuation = Punctuation(comma: .comma, period: .period)
+        let ctx = StateMachineTestContext()
+        // カンマ・ピリオドの挙動の設定で「，」「．」を入れるときも確定する
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: ","), [.fixedText("あ，")])
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        ctx.step(printableKeyEventAction(character: "."), [.fixedText("い．")])
+    }
+
+    @MainActor func testFixByPunctuationKatakana() {
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext(inputMode: .katakana)
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("ア")])
+        ctx.step(printableKeyEventAction(character: "m"), [.composing("アm")])
+        ctx.step(printableKeyEventAction(character: "e"), [.composing("アメ")])
+        ctx.step(printableKeyEventAction(character: "."), [.fixedText("アメ。")])
+    }
+
+    @MainActor func testFixByPunctuationKeepsPunctuationInYomi() {
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        // カーソルを動かしているときは、これまでどおりカーソル位置の読みに付ける
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing("あい")])
+        ctx.step(leftKeyAction, [.composingWithCursor(before: "あ", after: "い")])
+        ctx.step(printableKeyEventAction(character: ","), [.composingWithCursor(before: "あ、", after: "い")])
+        ctx.step(cancelAction, [.emptyMarked])
+        // ▽ だけで読みが空のときも読みに付ける
+        ctx.step(printableKeyEventAction(character: "q", withShift: true), [.composing()])
+        ctx.step(printableKeyEventAction(character: ","), [.composing("、")])
+    }
+
+    @MainActor func testFixByPunctuationOverridesFixedCompletionByPeriod() {
+        Global.fixByPunctuation = true
+        Global.fixedCompletionByPeriod = true
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("朝", original: Candidate.Original(midashi: "あさ", word: "朝")),
+            Candidate("麻", original: Candidate.Original(midashi: "あさ", word: "麻")),
+        ])
+        // ピリオドキーでも最初の補完候補では確定せず、表示どおりに確定して句読点を入れる
+        ctx.step(printableKeyEventAction(character: "."), [.fixedText("あ。")])
+        XCTAssertEqual(Global.dictionary.refer("あさ"), [])
+    }
+
+    @MainActor func testFixByPunctuationInRegistering() {
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "),
+                 [.modeChanged(.hiragana), .markedPlain("[登録：あ]")])
+        ctx.step(printableKeyEventAction(character: "i", withShift: true),
+                 [.markedText(MarkedText([.plain("[登録：あ]"), .markerCompose, .plain("い")]))])
+        // 単語登録中も、▽ の部分を確定して句読点と一緒に登録欄に入れる
+        ctx.step(printableKeyEventAction(character: ","),
+                 [.markedText(MarkedText([.plain("[登録：あ]"), .plain("い、")]))])
+    }
+
+    @MainActor func testFixByPunctuationWithLiveConversion() {
+        Global.fixByPunctuation = true
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+            ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
+            ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
+            ctx.stateMachine.liveConversion = (yomi: "あめ", text: "雨")
+            // ライブ変換の表示どおりに確定して句読点を入れる (ユーザー辞書には登録しない)
+            ctx.step(printableKeyEventAction(character: ","), [.fixedText("雨、")])
+            XCTAssertNil(ctx.stateMachine.liveConversion)
+            XCTAssertEqual(Global.dictionary.refer("あめ"), [])
+        }
+    }
+
+    /// ライブ変換で読みごとに決まった結果を返し、頼まれた読みを覚えておく採点器
+    private final class ConvertScorer: CandidateScorer, @unchecked Sendable {
+        let conversions: [String: String]
+        private let lock = NSLock()
+        private var _yomis: [String] = []
+        var yomis: [String] { lock.withLock { _yomis } }
+        init(_ conversions: [String: String]) { self.conversions = conversions }
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        func convert(context: String, yomi: String, deadline: Date) -> String? {
+            lock.withLock { _yomis.append(yomi) }
+            return conversions[yomi]
+        }
+    }
+
+    @MainActor func testFixByPunctuationWaitsForLiveConversion() {
+        let scorer = ConvertScorer(["あめがふった": "雨が降った", "ほん": "本"])
+        let originalRanker = Global.candidateRanker
+        let originalLiveConversion = Global.liveConversion
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.liveConversion = originalLiveConversion
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.liveConversion = true
+        Global.fixByPunctuation = true
+
+        let textInput = MockTextInput()
+        let ctx = StateMachineTestContext(verifying: [], textInput: textInput)
+        for (character, withShift) in [("a", true), ("m", false), ("e", false), ("g", false), ("a", false),
+                                       ("f", false), ("u", false), ("t", false), ("t", false), ("a", false)] {
+            ctx.step(printableKeyEventAction(character: Character(character), withShift: withShift))
+        }
+        // 裏で頼んだライブ変換の結果が届く前に句読点を打っても、結果を待ってから表示どおりに確定する
+        // (InputController は読みが変わるたびに頼む)
+        ctx.stateMachine.requestLiveConversion(yomi: "あめがふった")
+        ctx.step(printableKeyEventAction(character: "."))
+        XCTAssertEqual(textInput.text, "雨が降った。")
+        XCTAssertEqual(scorer.yomis, ["あめがふった"], "裏で頼んだ変換の結果を使い、頼み直さない")
+
+        // 今の読みでまだ頼んでいないとき (n が句読点で「ん」になったときなど) は、その場で変換する
+        ctx.step(printableKeyEventAction(character: "h", withShift: true))
+        ctx.step(printableKeyEventAction(character: "o"))
+        ctx.step(printableKeyEventAction(character: "n"))
+        ctx.step(printableKeyEventAction(character: ","))
+        XCTAssertEqual(textInput.text, "雨が降った。本、")
+        XCTAssertEqual(scorer.yomis, ["あめがふった", "ほん"])
+
+        // 変換できなかったときは、今の表示 (かな) のまま確定する
+        ctx.step(printableKeyEventAction(character: "k", withShift: true))
+        ctx.step(printableKeyEventAction(character: "a"))
+        ctx.step(printableKeyEventAction(character: "s"))
+        ctx.step(printableKeyEventAction(character: "a"))
+        ctx.step(printableKeyEventAction(character: "."))
+        XCTAssertEqual(textInput.text, "雨が降った。本、かさ。")
     }
 
     @MainActor func testHandleComposingAbbrevSpace() {

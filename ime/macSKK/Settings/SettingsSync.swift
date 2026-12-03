@@ -82,6 +82,7 @@ final class SettingsSync {
                     UserDefaultsKeys.selectingBackspace,
                     UserDefaultsKeys.selectingSpace,
                     UserDefaultsKeys.punctuation,
+                    UserDefaultsKeys.fixByPunctuation,
                     UserDefaultsKeys.candidateListDirection,
                     UserDefaultsKeys.showsMarkedTextMarker,
                     UserDefaultsKeys.showInputModePanel,

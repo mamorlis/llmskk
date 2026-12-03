@@ -242,6 +242,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.selectingBackspace: SelectingBackspace.default.rawValue,
             UserDefaultsKeys.selectingSpace: SelectingSpace.nextCandidate.rawValue,
             UserDefaultsKeys.punctuation: Punctuation.default.rawValue,
+            // macSKK と同じく、▽ で句読点を打ったときは読みに付ける
+            UserDefaultsKeys.fixByPunctuation: false,
             UserDefaultsKeys.privateMode: false,
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,
             UserDefaultsKeys.showInputModePanel: true,

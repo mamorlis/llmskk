@@ -78,6 +78,10 @@ struct GeneralView: View {
                         Text(period.description).tag(period)
                     }
                 }
+                Toggle(isOn: $settingsViewModel.fixByPunctuation, label: {
+                    Text("Confirm by punctuation")
+                    Text("FixByPunctuationDescription")
+                })
                 Toggle(isOn: $settingsViewModel.registerKatakana, label: {
                     Text("Register fixed katakana word to dict")
                 })
