@@ -952,11 +952,11 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: "k"), [.composing("きk")])
         ctx.step(printableKeyEventAction(character: "a"), [.composing("きか")])
         ctx.step(printableKeyEventAction(character: "n"), [.composing("きかn")])
-        // 左文脈があるのでユーザー辞書にある「期間」も採点する。加点しても文脈の差が大きい「帰還」が先頭になる
-        ctx.step(printableKeyEventAction(character: " "), [.selecting("帰還")])
+        // 左文脈があっても、前に選んだ「期間」(ユーザー辞書の先頭) は先頭に固定し、採点しない。残りを文脈で並べ替える
         ctx.step(printableKeyEventAction(character: " "), [.selecting("期間")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("帰還")])
         XCTAssertEqual(scorer.context, "あ")
-        XCTAssertEqual(scorer.candidates, ["期間", "機関", "帰還"])
+        XCTAssertEqual(scorer.candidates, ["機関", "帰還"])
     }
 
     /// 単語登録の案を返す採点器。頼まれた読みと見せた候補を覚えておく
@@ -1861,6 +1861,27 @@ final class StateMachineTests: XCTestCase {
         Global.candidateRanker = CandidateRanker(scorer: NoopScorer())
         Global.liveConversion = true
         body()
+    }
+
+    @MainActor func testLiveConversionUsesLearnedWord() {
+        withLiveConversion {
+            // 読み全体がユーザー辞書にあるときは、言語モデルに頼まず前回選んだ語 (ユーザー辞書の先頭) をすぐに表示する
+            Global.dictionary.setEntries(["かんじ": [Word("幹事"), Word("漢字")]])
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+            ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+            ctx.stateMachine.requestLiveConversion(yomi: "か")
+            // ユーザー辞書にない読みは言語モデルの結果を待つ (何もしない採点器なので表示は変わらない)
+            ctx.expect()
+            XCTAssertNil(ctx.stateMachine.liveConversion)
+            ctx.step(printableKeyEventAction(character: "n"), [.composing("かn")])
+            ctx.step(printableKeyEventAction(character: "j"), [.composing("かんj")])
+            ctx.step(printableKeyEventAction(character: "i"), [.composing("かんじ")])
+            ctx.stateMachine.requestLiveConversion(yomi: "かんじ")
+            ctx.expect([.markedText(MarkedText([.markerCompose, .plain("幹事")]))])
+            // Enter で表示どおりに確定する
+            ctx.step(enterAction, [.fixedText("幹事")])
+        }
     }
 
     @MainActor func testLiveConversionOkuriWithoutCandidatesStartsNextComposing() {

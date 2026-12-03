@@ -54,7 +54,7 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 
 ## 並べ替えの評価（eval/）
 
-並べ替えのアルゴリズムを変えるときは、[`eval/`](eval/) で変える前と後の第 1 候補の正解率とレイテンシを比べます。単語登録の案の作り方を変えるときは、同じく `eval/` の `evaluate_suggest` で案の正解率と生成の時間を比べます。準備や使い方、IME 側の対応する場所は [eval/README.md](eval/README.md) にあります。
+並べ替えのアルゴリズムを変えるときは、[`eval/`](eval/) で変える前と後の第 1 候補の正解率とレイテンシを比べます。選んだことのある候補（ユーザー辞書）の扱いを変えるときは `evaluate_learning` で、単語登録の案の作り方を変えるときは `evaluate_suggest` で比べます。準備や使い方、IME 側の対応する場所は [eval/README.md](eval/README.md) にあります。
 
 ## 仕組みのメモ
 
@@ -68,6 +68,7 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 - Hugging Face で配布されている gguf をそのまま使えるように、pre-tokenizer 名は読み込み時に上書きします（gguf は書き換えません）。
 - IME 本体は入力した文字を扱うプロセスなのでネットワークに接続しません。モデルのダウンロードは、次の「辞書とモデルの自動ダウンロード」か、ブラウザで行います。
 - 採点が 50 ms 以内に終わらないときは辞書順で表示します。
+- 前回選んだ候補（ユーザー辞書の先頭の候補）は、標準の SKK と同じく文脈によらず先頭に固定し、2 番目以降だけを並べ替えます。2 番目以降のユーザー辞書の候補には 2.0 を足します。左文脈がないときは、先頭に並ぶユーザー辞書の候補をすべて固定します（`CandidateRanker.protectedCount`）。動的補完は読みの途中で出すので、最後に選んだ候補が今打とうとしている語とは限らず、左文脈があるときは固定しません。ライブ変換も、読み全体がユーザー辞書にあるときは zenz に頼まず、その先頭の語を表示します（`StateMachine.learnedLiveConversion`）。
 
 ### 辞書とモデルの自動ダウンロード
 

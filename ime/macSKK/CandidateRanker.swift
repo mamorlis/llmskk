@@ -128,14 +128,14 @@ struct ContextBuffer: Equatable {
 /**
  * 辞書の候補を、採点器のスコアと辞書順を組み合わせて並べ替える方針。
  *
- * - 先頭の protectedCount 個はそのまま先頭に置く。
+ * - 先頭の protectedCount 個 (``CandidateRanker/protectedCount(_:hasContext:inUserDict:)``) はそのまま先頭に置く。
  * - それ以降の候補のうち先頭 maxCandidates 個だけを採点して並べ替え、残りは辞書順のまま後ろに付ける。
  * - スコア = 対数尤度 + beta × log(1 / (辞書内順位 + 1)) + (ユーザー辞書にあれば userDictBonus)
  */
 struct RerankPolicy: Equatable {
     var beta: Double = 0.5
     var maxCandidates: Int = 20
-    /// ユーザー辞書にある (= 選んだことのある) 候補に足す点。文脈の差がこれより大きければ順位が入れ替わる
+    /// ユーザー辞書にある (= 選んだことのある) 候補のうち、先頭に固定しないものに足す点。文脈の差がこれより大きければ順位が入れ替わる
     var userDictBonus: Double = 2.0
 
     /// 採点対象になる範囲
@@ -152,7 +152,7 @@ struct RerankPolicy: Equatable {
     /**
      * - Parameters:
      *   - items: 辞書順の候補
-     *   - protectedCount: 先頭から何個をユーザー辞書の候補として固定するか
+     *   - protectedCount: 先頭から何個を並べ替えずに固定するか
      *   - scores: ``scoredRange(count:protectedCount:)`` の範囲の候補の対数尤度。長さが合わなければ並べ替えない
      *   - inUserDict: 候補がユーザー辞書にあるか。nil ならどれもないものとして扱う
      */
@@ -179,8 +179,8 @@ struct RerankPolicy: Equatable {
  *
  * 採点器が設定されていないとき、採点が時間内に終わらないとき、候補が 1 つ以下のときは何もしない。
  *
- * ユーザー辞書の候補は、左文脈があるときは加点したうえで他の候補と一緒に並べ替える。
- * 左文脈がないときは言語モデルに判断材料がないので、先頭に並ぶユーザー辞書の候補を学習済みの順序のまま固定する。
+ * 前回選んだ候補 (ユーザー辞書の先頭の候補) は、標準の SKK と同じく文脈によらずいつも先頭に置く。
+ * 先頭に固定する候補は ``protectedCount(_:hasContext:inUserDict:)`` で決める。
  */
 struct CandidateRanker {
     var scorer: (any CandidateScorer)?
@@ -193,8 +193,23 @@ struct CandidateRanker {
     var completionTimeBudget: TimeInterval = 0.1
 
     /**
+     * 変換で並べ替えずに先頭に置く候補の数。候補はユーザー辞書の候補が先に、最後に選んだものから順に並んでいること。
+     *
+     * - 左文脈があるとき: 先頭がユーザー辞書の候補ならその 1 個。ユーザー辞書は最後に選んだ候補が先頭に来るので、
+     *   前回選んだ候補が文脈によらずいつも先頭に出る (標準の SKK と同じく、スペース 1 回で前回と同じ語になる)。
+     *   2 番目以降のユーザー辞書の候補は ``RerankPolicy/userDictBonus`` を足してほかの候補と一緒に並べ替える。
+     * - 左文脈がないとき: 先頭に並ぶユーザー辞書の候補すべて。言語モデルに判断材料がないので、学習済みの順序のまま置く。
+     */
+    static func protectedCount<T>(_ candidates: [T], hasContext: Bool, inUserDict: (T) -> Bool) -> Int {
+        if hasContext {
+            return candidates.first.map(inUserDict) == true ? 1 : 0
+        }
+        return candidates.prefix(while: inUserDict).count
+    }
+
+    /**
      * - Parameters:
-     *   - candidates: 辞書順の候補
+     *   - candidates: 辞書順の候補 (ユーザー辞書の候補が先)
      *   - userDictWords: ユーザー辞書にある表記
      *   - yomi: 読み (送り仮名を含まない)
      *   - okuri: 送り仮名。送りなしのときは nil
@@ -209,7 +224,7 @@ struct CandidateRanker {
             return candidates
         }
         let contextText = context.suffix(contextLength)
-        let protectedCount = contextText.isEmpty ? candidates.prefix { userDictWords.contains($0.word) }.count : 0
+        let protectedCount = Self.protectedCount(candidates, hasContext: !contextText.isEmpty) { userDictWords.contains($0.word) }
         let range = policy.scoredRange(count: candidates.count, protectedCount: protectedCount)
         guard range.count >= 2 else {
             return candidates
@@ -238,6 +253,8 @@ struct CandidateRanker {
      * 辞書から来た候補は読みの五十音順に並んでいて順位に意味がないので、辞書順の事前スコアは使わない。
      *
      * - 左文脈がないときは、先頭に並ぶユーザー辞書の候補を学習済みの順序のまま固定する。
+     * - 左文脈があるときは、変換と違って最後に選んだ候補も固定しない。補完の候補は読みの途中で出すので、最後に選んだ候補が
+     *   今打とうとしている語とは限らないため (初期設定ではユーザー辞書からだけ探すので、固定すると先頭が文脈で変わらなくなる)。
      * - 採点するのは最大 ``RerankPolicy/maxCandidates`` 個。ユーザー辞書の候補を優先し、残りは読みの短い順に選ぶ。
      *   ユーザー辞書の候補には ``RerankPolicy/userDictBonus`` を足す。
      * - 採点しなかった候補は元の順序のまま後ろに付ける。
