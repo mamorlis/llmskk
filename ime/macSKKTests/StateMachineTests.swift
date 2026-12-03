@@ -1863,6 +1863,27 @@ final class StateMachineTests: XCTestCase {
         body()
     }
 
+    @MainActor func testLiveConversionUsesLearnedWord() {
+        withLiveConversion {
+            // 読み全体がユーザー辞書にあるときは、言語モデルに頼まず前回選んだ語 (ユーザー辞書の先頭) をすぐに表示する
+            Global.dictionary.setEntries(["かんじ": [Word("幹事"), Word("漢字")]])
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+            ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+            ctx.stateMachine.requestLiveConversion(yomi: "か")
+            // ユーザー辞書にない読みは言語モデルの結果を待つ (何もしない採点器なので表示は変わらない)
+            ctx.expect()
+            XCTAssertNil(ctx.stateMachine.liveConversion)
+            ctx.step(printableKeyEventAction(character: "n"), [.composing("かn")])
+            ctx.step(printableKeyEventAction(character: "j"), [.composing("かんj")])
+            ctx.step(printableKeyEventAction(character: "i"), [.composing("かんじ")])
+            ctx.stateMachine.requestLiveConversion(yomi: "かんじ")
+            ctx.expect([.markedText(MarkedText([.markerCompose, .plain("幹事")]))])
+            // Enter で表示どおりに確定する
+            ctx.step(enterAction, [.fixedText("幹事")])
+        }
+    }
+
     @MainActor func testLiveConversionOkuriWithoutCandidatesStartsNextComposing() {
         withLiveConversion {
             let ctx = StateMachineTestContext()

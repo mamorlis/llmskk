@@ -2259,6 +2259,8 @@ extension StateMachine {
     /**
      * 読みが変わったときに呼ぶ。ライブ変換が有効なら、裏で読み全体の変換を頼み、結果が届いたら未確定文字列を置き換える。
      *
+     * 読み全体がユーザー辞書にあるときは言語モデルに頼まず、前回選んだ語 (``learnedLiveConversion(yomi:)``) をすぐに表示する。
+     *
      * - Parameter yomi: 今の読み (ひらがな、未確定ローマ字を含まない)。読みの入力中でなければ空文字列
      */
     @MainActor func requestLiveConversion(yomi: String) {
@@ -2276,6 +2278,11 @@ extension StateMachine {
         if liveConversion?.yomi == yomi {
             return
         }
+        if let learned = learnedLiveConversion(yomi: yomi) {
+            liveConversion = (yomi: yomi, text: learned)
+            inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
+            return
+        }
         let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
         Task { @MainActor [weak self] in
             let text = await Self.convertInBackground(scorer: scorer, context: context, yomi: yomi)
@@ -2284,6 +2291,16 @@ extension StateMachine {
             self.liveConversion = (yomi: yomi, text: text)
             self.inputMethodEventSubject.send(.markedText(self.displayTextWithPrediction()))
         }
+    }
+
+    /**
+     * ライブ変換で、読み全体がユーザー辞書にあるときに表示する語。ユーザー辞書の先頭の語 (前回選んだ語) で、なければ nil。
+     *
+     * 変換で前回選んだ候補を先頭に固定する (``CandidateRanker/protectedCount(_:hasContext:inUserDict:)``) のと同じく、
+     * 文脈によらず学習した語を使う。スペースで変換したときの最初の候補と同じになる。
+     */
+    @MainActor func learnedLiveConversion(yomi: String) -> String? {
+        Global.dictionary.refer(yomi.replacing("う゛", with: "ゔ"), option: nil).first?.word
     }
 
     /**
