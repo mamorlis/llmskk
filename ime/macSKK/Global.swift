@@ -75,6 +75,8 @@ import Combine
     static var candidateListDirection = CurrentValueSubject<CandidateListDirection, Never>(.vertical)
     /// ピリオドで補完候補の最初の要素で確定するか
     static var fixedCompletionByPeriod: Bool = true
+    /// 読みの入力中 (▽) に句読点を打ったら、表示どおりに確定してから句読点を入れるか
+    static var fixByPunctuation = false
     /// SKKServから補完候補を検索するか
     static var searchCompletionsSkkserv: Bool = false
     /// qキーでカタカナで確定したときに辞書に保存するか

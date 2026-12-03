@@ -74,6 +74,8 @@ struct UserDefaultsKeys {
     static let dateConversions = "dateConversions"
     // ピリオドで補完候補の最初の要素で確定するか
     static let fixedCompletionByPeriod = "fixedCompletionByPeriod"
+    // 読みの入力中 (▽) に句読点を打ったら、表示どおりに確定してから句読点を入れるか
+    static let fixByPunctuation = "fixByPunctuation"
     // qキーでカタカナで確定した場合に辞書に登録するか
     static let registerKatakana = "registerKatakana"
     // 単語登録中に先頭のスペースを無視するか

@@ -64,6 +64,8 @@ final class StateMachine {
     var liveConversion: (yomi: String, text: String)?
     /// ライブ変換の問い合わせの番号。読みが変わったら古い結果を捨てる
     private var liveConversionGeneration = 0
+    /// 裏で頼んでいる最新のライブ変換。句読点で確定するとき (``Global/fixByPunctuation``) に結果を待つのに使う
+    private var pendingLiveConversion: LiveConversionRequest?
     /// 単語登録の案 (``UnknownWordSuggestion``) の問い合わせの番号。新しく単語登録に入ったら古い結果を捨てる
     private var registerSuggestionGeneration = 0
     /// 予測入力の候補 (確定した文の続き。``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
@@ -894,8 +896,13 @@ final class StateMachine {
                         completion: true,
                     )
                 }
-                // 補完候補が変換候補であり、fixedCompletionByPeriodが有効で、ピリオドキーが入力された場合先頭の補完候補で確定する
-                if input == "." && !event.modifierFlags.contains(.shift) && Global.fixedCompletionByPeriod {
+                // 補完候補が変換候補であり、fixedCompletionByPeriodが有効で、ピリオドキーが入力された場合先頭の補完候補で確定する。
+                // ただしライブ変換中は▽にライブ変換の結果を出していて補完候補は見えないので、補完候補では確定しない
+                // (表示と違う語が確定してしまう)。句読点で確定する設定でピリオドキーが句読点になるときも、
+                // そちら (表示どおりに確定して句読点を入れる) を優先する
+                if input == "." && !event.modifierFlags.contains(.shift) && Global.fixedCompletionByPeriod
+                    && !usesLiveConversion(composing: composing, specialState: specialState)
+                    && !(composing.cursor == nil && typesFixingPunctuation(romaji: romaji, input: input)) {
                     let selecting = completionSelecting(candidateIndex: 0)
                     addWordToUserDict(yomi: original.midashi,  okuri: nil, candidate: candidate)
                     state.inputMethod = .normal
@@ -1427,6 +1434,9 @@ final class StateMachine {
                                                                       okuri: [ruleOkuri],
                                                                       romaji: "")
                                 return handleComposingStartConvert(action, composing: convertComposing, specialState: specialState)
+                            }
+                            if fixComposingByPunctuation(moji, composing: composing, specialState: specialState) {
+                                return true
                             }
                             state.inputMethod = .composing(composing.appendText(moji).resetRomaji().with(isShift: true))
                         } else {
@@ -2256,6 +2266,91 @@ extension StateMachine {
         }
     }
 
+    /// ライブ変換1回に使える秒数。句読点で確定するときに結果を待つ上限にも使う
+    static let liveConversionTimeLimit: TimeInterval = 0.3
+
+    /**
+     * この▽の入力にライブ変換を使うか。結果が届く前 (まだかなで表示しているとき) も含む。
+     *
+     * ライブ変換中は▽にライブ変換の結果を出すので、動的補完の先頭の候補は▽の後ろに薄く出さない (``displayTextWithPrediction()``)。
+     * 単語登録中、カーソルを動かしているとき、ひらがな以外ではライブ変換を使わない。
+     */
+    @MainActor private func usesLiveConversion(composing: ComposingState, specialState: SpecialState?) -> Bool {
+        Global.liveConversion && Global.candidateRanker.scorer != nil && state.inputMode == .hiragana && specialState == nil
+            && composing.isShift && composing.cursor == nil && composing.fixedWorkaroundText == nil
+    }
+
+    /// 句読点で確定する設定 (``Global/fixByPunctuation``) で、確定のきっかけにする句読点 (ローマ字かな変換の結果)
+    static let fixingPunctuations: Set<String> = ["、", "。", "，", "．"]
+
+    /// 句読点で確定する設定のとき、未確定ローマ字のあとにこのキーを打つと句読点になるか
+    @MainActor private func typesFixingPunctuation(romaji: String, input: String) -> Bool {
+        guard Global.fixByPunctuation,
+              let kana = Global.kanaRule.convert(romaji + input, punctuation: Global.punctuation).kakutei?.kana else {
+            return false
+        }
+        return Self.fixingPunctuations.contains(kana)
+    }
+
+    /**
+     * 句読点で確定する設定 (``Global/fixByPunctuation``) のとき、読みの入力中 (▽) に句読点を打ったら、
+     * ▽の表示どおりに確定してから句読点を入れる (「▽あめがふった」で「。」を打つと、ライブ変換の表示なら「雨が降った。」を確定)。
+     *
+     * 確定のしかたは Enter と同じで、ユーザー辞書には登録しない。未確定ローマ字は捨てる (「n」は句読点を打った時点で「ん」になっている)。
+     * 送り仮名の入力中、カーソルを動かしているとき、読みが空のときは何もしない (これまでどおり句読点を読みに付ける)。
+     *
+     * - Parameters:
+     *   - moji: 打ったキーのローマ字かな変換の結果
+     *   - composing: 句読点を付ける前の状態
+     * - Returns: 確定したら true
+     */
+    @MainActor private func fixComposingByPunctuation(_ moji: Romaji.Moji, composing: ComposingState, specialState: SpecialState?) -> Bool {
+        guard Global.fixByPunctuation, Self.fixingPunctuations.contains(moji.kana), composing.isShift,
+              composing.okuri == nil, composing.cursor == nil, !composing.text.isEmpty else {
+            return false
+        }
+        // 単語登録中はライブ変換の結果を表示していないので、かなのまま確定する (``displayTextWithPrediction()``)
+        let live = specialState == nil ? liveConversionTextForFix(composing: composing) : nil
+        let shown = live ?? composing.string(for: state.inputMode, kanaRule: nil)
+        liveConversion = nil
+        state.inputMethod = .normal
+        addFixedText(shown + moji.string(for: state.inputMode))
+        return true
+    }
+
+    /**
+     * 句読点で確定するときのライブ変換の表示。今の読み全体の結果がまだ届いていなければ、少しだけ待つ。
+     *
+     * 句読点は読みに続けて打つので、Enter のように表示を見てから押すとは限らない。結果が届く前に確定すると
+     * かなのまま (前の読みの結果 + 続きのかな) になってしまうので、裏で頼んでいる変換の結果を待つ。
+     * 今の読みでまだ頼んでいなければ (「n」が句読点で「ん」になったときなど) その場で変換する。
+     * どちらも ``liveConversionTimeLimit`` までに届かなければ、今の表示 (``liveConversionText(composing:)``) のまま確定する。
+     */
+    @MainActor private func liveConversionTextForFix(composing: ComposingState) -> String? {
+        let shown = liveConversionText(composing: composing)
+        let yomi = composing.text.joined()
+        guard Global.liveConversion, state.inputMode == .hiragana, composing.isShift, composing.cursor == nil,
+              composing.fixedWorkaroundText == nil, liveConversion?.yomi != yomi,
+              let scorer = Global.candidateRanker.scorer else {
+            return shown
+        }
+        if let learned = learnedLiveConversion(yomi: yomi) {
+            return learned
+        }
+        let deadline = Date(timeIntervalSinceNow: Self.liveConversionTimeLimit)
+        let text: String?
+        if let pending = pendingLiveConversion, pending.yomi == yomi {
+            text = pending.wait(until: deadline)
+        } else {
+            let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
+            text = scorer.convert(context: context, yomi: yomi, deadline: deadline)
+        }
+        if text == nil {
+            logger.info("句読点で確定する前にライブ変換が間に合いませんでした")
+        }
+        return text ?? shown
+    }
+
     /**
      * 読みが変わったときに呼ぶ。ライブ変換が有効なら、裏で読み全体の変換を頼み、結果が届いたら未確定文字列を置き換える。
      *
@@ -2273,6 +2368,7 @@ extension StateMachine {
         guard Global.liveConversion, !yomi.isEmpty, state.inputMode == .hiragana,
               let scorer = Global.candidateRanker.scorer else {
             liveConversion = nil
+            pendingLiveConversion = nil
             return
         }
         if liveConversion?.yomi == yomi {
@@ -2284,8 +2380,12 @@ extension StateMachine {
             return
         }
         let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
+        let request = LiveConversionRequest(yomi: yomi)
+        pendingLiveConversion = request
+        // メインスレッドが句読点での確定で結果を待っていても進むよう、Task を待たずにすぐ頼む
+        Self.convertInBackground(scorer: scorer, context: context, request: request)
         Task { @MainActor [weak self] in
-            let text = await Self.convertInBackground(scorer: scorer, context: context, yomi: yomi)
+            let text = await request.value()
             guard let self, generation == self.liveConversionGeneration, let text else { return }
             guard case .composing(let composing) = self.state.inputMethod, composing.text.joined() == yomi else { return }
             self.liveConversion = (yomi: yomi, text: text)
@@ -2352,12 +2452,12 @@ extension StateMachine {
         }
     }
 
-    /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する
-    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, yomi: String) async -> String? {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: 0.3)))
-            }
+    /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する。
+    /// 結果は ``LiveConversionRequest`` に入れる (非同期でも、句読点で確定するときは同期的にも待てる)
+    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, request: LiveConversionRequest) {
+        let timeLimit = liveConversionTimeLimit
+        DispatchQueue.global(qos: .userInitiated).async {
+            request.finish(scorer.convert(context: context, yomi: request.yomi, deadline: Date(timeIntervalSinceNow: timeLimit)))
         }
     }
 }
@@ -2586,5 +2686,61 @@ extension StateMachine: CompletionStateProtocol {
             return composing.yomi(for: .hiragana, kanaRule: Global.kanaRule)
         }
         return nil
+    }
+}
+
+/// 裏で頼んでいるライブ変換の結果の入れ物。
+/// 結果が届いたら未確定文字列を置き換えるために非同期で待つほか、句読点で確定するときはメインスレッドから同期的にも待てる
+final class LiveConversionRequest: @unchecked Sendable {
+    /// 変換する読み (ひらがな)
+    let yomi: String
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var finished = false
+    private var text: String?
+    private var waiters: [CheckedContinuation<String?, Never>] = []
+
+    init(yomi: String) {
+        self.yomi = yomi
+    }
+
+    /// 変換が終わったときに呼ぶ。変換できなかったときは nil
+    func finish(_ text: String?) {
+        let pending: [CheckedContinuation<String?, Never>] = lock.withLock {
+            self.text = text
+            self.finished = true
+            let pending = self.waiters
+            self.waiters = []
+            return pending
+        }
+        semaphore.signal()
+        for waiter in pending {
+            waiter.resume(returning: text)
+        }
+    }
+
+    /// 変換が終わるまで (スレッドを止めずに) 待って結果を返す。変換できなかったときは nil
+    func value() async -> String? {
+        await withCheckedContinuation { continuation in
+            let result: (finished: Bool, text: String?) = lock.withLock {
+                if !self.finished {
+                    self.waiters.append(continuation)
+                }
+                return (self.finished, self.text)
+            }
+            if result.finished {
+                continuation.resume(returning: result.text)
+            }
+        }
+    }
+
+    /// 変換が終わるまで待って結果を返す。deadline までに終わらなかったときや変換できなかったときは nil
+    func wait(until deadline: Date) -> String? {
+        guard semaphore.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .success else {
+            return nil
+        }
+        // 何度待ってもすぐ返るように戻しておく
+        semaphore.signal()
+        return lock.withLock { text }
     }
 }

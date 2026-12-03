@@ -287,6 +287,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var selectingSpace: SelectingSpace
     @Published var period: Punctuation.Period
     @Published var comma: Punctuation.Comma
+    /// 読みの入力中 (▽) に句読点を打ったら、表示どおりに確定してから句読点を入れるか
+    @Published var fixByPunctuation: Bool
     /// プライベートモード時に変換候補にユーザー辞書を無視するかどうか
     @Published var ignoreUserDictInPrivateMode: Bool
     /// 入力モードのモーダルを表示するかどうか
@@ -429,6 +431,7 @@ final class SettingsViewModel: ObservableObject {
         selectingSpace = SelectingSpace(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.selectingSpace)) ?? SelectingSpace.default
         comma = Punctuation.Comma(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
         period = Punctuation.Period(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
+        fixByPunctuation = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixByPunctuation)
         ignoreUserDictInPrivateMode = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreUserDictInPrivateMode)
         showInputIconModal = UserDefaults.app.bool(forKey: UserDefaultsKeys.showInputModePanel)
         showMarkedTextMarker = UserDefaults.app.bool(forKey: UserDefaultsKeys.showsMarkedTextMarker)
@@ -464,6 +467,7 @@ final class SettingsViewModel: ObservableObject {
         Global.selectingBackspace = selectingBackspace
         Global.selectingSpace = selectingSpace
         Global.punctuation = Punctuation(comma: comma, period: period)
+        Global.fixByPunctuation = fixByPunctuation
         Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
         Global.candidateListDirection.send(candidateListDirection)
         Global.findCompletionFromAllDicts = findCompletionFromAllDicts
@@ -886,6 +890,12 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(punctuation.rawValue, forKey: UserDefaultsKeys.punctuation)
         }.store(in: &cancellables)
 
+        $fixByPunctuation.dropFirst().sink { fixByPunctuation in
+            UserDefaults.app.set(fixByPunctuation, forKey: UserDefaultsKeys.fixByPunctuation)
+            Global.fixByPunctuation = fixByPunctuation
+            logger.log("句読点で確定する設定を\(fixByPunctuation ? "有効" : "無効", privacy: .public)に変更しました")
+        }.store(in: &cancellables)
+
         $ignoreUserDictInPrivateMode.dropFirst().sink { ignoreUserDictInPrivateMode in
             logger.log("プライベートモードでユーザー辞書を \(ignoreUserDictInPrivateMode ? "参照しない" : "参照する", privacy: .public) に変更しました")
             Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
@@ -1279,6 +1289,8 @@ final class SettingsViewModel: ObservableObject {
                 self.comma = comma
                 self.period = period
             }
+        case UserDefaultsKeys.fixByPunctuation:
+            fixByPunctuation = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.candidateListDirection:
             if let candidateListDirection = CandidateListDirection(rawValue: UserDefaults.app.integer(forKey: key)) {
                 self.candidateListDirection = candidateListDirection
@@ -1433,6 +1445,7 @@ final class SettingsViewModel: ObservableObject {
         selectingSpace = SelectingSpace.default
         comma = Punctuation.default.comma
         period = Punctuation.default.period
+        fixByPunctuation = false
         ignoreUserDictInPrivateMode = false
         showInputIconModal = true
         showMarkedTextMarker = true

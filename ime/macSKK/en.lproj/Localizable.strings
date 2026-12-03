@@ -98,6 +98,8 @@
 "24 Hours" = "24 Hours";
 "Behavior of Comma" = "Behavior of Comma";
 "Behavior of Period" = "Behavior of Period";
+"Confirm by punctuation" = "Confirm by punctuation";
+"FixByPunctuationDescription" = "Typing punctuation (、。，．) while entering a reading (▽) commits what is shown and then inserts the punctuation. If the Live Conversion result has not arrived yet, waits briefly for it. While on, this takes precedence over \"Confirm the first completion by period\".";
 "Candidates font size" = "Candidates font size";
 "Annotation font size" = "Annotation font size";
 "FontSizeDefault" = "(Default)";
