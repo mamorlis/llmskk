@@ -2368,8 +2368,10 @@ extension StateMachine {
         let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
         let request = LiveConversionRequest(yomi: yomi)
         pendingLiveConversion = request
+        // メインスレッドが句読点での確定で結果を待っていても進むよう、Task を待たずにすぐ頼む
+        Self.convertInBackground(scorer: scorer, context: context, request: request)
         Task { @MainActor [weak self] in
-            let text = await Self.convertInBackground(scorer: scorer, context: context, request: request)
+            let text = await request.value()
             guard let self, generation == self.liveConversionGeneration, let text else { return }
             guard case .composing(let composing) = self.state.inputMethod, composing.text.joined() == yomi else { return }
             self.liveConversion = (yomi: yomi, text: text)
@@ -2437,15 +2439,11 @@ extension StateMachine {
     }
 
     /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する。
-    /// 結果は句読点で確定するときにも待てるよう、``LiveConversionRequest`` にも入れる
-    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, request: LiveConversionRequest) async -> String? {
+    /// 結果は ``LiveConversionRequest`` に入れる (非同期でも、句読点で確定するときは同期的にも待てる)
+    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, request: LiveConversionRequest) {
         let timeLimit = liveConversionTimeLimit
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let text = scorer.convert(context: context, yomi: request.yomi, deadline: Date(timeIntervalSinceNow: timeLimit))
-                request.finish(text)
-                continuation.resume(returning: text)
-            }
+        DispatchQueue.global(qos: .userInitiated).async {
+            request.finish(scorer.convert(context: context, yomi: request.yomi, deadline: Date(timeIntervalSinceNow: timeLimit)))
         }
     }
 }
@@ -2677,13 +2675,16 @@ extension StateMachine: CompletionStateProtocol {
     }
 }
 
-/// 裏で頼んでいるライブ変換の結果の入れ物。句読点で確定するときに、メインスレッドから結果が届くまで待てるようにする
+/// 裏で頼んでいるライブ変換の結果の入れ物。
+/// 結果が届いたら未確定文字列を置き換えるために非同期で待つほか、句読点で確定するときはメインスレッドから同期的にも待てる
 final class LiveConversionRequest: @unchecked Sendable {
     /// 変換する読み (ひらがな)
     let yomi: String
     private let semaphore = DispatchSemaphore(value: 0)
     private let lock = NSLock()
+    private var finished = false
     private var text: String?
+    private var waiters: [CheckedContinuation<String?, Never>] = []
 
     init(yomi: String) {
         self.yomi = yomi
@@ -2691,8 +2692,32 @@ final class LiveConversionRequest: @unchecked Sendable {
 
     /// 変換が終わったときに呼ぶ。変換できなかったときは nil
     func finish(_ text: String?) {
-        lock.withLock { self.text = text }
+        let pending: [CheckedContinuation<String?, Never>] = lock.withLock {
+            self.text = text
+            self.finished = true
+            let pending = self.waiters
+            self.waiters = []
+            return pending
+        }
         semaphore.signal()
+        for waiter in pending {
+            waiter.resume(returning: text)
+        }
+    }
+
+    /// 変換が終わるまで (スレッドを止めずに) 待って結果を返す。変換できなかったときは nil
+    func value() async -> String? {
+        await withCheckedContinuation { continuation in
+            let result: (finished: Bool, text: String?) = lock.withLock {
+                if !self.finished {
+                    self.waiters.append(continuation)
+                }
+                return (self.finished, self.text)
+            }
+            if result.finished {
+                continuation.resume(returning: result.text)
+            }
+        }
     }
 
     /// 変換が終わるまで待って結果を返す。deadline までに終わらなかったときや変換できなかったときは nil
