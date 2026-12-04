@@ -248,6 +248,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,
             UserDefaultsKeys.showInputModePanel: true,
             UserDefaultsKeys.showsMarkedTextMarker: true,
+            // macSKK と同じく、未確定のローマ字は半角で出す
+            UserDefaultsKeys.showRomajiInFullWidth: false,
             UserDefaultsKeys.candidateListDirection: CandidateListDirection.vertical.rawValue,
             UserDefaultsKeys.dateConversions: [
                 "yomis": [

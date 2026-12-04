@@ -88,6 +88,9 @@ final class StateMachine {
     static let nextWordMarkedTextBundleIdentifiers: Set<String> = ["com.apple.Terminal"]
     /// 予測入力の未確定文字列 (薄い先頭候補か、選んでいる候補) を出しているか
     private var nextWordMarkedTextShown = false
+    /// 未確定のローマ字を全角で表示するか。キーを受けるたびに ``Global/showRomajiInFullWidth`` の設定を写す
+    /// (Globalはメインスレッド専用なので、メインスレッド以外からも呼ばれる表示の処理ではこちらを見る)
+    private var romajiInFullWidth = false
     /// completionがセットされた日時。一定時間経過後に確定キーが押されたら確定とみなすために使用する
     var completionSetAt: Date? = nil
 
@@ -128,6 +131,7 @@ final class StateMachine {
     /// `Action`をハンドルした場合には`true`、しなかった場合は`false`を返す
     @MainActor func handle(_ action: Action) -> Bool {
         nextWordGeneration += 1
+        romajiInFullWidth = Global.showRomajiInFullWidth
         if Global.predictNextWords {
             logger.info("キー: \(String(describing: action.keyBind), privacy: .public) 予測入力の候補 \(self.nextWords.count) 個")
         }
@@ -211,7 +215,7 @@ final class StateMachine {
                 state.inputMode = .katakana
                 inputMethodEventSubject.send(.modeChanged(.katakana))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 } else if enableMarkedTextWorkaround {
                     // 確定文字を未確定文字列として入力するワークアラウンド
                     state.inputMethod = .composing(
@@ -223,7 +227,7 @@ final class StateMachine {
                 state.inputMode = .hiragana
                 inputMethodEventSubject.send(.modeChanged(.hiragana))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 } else if enableMarkedTextWorkaround {
                     // 確定文字を未確定文字列として入力するワークアラウンド
                     state.inputMethod = .composing(
@@ -240,14 +244,14 @@ final class StateMachine {
                 state.inputMode = .hankaku
                 inputMethodEventSubject.send(.modeChanged(.hankaku))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 }
                 return true
             case .hankaku:
                 state.inputMode = .hiragana
                 inputMethodEventSubject.send(.modeChanged(.hiragana))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 }
                 return true
             default:
@@ -259,7 +263,7 @@ final class StateMachine {
                 state.inputMode = .direct
                 inputMethodEventSubject.send(.modeChanged(.direct))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 } else if enableMarkedTextWorkaround {
                     // 確定文字を未確定文字列として入力するワークアラウンド
                     state.inputMethod = .composing(
@@ -280,7 +284,7 @@ final class StateMachine {
                 state.inputMode = .direct
                 inputMethodEventSubject.send(.modeChanged(.direct))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 } else if enableMarkedTextWorkaround {
                     // 確定文字を未確定文字列として入力するワークアラウンド
                     state.inputMethod = .composing(
@@ -292,7 +296,7 @@ final class StateMachine {
                 state.inputMode = .hiragana
                 inputMethodEventSubject.send(.modeChanged(.hiragana))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 } else if enableMarkedTextWorkaround {
                     // 確定文字を未確定文字列として入力するワークアラウンド
                     state.inputMethod = .composing(
@@ -307,7 +311,7 @@ final class StateMachine {
                 state.inputMode = .eisu
                 inputMethodEventSubject.send(.modeChanged(.eisu))
                 if specialState != nil {
-                    inputMethodEventSubject.send(.markedText(state.displayText()))
+                    inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 }
                 return true
             case .eisu, .direct:
@@ -319,7 +323,7 @@ final class StateMachine {
                 state.inputMethod = .composing(ComposingState(isShift: true, text: [], okuri: nil, romaji: "", prevMode: state.inputMode))
                 state.inputMode = .direct
                 inputMethodEventSubject.send(.modeChanged(.direct))
-                inputMethodEventSubject.send(.markedText(state.displayText()))
+                inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 return true
             case .eisu, .direct:
                 break
@@ -329,7 +333,7 @@ final class StateMachine {
                 state.inputMethod = .composing(ComposingState(isShift: true, text: [], okuri: nil, romaji: "", prevMode: state.inputMode))
                 state.inputMode = .direct
                 inputMethodEventSubject.send(.modeChanged(.direct))
-                inputMethodEventSubject.send(.markedText(state.displayText()))
+                inputMethodEventSubject.send(.markedText(currentDisplayText()))
                 return true
             }
             break
@@ -769,7 +773,7 @@ final class StateMachine {
             state.inputMode = prev.mode
             inputMethodEventSubject.send(.modeChanged(prev.mode))
         }
-        inputMethodEventSubject.send(.undoFixedText(state.displayText(), replacementRange: range))
+        inputMethodEventSubject.send(.undoFixedText(currentDisplayText(), replacementRange: range))
         self.lastFix = nil
         updateCandidates(selecting: selecting)
     }
@@ -2024,6 +2028,12 @@ final class StateMachine {
         }
     }
 
+    /// 今の状態の未確定文字列 (``IMEState/displayText(romajiInFullWidth:)``)。
+    /// 「未確定のローマ字を全角で表示する」 (``Global/showRomajiInFullWidth``) の設定を反映する
+    private func currentDisplayText() -> MarkedText {
+        state.displayText(romajiInFullWidth: romajiInFullWidth)
+    }
+
     /**
      * 現在のMarkedText状態をinputMethodEventSubject.sendする
      *
@@ -2638,16 +2648,16 @@ extension StateMachine: CompletionStateProtocol {
      * 未確定文字列に、動的補完の先頭の候補を薄い色で付け足したもの。
      *
      * 読みの入力中 (送り仮名なし、カーソルが末尾) で、表示中の補完候補が変換候補で、
-     * その先頭の候補の読みが今の読みで始まるときだけ付け足す。それ以外は ``State/displayText()`` と同じ。
+     * その先頭の候補の読みが今の読みで始まるときだけ付け足す。それ以外は ``currentDisplayText()`` と同じ。
      */
     func displayTextWithPrediction() -> MarkedText {
         if state.specialState == nil, case .composing(let composing) = state.inputMethod,
            let live = liveConversionText(composing: composing) {
             // 送り仮名の入力中は、読みの部分だけライブ変換の結果にして、送り仮名は通常と同じく "*" の後ろに出す
             let okuriText = composing.okuri.map { "*" + $0.map { $0.string(for: state.inputMode) }.joined() } ?? ""
-            return MarkedText([.markerCompose, .plain(live + okuriText + composing.romaji)])
+            return MarkedText([.markerCompose, .plain(live + okuriText + composing.romajiDisplayText(for: state.inputMode, fullWidth: romajiInFullWidth))])
         }
-        let text = state.displayText()
+        let text = currentDisplayText()
         if case .register(let registerState, _) = state.specialState, case .normal = state.inputMethod,
            registerState.text.isEmpty, let suggestion = registerState.suggestion {
             // 単語登録の案は登録欄が空のあいだだけ、カーソルの後ろに薄く出す

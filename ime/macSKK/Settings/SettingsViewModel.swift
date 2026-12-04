@@ -297,6 +297,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var showInputIconModal: Bool
     /// ▽と▼を表示するか
     @Published var showMarkedTextMarker: Bool
+    /// 未確定のローマ字 (かなになる前の "k" など) を全角で表示するか
+    @Published var showRomajiInFullWidth: Bool
     /// 変換候補リストの表示方向
     @Published var candidateListDirection: CandidateListDirection
     /// 日時変換の読みリスト
@@ -438,6 +440,7 @@ final class SettingsViewModel: ObservableObject {
         ignoreUserDictInPrivateMode = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreUserDictInPrivateMode)
         showInputIconModal = UserDefaults.app.bool(forKey: UserDefaultsKeys.showInputModePanel)
         showMarkedTextMarker = UserDefaults.app.bool(forKey: UserDefaultsKeys.showsMarkedTextMarker)
+        showRomajiInFullWidth = UserDefaults.app.bool(forKey: UserDefaultsKeys.showRomajiInFullWidth)
         candidateListDirection = CandidateListDirection(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.candidateListDirection)) ?? .vertical
         (dateYomis, dateConversions) = Self.loadDateConversions()
         selectedKanaRule = UserDefaults.app.string(forKey: UserDefaultsKeys.kanaRule) ?? ""
@@ -486,6 +489,7 @@ final class SettingsViewModel: ObservableObject {
         Global.displayCandidateCount = displayCandidateCount
         Global.inputModePanel.updateColorSets(inputModeColorSets)
         Global.showMarkedTextMarker = showMarkedTextMarker
+        Global.showRomajiInFullWidth = showRomajiInFullWidth
         Global.completionConfirmationTimeLimit = Double(completionConfirmationTimeLimit) / 1000
         Global.skkservAutoDisableThreshold = skkservAutoDisableThreshold
 
@@ -923,6 +927,12 @@ final class SettingsViewModel: ObservableObject {
             Global.showMarkedTextMarker = showMarkedTextMarker
         }.store(in: &cancellables)
 
+        $showRomajiInFullWidth.dropFirst().sink { showRomajiInFullWidth in
+            UserDefaults.app.set(showRomajiInFullWidth, forKey: UserDefaultsKeys.showRomajiInFullWidth)
+            Global.showRomajiInFullWidth = showRomajiInFullWidth
+            logger.log("未確定のローマ字を\(showRomajiInFullWidth ? "全角" : "半角", privacy: .public)で表示するように変更しました")
+        }.store(in: &cancellables)
+
         $candidateListDirection.dropFirst().sink { candidateListDirection in
             UserDefaults.app.set(candidateListDirection.rawValue, forKey: UserDefaultsKeys.candidateListDirection)
             logger.log("変換候補リストを\(candidateListDirection == .vertical ? "縦" : "横", privacy: .public)で表示するように変更しました")
@@ -1309,6 +1319,8 @@ final class SettingsViewModel: ObservableObject {
             }
         case UserDefaultsKeys.showsMarkedTextMarker:
             showMarkedTextMarker = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.showRomajiInFullWidth:
+            showRomajiInFullWidth = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.showInputModePanel:
             showInputIconModal = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.inputModePanel:
@@ -1462,6 +1474,7 @@ final class SettingsViewModel: ObservableObject {
         ignoreUserDictInPrivateMode = false
         showInputIconModal = true
         showMarkedTextMarker = true
+        showRomajiInFullWidth = false
         candidateListDirection = .vertical
         dateYomis = [
             DateConversion.Yomi(yomi: "today", relative: .now),
