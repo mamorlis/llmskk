@@ -280,6 +280,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var showCompletion: Bool
     /// 変換候補の補完を表示するかどうか。例えば "ほか" まで入力したときに "補完" と表示するか
     @Published var showCandidateForCompletion: Bool
+    /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
+    @Published var showInlinePrediction: Bool
     /// ピリオドで補完候補の最初の要素で確定するか
     @Published var fixedCompletionByPeriod: Bool
     @Published var systemDict: SystemDict.Kind
@@ -422,6 +424,7 @@ final class SettingsViewModel: ObservableObject {
         enterNewLine = UserDefaults.app.bool(forKey: UserDefaultsKeys.enterNewLine)
         showCompletion = UserDefaults.app.bool(forKey: UserDefaultsKeys.showCompletion)
         showCandidateForCompletion = UserDefaults.app.bool(forKey: UserDefaultsKeys.showCandidateForCompletion)
+        showInlinePrediction = UserDefaults.app.bool(forKey: UserDefaultsKeys.showInlinePrediction)
         fixedCompletionByPeriod = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixedCompletionByPeriod)
         registerKatakana = UserDefaults.app.bool(forKey: UserDefaultsKeys.registerKatakana)
         ignoreLeadingSpacesWhenRegistering = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering)
@@ -462,6 +465,7 @@ final class SettingsViewModel: ObservableObject {
         Global.enterNewLine = enterNewLine
         Global.showCompletion = showCompletion
         Global.showCandidateForCompletion = showCandidateForCompletion
+        Global.showInlinePrediction = showInlinePrediction
         Global.fixedCompletionByPeriod = fixedCompletionByPeriod
         Global.systemDict = systemDict
         Global.selectingBackspace = selectingBackspace
@@ -857,6 +861,12 @@ final class SettingsViewModel: ObservableObject {
             logger.log("変換候補を補完候補として表示を\(showCandidateForCompletion ? "表示" : "非表示", privacy: .public)に変更しました")
             UserDefaults.app.set(showCandidateForCompletion, forKey: UserDefaultsKeys.showCandidateForCompletion)
             Global.showCandidateForCompletion = showCandidateForCompletion
+        }.store(in: &cancellables)
+
+        $showInlinePrediction.dropFirst().sink { showInlinePrediction in
+            UserDefaults.app.set(showInlinePrediction, forKey: UserDefaultsKeys.showInlinePrediction)
+            Global.showInlinePrediction = showInlinePrediction
+            logger.log("動的補完の先頭の候補を読みの後ろに薄く表示するかを\(showInlinePrediction)に変更しました")
         }.store(in: &cancellables)
 
         $fixedCompletionByPeriod.dropFirst().sink { fixedCompletionByPeriod in
@@ -1255,6 +1265,8 @@ final class SettingsViewModel: ObservableObject {
             showCompletion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.showCandidateForCompletion:
             showCandidateForCompletion = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.showInlinePrediction:
+            showInlinePrediction = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.fixedCompletionByPeriod:
             fixedCompletionByPeriod = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.findCompletionFromAllDicts:
@@ -1435,6 +1447,7 @@ final class SettingsViewModel: ObservableObject {
         enterNewLine = false
         showCompletion = true
         showCandidateForCompletion = true
+        showInlinePrediction = false
         fixedCompletionByPeriod = true
         registerKatakana = false
         ignoreLeadingSpacesWhenRegistering = true
