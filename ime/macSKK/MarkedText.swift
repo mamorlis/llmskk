@@ -82,20 +82,25 @@ struct MarkedText: Equatable {
         return result
     }
 
-    func cursorRange(_ showMarker: Bool) -> NSRange? {
+    /**
+     * setMarkedTextのselectionRangeに渡すカーソル位置。未確定文字列の先頭からのUTF-16でのオフセットで返す。
+     *
+     * ``Element/cursor`` がないときは末尾 (``attributedString(_:)`` がカーソルを置くのと同じ位置) を返す。
+     * macOS標準の日本語入力と同じく、NSNotFoundは渡さずいつも未確定文字列の中の位置を渡す
+     * (Geminiのアプリで、キーを打つたびに入力欄の文字が下にずれた件の対策)。
+     */
+    func cursorRange(_ showMarker: Bool) -> NSRange {
         var location: Int = 0
         for element in elements {
             switch element {
             case .markerSelect, .markerCompose:
                 if showMarker { location += 1 }
-            case .plain(let string):
-                location += string.count
-            case .emphasized(let string), .prediction(let string):
-                location += string.count
+            case .plain(let string), .emphasized(let string), .prediction(let string):
+                location += string.utf16.count
             case .cursor:
                 return NSRange(location: location, length: 0)
             }
         }
-        return nil
+        return NSRange(location: location, length: 0)
     }
 }

@@ -4514,11 +4514,11 @@ fileprivate extension InputMethodEvent {
             textInput.insertText(text, replacementRange: notFoundRange)
         case .markedText(let markedText):
             textInput.setMarkedText(Self.string(of: markedText),
-                                    selectionRange: notFoundRange,
+                                    selectionRange: markedText.cursorRange(Global.showMarkedTextMarker),
                                     replacementRange: notFoundRange)
         case .undoFixedText(let markedText, let replacementRange):
             textInput.setMarkedText(Self.string(of: markedText),
-                                    selectionRange: notFoundRange,
+                                    selectionRange: markedText.cursorRange(Global.showMarkedTextMarker),
                                     replacementRange: replacementRange)
         case .modeChanged:
             break

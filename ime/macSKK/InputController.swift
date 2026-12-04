@@ -98,7 +98,7 @@ class InputController: IMKInputController {
                         // AquaSKKと同様に、非確定文字列に確定予定文字列を先に表示する
                         textInput.setMarkedText(
                             text,
-                            selectionRange: NSRange(location: text.count, length: 0),
+                            selectionRange: NSRange(location: text.utf16.count, length: 0),
                             replacementRange: Self.notFoundRange)
                     }
                     textInput.insertText(text, replacementRange: Self.notFoundRange)
@@ -110,12 +110,13 @@ class InputController: IMKInputController {
                         showMarker = Global.showMarkedTextMarker
                     }
                     let attributedText = markedText.attributedString(showMarker)
-                    let cursorRange: NSRange = markedText.cursorRange(showMarker) ?? Self.notFoundRange
+                    let cursorRange = markedText.cursorRange(showMarker)
                     // Thingsのメモ欄などで最初の一文字をShift押しながら入力すると "▽あ" が直接入力されてしまうことがあるのを回避するワークグラウンド
                     if case .markerCompose = markedText.elements.first, markedText.elements.count == 2,
                        case let .plain(text) = markedText.elements[1], text.count == 1 {
-                        textInput.setMarkedText(NSAttributedString(MarkedText([.markerCompose]).attributedString(showMarker)),
-                                                selectionRange: cursorRange,
+                        let marker = MarkedText([.markerCompose])
+                        textInput.setMarkedText(NSAttributedString(marker.attributedString(showMarker)),
+                                                selectionRange: marker.cursorRange(showMarker),
                                                 replacementRange: Self.notFoundRange)
                     }
                     textInput.setMarkedText(NSAttributedString(attributedText), selectionRange: cursorRange, replacementRange: Self.notFoundRange)
@@ -126,7 +127,7 @@ class InputController: IMKInputController {
                     // 同じキー処理の中で範囲を指定しないsetMarkedTextを続けて呼んではいけない
                     let showMarker = Global.showMarkedTextMarker
                     textInput.setMarkedText(NSAttributedString(markedText.attributedString(showMarker)),
-                                            selectionRange: markedText.cursorRange(showMarker) ?? Self.notFoundRange,
+                                            selectionRange: markedText.cursorRange(showMarker),
                                             replacementRange: replacementRange)
                 case .modeChanged(let inputMode):
                     // KittyやAlacrittyなど、q/lによるモード切り替えでq/lが入力されたり、C-jで改行が入力されるのを回避するワークアラウンド
