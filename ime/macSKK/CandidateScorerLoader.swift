@@ -14,8 +14,15 @@ enum CandidateScorerStatus: Equatable {
     case ready(String)
     /// モデルのファイルが見つからない
     case modelNotFound
+    /// モデルのファイルはあるが、採点サービスから読めない (Team なしで署名した開発版など)
+    case modelUnreadable
     /// 読み込みに失敗した
     case failed
+
+    /// 採点サービスが返した読み込みの失敗の理由から状態を決める
+    static func failure(reason: String) -> Self {
+        CandidateScorerLoadFailure.isUnreadable(reason) ? .modelUnreadable : .failed
+    }
 }
 
 /**
@@ -85,7 +92,7 @@ enum CandidateScorerStatus: Equatable {
                     status.send(.ready(name))
                     logger.log("変換候補を並べ替えるモデル \(name, privacy: .public) を読み込みました")
                 case .failed(let reason):
-                    status.send(.failed)
+                    status.send(.failure(reason: reason))
                     logger.error("変換候補を並べ替えるモデルの読み込みに失敗しました: \(reason, privacy: .public)")
                 }
             }

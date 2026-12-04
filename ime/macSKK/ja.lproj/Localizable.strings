@@ -271,6 +271,7 @@
 "CandidateScorerStatusLoading" = "モデルを読み込んでいます…";
 "CandidateScorerStatusReady %@" = "モデル %@ で文脈変換します。選んだことのある候補は優先します。";
 "CandidateScorerStatusModelNotFound" = "モデルがありません。「モデルを自動で入れる」を押すと、ダウンロードして公開時のファイルと同じか確かめてから入れます。手動で入れるときは「ブラウザでダウンロード」で取得したファイルを「Models フォルダを開く」で開いたフォルダに入れ、「読み込み直す」を押してください。";
+"CandidateScorerStatusModelUnreadable" = "モデルのファイルはありますが、モデルを動かすサービスから読めませんでした。自分でビルドした llmskk では、署名の Team を設定してビルドし直してください（DEVELOPMENT.md）。";
 "CandidateScorerStatusFailed" = "モデルを読み込めませんでした。ファイルが壊れているかもしれないので、「モデルを自動で入れる」か手動で入れ直してください。";
 "Download Model" = "ブラウザでダウンロード";
 "Open Models Folder" = "Models フォルダを開く";

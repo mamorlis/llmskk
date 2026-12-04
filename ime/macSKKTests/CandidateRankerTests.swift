@@ -218,6 +218,14 @@ final class CandidateRankerTests: XCTestCase {
         XCTAssertNil(scorer.score(context: "", yomi: "きかん", candidates: ["期間", "機関"], deadline: Date(timeIntervalSinceNow: 1)))
     }
 
+    func testScorerStatusForUnreadableModel() {
+        // サービスがモデルのファイルを開けなかったときは、壊れたファイルとは別の案内を出す
+        let unreadable = CandidateScorerLoadFailure.unreadablePrefix + "Operation not permitted"
+        XCTAssertEqual(CandidateScorerStatus.failure(reason: unreadable), .modelUnreadable)
+        XCTAssertEqual(CandidateScorerStatus.failure(reason: "model(file:///tmp/zenz.gguf)"), .failed)
+        XCTAssertEqual(CandidateScorerStatus.failure(reason: "restart limit"), .failed)
+    }
+
     func testRerankCompletionsByContext() {
         let scorer = FakeScorer(table: ["天才": -9, "天気": -2, "転勤": -6])
         var ranker = CandidateRanker(scorer: scorer)

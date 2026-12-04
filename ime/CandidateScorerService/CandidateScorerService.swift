@@ -25,6 +25,15 @@ final class ScorerHost: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         scorer = nil
+        // 先に開けるかだけ確かめる。IME 本体から読めてもサービスのサンドボックスで拒まれることがあり (Team なしで
+        // 署名した開発版など)、llama.cpp のエラーだけではファイルが壊れているのと見分けられないため
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else {
+            let reason = String(cString: strerror(errno))
+            logger.error("モデルのファイルを開けません: \(reason, privacy: .public)")
+            return CandidateScorerLoadFailure.unreadablePrefix + reason
+        }
+        close(fd)
         let start = Date()
         do {
             let scorer = try ZenzScorer(modelURL: URL(fileURLWithPath: path), maxCandidates: maxCandidates)

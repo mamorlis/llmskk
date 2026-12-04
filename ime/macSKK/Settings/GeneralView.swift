@@ -201,7 +201,7 @@ extension GeneralView {
         switch settingsViewModel.candidateScorerStatus {
         case .ready, .loading:
             false
-        case .disabled, .modelNotFound, .failed:
+        case .disabled, .modelNotFound, .modelUnreadable, .failed:
             !settingsViewModel.modelInstallState.isInstalling
         }
     }
@@ -216,6 +216,8 @@ extension GeneralView {
             Text("CandidateScorerStatusReady \(name)")
         case .modelNotFound:
             Text("CandidateScorerStatusModelNotFound")
+        case .modelUnreadable:
+            Text("CandidateScorerStatusModelUnreadable")
         case .failed:
             Text("CandidateScorerStatusFailed")
         }
