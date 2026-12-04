@@ -98,7 +98,7 @@ class InputController: IMKInputController {
                         // AquaSKKと同様に、非確定文字列に確定予定文字列を先に表示する
                         textInput.setMarkedText(
                             text,
-                            selectionRange: NSRange(location: text.count, length: 0),
+                            selectionRange: NSRange(location: text.utf16.count, length: 0),
                             replacementRange: Self.notFoundRange)
                     }
                     textInput.insertText(text, replacementRange: Self.notFoundRange)

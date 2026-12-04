@@ -28,5 +28,10 @@ final class MarkedTextTests: XCTestCase {
         XCTAssertEqual(MarkedText([.markerCompose, .plain("あ"), .cursor]).cursorRange(false), NSRange(location: 1, length: 0))
         // カーソルが中間位置にある場合
         XCTAssertEqual(MarkedText([.markerCompose, .plain("あ"), .cursor, .plain("い")]).cursorRange(true), NSRange(location: 2, length: 0))
+        // 動的補完の薄い表示はカーソルの後ろに付くので、カーソル位置に含めない
+        XCTAssertEqual(MarkedText([.markerCompose, .plain("てき"), .cursor, .prediction("的確")]).cursorRange(true), NSRange(location: 3, length: 0))
+        // 位置はUTF-16で数える (𠮟はサロゲートペアで2)
+        XCTAssertEqual(MarkedText([.markerCompose, .plain("𠮟る"), .cursor]).cursorRange(true), NSRange(location: 4, length: 0))
+        XCTAssertEqual(MarkedText([.markerCompose, .plain("𠮟"), .cursor, .plain("る")]).cursorRange(false), NSRange(location: 2, length: 0))
     }
 }

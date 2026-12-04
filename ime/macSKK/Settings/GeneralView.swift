@@ -99,6 +99,10 @@ struct GeneralView: View {
                 })
                 Toggle("Show Marked Text Marker", isOn: $settingsViewModel.showMarkedTextMarker)
                     .toggleStyle(.switch)
+                Toggle(isOn: $settingsViewModel.showRomajiInFullWidth, label: {
+                    Text("Show romaji in full width")
+                    Text("ShowRomajiInFullWidthDescription")
+                })
                 HStack {
                     Spacer()
                     Button("Customize Input Mode Colors…") {

@@ -82,16 +82,19 @@ struct MarkedText: Equatable {
         return result
     }
 
+    /**
+     * setMarkedTextのselectionRangeに渡すカーソル位置。未確定文字列の先頭からのUTF-16でのオフセットで返す。
+     *
+     * ``Element/cursor`` がないときはnilを返す (呼び出し側ではNSNotFoundを渡す)。
+     */
     func cursorRange(_ showMarker: Bool) -> NSRange? {
         var location: Int = 0
         for element in elements {
             switch element {
             case .markerSelect, .markerCompose:
                 if showMarker { location += 1 }
-            case .plain(let string):
-                location += string.count
-            case .emphasized(let string), .prediction(let string):
-                location += string.count
+            case .plain(let string), .emphasized(let string), .prediction(let string):
+                location += string.utf16.count
             case .cursor:
                 return NSRange(location: location, length: 0)
             }

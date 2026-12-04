@@ -197,6 +197,29 @@ final class StateTests: XCTestCase {
         XCTAssertEqual(composingState.markedTextElements(inputMode: .hiragana), [.markerCompose, .plain("お*s"), .cursor, .plain("い")])
     }
 
+    func testComposingStateDisplayTextRomajiInFullWidth() {
+        // 未確定のローマ字を全角で表示するときは、ひらがなとカタカナの入力モードで全角にする
+        let romaji = ComposingState(isShift: false, text: [], okuri: nil, romaji: "ky")
+        XCTAssertEqual(romaji.markedTextElements(inputMode: .hiragana, romajiInFullWidth: true), [.plain("ｋｙ")])
+        XCTAssertEqual(romaji.markedTextElements(inputMode: .katakana, romajiInFullWidth: true), [.plain("ｋｙ")])
+        // 半角カナの入力モードでは半角のまま
+        XCTAssertEqual(romaji.markedTextElements(inputMode: .hankaku, romajiInFullWidth: true), [.plain("ky")])
+        // オフのときは macSKK と同じく半角
+        XCTAssertEqual(romaji.markedTextElements(inputMode: .hiragana, romajiInFullWidth: false), [.plain("ky")])
+        XCTAssertEqual(romaji.markedTextElements(inputMode: .hiragana), [.plain("ky")])
+        // 送り仮名のローマ字も全角にする
+        let okuri = ComposingState(isShift: true, text: ["お", "い"], okuri: [], romaji: "s", cursor: 1)
+        XCTAssertEqual(okuri.markedTextElements(inputMode: .hiragana, romajiInFullWidth: true),
+                       [.markerCompose, .plain("お*ｓ"), .cursor, .plain("い")])
+    }
+
+    func testIMEStateDisplayTextRomajiInFullWidth() {
+        let state = IMEState(inputMode: .hiragana,
+                             inputMethod: .composing(ComposingState(isShift: true, text: ["か"], okuri: nil, romaji: "n")))
+        XCTAssertEqual(state.displayText(romajiInFullWidth: true), MarkedText([.markerCompose, .plain("かｎ")]))
+        XCTAssertEqual(state.displayText(), MarkedText([.markerCompose, .plain("かn")]))
+    }
+
     func testComposingStateDisplayTextFixedWorkaroundText() {
         let composingState = ComposingState(isShift: false, text: [], romaji: "", fixedWorkaroundText: FixedWorkaroundText(text: "あ", displayText: "あ"))
         XCTAssertEqual(composingState.markedTextElements(inputMode: .hiragana), [.plain("あ")])
