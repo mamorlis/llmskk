@@ -271,6 +271,7 @@
 "CandidateScorerStatusLoading" = "Loading the model…";
 "CandidateScorerStatusReady %@" = "Contextual conversion with %@. Candidates you have chosen before are preferred.";
 "CandidateScorerStatusModelNotFound" = "No model found. Click Install Model Automatically to download it, check that it matches the published file, and install it. To install it manually, click Download in Browser, put the downloaded file into the folder opened by Open Models Folder, and click Reload Model.";
+"CandidateScorerStatusModelUnreadable" = "The model file exists, but the service that runs the model could not read it. If you built llmskk yourself, set your signing Team and build it again (see DEVELOPMENT.md).";
 "CandidateScorerStatusFailed" = "Failed to load the model. The file may be broken; install it again automatically or manually.";
 "Download Model" = "Download in Browser";
 "Open Models Folder" = "Open Models Folder";

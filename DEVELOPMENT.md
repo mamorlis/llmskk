@@ -17,6 +17,10 @@ llmskk を自分でビルドしたり、手を入れたりするときの説明�
    cp ime/macSKK/Config/Team.xcconfig.sample ime/macSKK/Config/Team.xcconfig   # XXXXXXXXXX を自分の Team ID に書き換える
    ```
 
+   Team.xcconfig がなくてもビルドは通りますが、Team なしの署名（Sign to Run Locally）になり、言語モデルを読み込めません。モデルは IME 本体のコンテナ（`~/Library/Containers/io.github.mamorlis.inputmethod.llmskk`）にあり、それを別のプロセスの採点サービス（`CandidateScorerService.xpc`）が読むためです。macOS は、別のアプリのコンテナを読ませるかどうかを署名で決めます。リリース版（pkg）を使ったことのある Mac では、開発版もリリース版と同じ Team で署名してください。Team が違っても読めないことがあります。このとき設定画面には「モデルのファイルはありますが、モデルを動かすサービスから読めませんでした」と出ます。`git worktree` などで別の作業フォルダを作ったときは、Team.xcconfig もそこへコピーします。
+
+   コマンドラインの `xcodebuild` でビルドするときは、先に Xcode の Settings → Accounts でその Team に入っている Apple ID にサインインしておき、`-allowProvisioningUpdates` を付けます。署名用の証明書（Apple Development）がない Mac では、そのとき自動で作られます。
+
    そのあと `ime/macSKK.xcodeproj` を Xcode で開く
 2. ⌘B でビルドし、Product → Show Build Folder in Finder の Products/Debug にある `llmskk.app` を `~/Library/Input Methods` にコピーする
 3. ログアウトして再ログインし、システム設定 → キーボード → 入力ソース → 編集… → 日本語 から「ひらがな」を追加する

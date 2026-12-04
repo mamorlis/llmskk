@@ -3,6 +3,19 @@
 
 import Foundation
 
+/// ``CandidateScorerServiceProtocol/loadModel(path:maxCandidates:reply:)`` が失敗の理由として返す文字列の決まり
+enum CandidateScorerLoadFailure {
+    /// サービスがモデルのファイルを開けなかったときの理由の先頭。後ろに OS のエラーの説明が付く。
+    ///
+    /// IME 本体からは読めているのにサービスから読めないのは、たいてい署名のせい (Team なしで署名した開発版など)。
+    /// macOS は別のアプリのコンテナを読ませるかを署名で決めるので、そのときは壊れたファイルとは別の案内を出す。
+    static let unreadablePrefix = "unreadable: "
+
+    static func isUnreadable(_ reason: String) -> Bool {
+        reason.hasPrefix(unreadablePrefix)
+    }
+}
+
 /**
  * 変換候補を採点する XPC サービスのインターフェース。
  *
@@ -19,7 +32,8 @@ import Foundation
      * - Parameters:
      *   - modelPath: gguf ファイルのパス
      *   - maxCandidates: 一度に採点する候補の最大数
-     *   - reply: 成功したら nil、失敗したらその理由
+     *   - reply: 成功したら nil、失敗したらその理由。ファイルを開けなかったときは
+     *     ``CandidateScorerLoadFailure/unreadablePrefix`` で始まる
      */
     func loadModel(path modelPath: String, maxCandidates: Int, reply: @escaping @Sendable (String?) -> Void)
 
