@@ -110,13 +110,12 @@ class InputController: IMKInputController {
                         showMarker = Global.showMarkedTextMarker
                     }
                     let attributedText = markedText.attributedString(showMarker)
-                    let cursorRange = markedText.cursorRange(showMarker)
+                    let cursorRange: NSRange = markedText.cursorRange(showMarker) ?? Self.notFoundRange
                     // Thingsのメモ欄などで最初の一文字をShift押しながら入力すると "▽あ" が直接入力されてしまうことがあるのを回避するワークグラウンド
                     if case .markerCompose = markedText.elements.first, markedText.elements.count == 2,
                        case let .plain(text) = markedText.elements[1], text.count == 1 {
-                        let marker = MarkedText([.markerCompose])
-                        textInput.setMarkedText(NSAttributedString(marker.attributedString(showMarker)),
-                                                selectionRange: marker.cursorRange(showMarker),
+                        textInput.setMarkedText(NSAttributedString(MarkedText([.markerCompose]).attributedString(showMarker)),
+                                                selectionRange: cursorRange,
                                                 replacementRange: Self.notFoundRange)
                     }
                     textInput.setMarkedText(NSAttributedString(attributedText), selectionRange: cursorRange, replacementRange: Self.notFoundRange)
@@ -127,7 +126,7 @@ class InputController: IMKInputController {
                     // 同じキー処理の中で範囲を指定しないsetMarkedTextを続けて呼んではいけない
                     let showMarker = Global.showMarkedTextMarker
                     textInput.setMarkedText(NSAttributedString(markedText.attributedString(showMarker)),
-                                            selectionRange: markedText.cursorRange(showMarker),
+                                            selectionRange: markedText.cursorRange(showMarker) ?? Self.notFoundRange,
                                             replacementRange: replacementRange)
                 case .modeChanged(let inputMode):
                     // KittyやAlacrittyなど、q/lによるモード切り替えでq/lが入力されたり、C-jで改行が入力されるのを回避するワークアラウンド

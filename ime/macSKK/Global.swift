@@ -67,6 +67,8 @@ import Combine
     static var punctuation: Punctuation = .default
     /// ▽と▼を表示するか
     static var showMarkedTextMarker: Bool = true
+    /// 未確定のローマ字 (かなになる前の "k" など) を全角で表示するか
+    static var showRomajiInFullWidth = false
     /// 変換候補パネルに一度に表示する変換候補の数
     static var displayCandidateCount: Int = 9
     /// 読み入力から候補選択に切り替わるまでの時間

@@ -20,12 +20,8 @@ final class MarkedTextTests: XCTestCase {
     }
 
     func testCursorRange() {
-        // カーソルがない場合は末尾にカーソルが追加され cursorRange も末尾 (NSNotFoundは渡さない)
-        XCTAssertEqual(MarkedText([.markerCompose, .plain("あ")]).cursorRange(true), NSRange(location: 2, length: 0))
-        XCTAssertEqual(MarkedText([.markerCompose, .plain("あ")]).cursorRange(false), NSRange(location: 1, length: 0))
-        XCTAssertEqual(MarkedText([.markerSelect, .emphasized("阿")]).cursorRange(true), NSRange(location: 2, length: 0))
-        XCTAssertEqual(MarkedText([.plain("k")]).cursorRange(true), NSRange(location: 1, length: 0))
-        XCTAssertEqual(MarkedText([]).cursorRange(true), NSRange(location: 0, length: 0))
+        // カーソルがない場合は末尾にカーソルが追加され cursorRange は nil
+        XCTAssertNil(MarkedText([.markerCompose, .plain("あ")]).cursorRange(true))
         // カーソル位置がマーカーと文字数の合算になっている
         XCTAssertEqual(MarkedText([.markerCompose, .plain("あ"), .cursor]).cursorRange(true), NSRange(location: 2, length: 0))
         // マーカー非表示時はカーソル位置にマーカー分が含まれない
@@ -36,6 +32,6 @@ final class MarkedTextTests: XCTestCase {
         XCTAssertEqual(MarkedText([.markerCompose, .plain("てき"), .cursor, .prediction("的確")]).cursorRange(true), NSRange(location: 3, length: 0))
         // 位置はUTF-16で数える (𠮟はサロゲートペアで2)
         XCTAssertEqual(MarkedText([.markerCompose, .plain("𠮟る"), .cursor]).cursorRange(true), NSRange(location: 4, length: 0))
-        XCTAssertEqual(MarkedText([.markerCompose, .plain("𠮟る")]).cursorRange(true), NSRange(location: 4, length: 0))
+        XCTAssertEqual(MarkedText([.markerCompose, .plain("𠮟"), .cursor, .plain("る")]).cursorRange(false), NSRange(location: 2, length: 0))
     }
 }

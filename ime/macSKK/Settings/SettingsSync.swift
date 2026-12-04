@@ -85,6 +85,7 @@ final class SettingsSync {
                     UserDefaultsKeys.fixByPunctuation,
                     UserDefaultsKeys.candidateListDirection,
                     UserDefaultsKeys.showsMarkedTextMarker,
+                    UserDefaultsKeys.showRomajiInFullWidth,
                     UserDefaultsKeys.showInputModePanel,
                     UserDefaultsKeys.inputModePanel,
                     UserDefaultsKeys.systemDict,

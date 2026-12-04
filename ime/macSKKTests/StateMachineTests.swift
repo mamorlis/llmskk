@@ -33,6 +33,7 @@ final class StateMachineTests: XCTestCase {
             // テストを動かすアプリの起動時に設定の初期値 (オン) が入るので、ライブ変換を使うテスト以外はオフにする
             Global.liveConversion = false
             Global.fixByPunctuation = false
+            Global.showRomajiInFullWidth = false
         }
     }
 
@@ -65,6 +66,21 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: "y"), [.markedPlain("by")])
         ctx.step(printableKeyEventAction(character: "n"), [.markedPlain("n")])
         ctx.step(enterAction, [.fixedText("ん")])
+    }
+
+    @MainActor func testHandleNormalRomajiInFullWidth() {
+        // 「未確定のローマ字を全角で表示する」がオンのときは、かなになる前のローマ字を全角で出す
+        Global.showRomajiInFullWidth = true
+        defer { Global.showRomajiInFullWidth = false }
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "k"), [.markedPlain("ｋ")])
+        ctx.step(printableKeyEventAction(character: "y"), [.markedPlain("ｋｙ")])
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("きゃ")])
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("ｋ")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("かｎ")])
+        // 送り仮名のローマ字も全角
+        ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("かん*ｔ")])
     }
 
     @MainActor func testHandleNormalRomajiN() {
@@ -1882,6 +1898,23 @@ final class StateMachineTests: XCTestCase {
             ctx.expect([.markedText(MarkedText([.markerCompose, .plain("幹事")]))])
             // Enter で表示どおりに確定する
             ctx.step(enterAction, [.fixedText("幹事")])
+        }
+    }
+
+    @MainActor func testLiveConversionRomajiInFullWidth() {
+        withLiveConversion {
+            // ライブ変換の表示の後ろに付けるローマ字も全角にする
+            Global.showRomajiInFullWidth = true
+            defer { Global.showRomajiInFullWidth = false }
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+            ctx.step(printableKeyEventAction(character: "m"), [.composing("いｍ")])
+            ctx.step(printableKeyEventAction(character: "a"), [.composing("いま")])
+            ctx.step(printableKeyEventAction(character: "h"), [.composing("いまｈ")])
+            ctx.step(printableKeyEventAction(character: "a"), [.composing("いまは")])
+            ctx.stateMachine.liveConversion = (yomi: "いまは", text: "今は")
+            ctx.step(printableKeyEventAction(character: "k", withShift: true),
+                     [.markedText(MarkedText([.markerCompose, .plain("今は*ｋ")]))])
         }
     }
 
@@ -4514,11 +4547,11 @@ fileprivate extension InputMethodEvent {
             textInput.insertText(text, replacementRange: notFoundRange)
         case .markedText(let markedText):
             textInput.setMarkedText(Self.string(of: markedText),
-                                    selectionRange: markedText.cursorRange(Global.showMarkedTextMarker),
+                                    selectionRange: notFoundRange,
                                     replacementRange: notFoundRange)
         case .undoFixedText(let markedText, let replacementRange):
             textInput.setMarkedText(Self.string(of: markedText),
-                                    selectionRange: markedText.cursorRange(Global.showMarkedTextMarker),
+                                    selectionRange: notFoundRange,
                                     replacementRange: replacementRange)
         case .modeChanged:
             break

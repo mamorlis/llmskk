@@ -55,11 +55,16 @@ enum InputMethodState: Equatable, MarkedTextProtocol {
      *   - [.markerSelect, .emphasize("阿")]
      */
     func markedTextElements(inputMode: InputMode) -> [MarkedText.Element] {
+        markedTextElements(inputMode: inputMode, romajiInFullWidth: false)
+    }
+
+    /// - Parameter romajiInFullWidth: 未確定のローマ字を全角で表示するか。``ComposingState/romajiDisplayText(for:fullWidth:)`` を参照
+    func markedTextElements(inputMode: InputMode, romajiInFullWidth: Bool) -> [MarkedText.Element] {
         switch self {
         case .normal:
             return []
         case .composing(let composing):
-            return composing.markedTextElements(inputMode: inputMode)
+            return composing.markedTextElements(inputMode: inputMode, romajiInFullWidth: romajiInFullWidth)
         case .selecting(let selecting):
             return selecting.markedTextElements(inputMode: inputMode)
         }
@@ -378,8 +383,29 @@ struct ComposingState: Equatable, MarkedTextProtocol, CursorProtocol {
         }
     }
 
+    /**
+     * 未確定文字列に出す、まだかなになっていないローマ字。
+     *
+     * fullWidthがtrue (「未確定のローマ字を全角で表示する」 ``Global/showRomajiInFullWidth`` がオン) で、
+     * ひらがなかカタカナの入力モードのときは、macOS標準の日本語入力と同じく全角 ("k" なら "ｋ") にする。
+     * 半角カナの入力モードでは半角のまま。
+     */
+    func romajiDisplayText(for inputMode: InputMode, fullWidth: Bool) -> String {
+        switch inputMode {
+        case .hiragana, .katakana:
+            return fullWidth ? romaji.toZenkaku() : romaji
+        default:
+            return romaji
+        }
+    }
+
     // MARK: - MarkedTextProtocol
     func markedTextElements(inputMode: InputMode) -> [MarkedText.Element] {
+        markedTextElements(inputMode: inputMode, romajiInFullWidth: false)
+    }
+
+    /// - Parameter romajiInFullWidth: 未確定のローマ字を全角で表示するか。``romajiDisplayText(for:fullWidth:)`` を参照
+    func markedTextElements(inputMode: InputMode, romajiInFullWidth: Bool) -> [MarkedText.Element] {
         let displayText = string(for: inputMode, kanaRule: nil)
         var result: [MarkedText.Element?] = []
         var okuriDisplayText: String = ""
@@ -392,9 +418,9 @@ struct ComposingState: Equatable, MarkedTextProtocol, CursorProtocol {
             result.append(.plain(fixedWorkaroundText.displayText))
         }
         if let okuri {
-            okuriDisplayText = "*" + okuri.map { $0.string(for: inputMode) }.joined() + romaji
+            okuriDisplayText = "*" + okuri.map { $0.string(for: inputMode) }.joined() + romajiDisplayText(for: inputMode, fullWidth: romajiInFullWidth)
         } else {
-            okuriDisplayText = romaji
+            okuriDisplayText = romajiDisplayText(for: inputMode, fullWidth: romajiInFullWidth)
         }
         if let cursor {
             let cursorTextPrefix = String(displayText.prefix(cursor))
@@ -760,7 +786,8 @@ struct IMEState {
 
     /// "▽\(text)" や "▼(変換候補)" や "[登録：\(text)]" のような、下線が当たっていて表示されている文字列とカーソル位置を返す。
     /// カーソル位置は末尾の場合はnilを返す
-    func displayText() -> MarkedText {
+    /// - Parameter romajiInFullWidth: 未確定のローマ字を全角で表示するか。``ComposingState/romajiDisplayText(for:fullWidth:)`` を参照
+    func displayText(romajiInFullWidth: Bool = false) -> MarkedText {
         var elements = [MarkedText.Element]()
         if let specialState {
             switch specialState {
@@ -777,7 +804,7 @@ struct IMEState {
                     if !subtext.isEmpty {
                         elements.append(.plain(subtext))
                     }
-                    elements += inputMethod.markedTextElements(inputMode: inputMode)
+                    elements += inputMethod.markedTextElements(inputMode: inputMode, romajiInFullWidth: romajiInFullWidth)
                     elements.append(.cursor)
                     // 単語登録モードのカーソルより後の確定済文字列
                     let registerTextSuffix: String
@@ -794,7 +821,7 @@ struct IMEState {
                     if !registerState.text.isEmpty {
                         elements.append(.plain(registerState.text))
                     }
-                    elements += inputMethod.markedTextElements(inputMode: inputMode)
+                    elements += inputMethod.markedTextElements(inputMode: inputMode, romajiInFullWidth: romajiInFullWidth)
                 }
             case .unregister(let unregisterState, _):
                 let selectingState = unregisterState.prev.selecting
@@ -806,7 +833,7 @@ struct IMEState {
             }
             return MarkedText(elements)
         } else {
-            return MarkedText(inputMethod.markedTextElements(inputMode: inputMode))
+            return MarkedText(inputMethod.markedTextElements(inputMode: inputMode, romajiInFullWidth: romajiInFullWidth))
         }
     }
 }

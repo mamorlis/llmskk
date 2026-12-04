@@ -68,6 +68,8 @@ struct UserDefaultsKeys {
     static let showInputModePanel = "showInputModePanel"
     // ▽と▼を表示するか (Bool)
     static let showsMarkedTextMarker = "showsMarkedTextMarker"
+    // 未確定のローマ字 (かなになる前の "k" など) を全角で表示するか (Bool)
+    static let showRomajiInFullWidth = "showRomajiInFullWidth"
     // 候補リストの表示方向
     static let candidateListDirection = "candidateListDirection"
     // 日時変換の変換後のリスト
