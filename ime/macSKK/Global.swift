@@ -32,8 +32,9 @@ import Combine
     static let showMarkerWhenEmptyBundleIdentifiers = CurrentValueSubject<[String], Never>([])
     /// ユーザー辞書だけでなくすべての辞書から補完候補を検索するか？
     static var findCompletionFromAllDicts = false
-    /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
-    static var showInlinePrediction = true
+    /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか。
+    /// 薄い色に対応していないアプリでは打った字の続きに見えるので、初期値は macSKK と同じく補完候補パネルだけに出す
+    static var showInlinePrediction = false
     /// ライブ変換 (入力中の読み全体を言語モデルで漢字かな交じりに変換して表示する) を使うか
     static var liveConversion = false
     /// 予測入力 (確定した文の続き、まだ打っていない語を言語モデルで予測して出す) を使うか

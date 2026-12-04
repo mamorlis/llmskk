@@ -33,6 +33,7 @@ final class StateMachineTests: XCTestCase {
             // テストを動かすアプリの起動時に設定の初期値 (オン) が入るので、ライブ変換を使うテスト以外はオフにする
             Global.liveConversion = false
             Global.fixByPunctuation = false
+            Global.showInlinePrediction = false
             Global.showRomajiInFullWidth = false
         }
     }
@@ -1829,6 +1830,7 @@ final class StateMachineTests: XCTestCase {
     }
 
     @MainActor func testShowPrediction() {
+        Global.showInlinePrediction = true
         let ctx = StateMachineTestContext()
         ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
         ctx.stateMachine.completion = .candidates([
@@ -1843,6 +1845,22 @@ final class StateMachineTests: XCTestCase {
         // 補完候補が変わったら消える
         ctx.stateMachine.completion = .yomi(["いろは"], 0)
         XCTAssertFalse(ctx.stateMachine.displayTextWithPrediction().elements.contains(.prediction("色")))
+    }
+
+    /// 初期設定では、動的補完の候補は補完候補パネルだけに出し、読みの後ろには付け足さない (macSKK と同じ)
+    @MainActor func testShowPredictionDisabled() {
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        ctx.stateMachine.completion = .candidates([
+            Candidate("色", original: Candidate.Original(midashi: "いろ", word: "色")),
+            Candidate("異論", original: Candidate.Original(midashi: "いろん", word: "異論")),
+        ])
+        ctx.stateMachine.showPrediction()
+        // 未確定文字列を送り直さない
+        ctx.expect()
+        XCTAssertFalse(ctx.stateMachine.displayTextWithPrediction().elements.contains(.prediction("色")))
+        // 次の文字を打っても付け足さない
+        ctx.step(printableKeyEventAction(character: "r"), [.composing("いr")])
     }
 
     @MainActor func testLiveConversion() {

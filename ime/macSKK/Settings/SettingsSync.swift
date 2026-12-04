@@ -110,6 +110,7 @@ final class SettingsSync {
                 [
                     UserDefaultsKeys.showCompletion,
                     UserDefaultsKeys.showCandidateForCompletion,
+                    UserDefaultsKeys.showInlinePrediction,
                     UserDefaultsKeys.fixedCompletionByPeriod,
                     UserDefaultsKeys.findCompletionFromAllDicts,
                     UserDefaultsKeys.completionConfirmationTimeLimit,

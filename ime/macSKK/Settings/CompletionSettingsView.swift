@@ -18,6 +18,11 @@ struct CompletionSettingsView: View {
                         Text("Show Candidate for Completion")
                     })
                     .disabled(!settingsViewModel.showCompletion)
+                    Toggle(isOn: $settingsViewModel.showInlinePrediction, label: {
+                        Text("Show Inline Completion")
+                        Text("ShowInlineCompletionDescription")
+                    })
+                    .disabled(!settingsViewModel.showCompletion || !settingsViewModel.showCandidateForCompletion)
                     Toggle(isOn: $settingsViewModel.fixedCompletionByPeriod, label: {
                         Text("Confirm the first completion by period")
                     })
