@@ -20,6 +20,11 @@
 (`evaluate_suggest --leave-one-out` 用)を作る。
 
     uv run python -m llmskk_eval.make_eval --unknown --okuri --dict SKK-JISYO.L notes/*.txt > data/unknown_okuri.jsonl
+
+`--sentences` を付けると、行の中の日本語だけの並びを句点までの「文」と読点か句点までの「節」に分けて 1 問にする
+(あとから変換の文ごとの変換の評価 `evaluate_retro` 用。辞書は使わないが `--dict` は要る)。
+
+    uv run python -m llmskk_eval.make_eval --sentences --dict SKK-JISYO.L notes/*.md > data/sentences.jsonl
 """
 
 from __future__ import annotations

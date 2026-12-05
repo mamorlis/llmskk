@@ -524,7 +524,9 @@ struct SelectingState: Equatable, MarkedTextProtocol {
     func markedTextElements(inputMode: InputMode) -> [MarkedText.Element] {
         var selectingText = candidates[candidateIndex].word
         if let okuri = prev.composing.okuri {
-            selectingText += okuri.map { $0.string(for: inputMode) }.joined()
+            // 確定する文字列 (``fixedText(dropLast:)``) と同じく、変換を始めたときのモードで送り仮名を表示する。
+            // ふつうは今のモードと同じだが、あとから変換の送りありの候補は英数モードのままひらがなの送り仮名を付ける
+            selectingText += okuri.map { $0.string(for: prev.mode) }.joined()
         }
         if let remain {
             return [.markerSelect, .emphasized(selectingText), .cursor, .plain(remain.joined())]

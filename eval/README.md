@@ -6,6 +6,7 @@ IME 本体(`ime/`)をビルドしなくても、手元の文章で並べ替え�
 単語登録の案(辞書にない語の案)の評価もここで行います([辞書にない語の案の評価](#辞書にない語の案の評価))。
 動的補完の打ち間違いの補完(言語モデルは使わない)もここで測ります([打ち間違いの補完の評価](#打ち間違いの補完の評価))。
 変換で打ち間違いを直す機能も測ります([変換で打ち間違いを直す評価](#変換で打ち間違いを直す評価))。
+英数モードで打ったローマ字をあとから C-j で文ごと変換する機能(ライブ変換と同じ生成)も測ります([あとから変換の評価](#あとから変換の評価))。
 
 もとは設計書の P0(IME を作る前に、並べ替えの効果と速さを確かめる検証)のために作ったもので、
 P0 の合格後に `p0/` から `eval/` に改名しました。
@@ -33,12 +34,14 @@ P0 の合格後に `p0/` から `eval/` に改名しました。
 | `llmskk_eval/fuzzy.py`(打ち間違いの補完。打鍵の直し方、`fuzzy_completions`) | `ime/macSKK/FuzzyCompletion.swift`、`ime/macSKK/UserDict+Snapshot.swift` の `fuzzyCompletions` |
 | `llmskk_eval/fuzzy.py` の `correction_entries`、`baseline_words`、`pick_correction`(変換で打ち間違いを直す) | `ime/macSKK/TypoCorrection.swift`、`StateMachine` の `typoCorrectionCandidate` |
 | `llmskk_eval/scorer.py` の `score_joint`(読みと表記の組の対数尤度) | `ime/CandidateScorerService/ZenzScorer.swift` の `scoreCompletions` |
+| `llmskk_eval/retro.py` の `SentenceConverter.greedy`(文ごとの変換) | `ime/CandidateScorerService/ZenzScorer.swift` の `convert`(ライブ変換、あとから変換) |
+| `llmskk_eval/retro.py` の `SentenceConverter.beam`(文ごとの変換の上位) | `ime/CandidateScorerService/ZenzScorer.swift` の `convertCandidates`(あとから変換でもう一度 C-j) |
 
 IME との違い:
 
 - eval は候補を 1 つずつ順に計算しますが、IME は全候補を 1 回のバッチで計算します。レイテンシは IME の方が短く出ます。
 - 単語登録の案も、eval はビームを 1 つずつ順に計算しますが、IME はビームをまとめて 1 回のバッチで計算します。
-- ユーザー辞書の候補の扱い(先頭に固定するか、加点するか)は `evaluate_learning` だけにあります。動的補完は打ち間違いの補完(`evaluate_fuzzy`)だけで、並べ替えは eval にはありません。ライブ変換、予測入力も eval にはありません。
+- ユーザー辞書の候補の扱い(先頭に固定するか、加点するか)は `evaluate_learning` だけにあります。動的補完は打ち間違いの補完(`evaluate_fuzzy`)だけで、並べ替えは eval にはありません。予測入力も eval にはありません。ライブ変換は、文ごとの変換の生成だけを `evaluate_retro` で測れます(▽で打っている途中の表示は測りません)。
 
 ## 準備(macOS / Apple Silicon 想定)
 
@@ -384,6 +387,53 @@ uv run python -m llmskk_eval.evaluate_typo --model models/zenz-v3.2-small.patche
 - 評価セットの語はすべて SKK-JISYO.L にある語です。ユーザー辞書の語や SKK-JISYO.L にない語の打ち間違いは測っていません。
 - IME で使う送りなしの関門(4 打以上、直した読みが 3 文字以上)は、緩めても(3 打、2 文字)直せる割合はほとんど変わらず(試した 2 つの問題集合で -3〜+3 ポイント)、辞書にない語で出してしまう割合が倍近くになったので、補完と同じ値にしました。
   送りありは見出しが送り仮名の子音まで一致する必要があるので、2 打以上、1 文字以上にしています(送りなしと同じ値だと、送り仮名の前が 1〜2 文字の動詞が多く、候補がないときの正解率が 13% に下がる)。
+
+## あとから変換の評価
+
+あとから変換(IME の設定「英数モードの C-j で直前のローマ字を変換する」)で、ローマ字の文を zenz で変換したときに 1 回目の C-j でどれだけ当たるか、
+もう一度 C-j を押したときの候補(ビームサーチの上位 4 つ)に正解がどれだけ入るか、1 回の変換に何 ms かかるかを測ります。
+IME は読みをローマ字かな変換ルールで作るので、ここでは形態素解析の読み(仮名形)をそのまま読みにします。
+
+評価セットは `make_eval --sentences` で作ります。行の中の日本語だけの並び(漢字・かな・長音・句読点)を、句点までの「文」と、読点か句点までの「節」に分けて 1 問にします
+(英数字や記号の手前で切るのは、あとから変換がそこまでしかさかのぼらないため)。左文脈はその手前の文章です:
+
+```sh
+uv run python -m llmskk_eval.make_eval --sentences --dict dict/SKK-JISYO.L ~/Documents/notes/*.md > data/sentences.jsonl
+uv run python -m llmskk_eval.evaluate_retro --model models/zenz-v3.2-small.patched.gguf data/sentences.jsonl --limit 500
+```
+
+やり方は `greedy`(IME の `ZenzScorer.convert` と同じ)、`greedy-noctx`(左文脈なし)、`constrained`(読みと合わなくなるトークンを飛ばす貪欲)、
+`beam`(constrained と同じ制約のビームサーチ、上位 4 つ)です。変換できなかったとき(読みと合わない、長すぎる)は、IME と同じく読みのひらがなで数えます。
+大文字で書いた 1 語を辞書で変換するとき(Sekka と同じ書き方)は、▽で変換したときと同じ並べ替えなので `evaluate` で測ります。
+
+### 結果: nlpcookbook の文章(クラウドの x86 CPU 4 コア、Metal なし、2026-12-05)
+
+nlpcookbook の Markdown 36 ファイル(約 318 万字)から作った評価セット(文 41,687 問、節 48,643 問)から、文と節を 500 問ずつ無作為に選びました(`--seed 0`)。
+
+文(句点まで、読みの中央値 10 字):
+
+| やり方 | 一致 | 文字正解率 | 失敗 | 上位 4 つに正解 | p50 | p95 | 最大 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| greedy | 87.4% | 96.3% | 0.2% | - | 64 ms | 129 ms | 236 ms |
+| greedy-noctx | 80.2% | 94.9% | 0.4% | - | 39 ms | 113 ms | 229 ms |
+| constrained | 87.2% | 96.3% | 0.0% | - | 65 ms | 134 ms | 253 ms |
+| beam | 87.6% | 96.4% | 0.0% | 97.4% | 240 ms | 1241 ms | 4182 ms |
+
+節(読点か句点まで、読みの中央値 9 字):
+
+| やり方 | 一致 | 文字正解率 | 失敗 | 上位 4 つに正解 | p50 | p95 | 最大 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| greedy | 84.8% | 95.3% | 0.0% | - | 65 ms | 118 ms | 165 ms |
+| greedy-noctx | 78.2% | 92.3% | 0.0% | - | 39 ms | 98 ms | 187 ms |
+| constrained | 84.8% | 95.3% | 0.0% | - | 66 ms | 125 ms | 191 ms |
+| beam | 85.6% | 95.6% | 0.0% | 96.4% | 240 ms | 884 ms | 1641 ms |
+
+文の読みの長さ別(greedy): 10 字まで 89.6%、11〜20 字 87.3%、21〜40 字 84.9%、41 字から 58.3%(12 問)。
+
+- 1 回目の C-j(greedy)で文の 87.4% が正解と一致し、もう一度 C-j を押したときの候補(上位 4 つ)まで見れば 97.4% に正解があります。IME はこの 2 つを使います。
+- 左文脈があると 7 ポイントほど上がります(80.2% → 87.4%)。IME は入力先から変換する範囲の手前を読んで左文脈にします。
+- 読みと合わない結果を捨てて失敗になるのは 0.2% だけで、制約をかけた貪欲(constrained)にしても一致は変わらないので、IME は生成の途中で制約をかけていません。
+- ビームサーチはこの Python 版ではビームを 1 つずつ計算するので遅く出ます。IME はビームをまとめて 1 回のバッチで計算し、もう一度 C-j を押したときにだけ作ります。
 
 ## これまでの結果
 
