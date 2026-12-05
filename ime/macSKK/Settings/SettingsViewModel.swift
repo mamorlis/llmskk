@@ -198,6 +198,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var predictNextWords: Bool
     /// 単語登録で辞書にない語の案を出すか？
     @Published var suggestUnknownWords: Bool
+    /// 変換で打ち間違いを直すか？
+    @Published var fixTyposInConversion: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
     /// 設定画面の「辞書を追加」で自動で入れている辞書の状態。キーはファイル名で、ないものは .idle
@@ -408,6 +410,7 @@ final class SettingsViewModel: ObservableObject {
         liveConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.liveConversion)
         predictNextWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.predictNextWords)
         suggestUnknownWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.suggestUnknownWords)
+        fixTyposInConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixTyposInConversion)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -487,6 +490,7 @@ final class SettingsViewModel: ObservableObject {
         Global.liveConversion = liveConversion
         Global.predictNextWords = predictNextWords
         Global.suggestUnknownWords = suggestUnknownWords
+        Global.fixTyposInConversion = fixTyposInConversion
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -833,6 +837,11 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(suggestUnknownWords, forKey: UserDefaultsKeys.suggestUnknownWords)
             Global.suggestUnknownWords = suggestUnknownWords
             logger.log("単語登録で案を出すかを\(suggestUnknownWords)に変更しました")
+        }.store(in: &cancellables)
+        $fixTyposInConversion.dropFirst().sink { fixTyposInConversion in
+            UserDefaults.app.set(fixTyposInConversion, forKey: UserDefaultsKeys.fixTyposInConversion)
+            Global.fixTyposInConversion = fixTyposInConversion
+            logger.log("変換で打ち間違いを直すかを\(fixTyposInConversion)に変更しました")
         }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
@@ -1302,6 +1311,8 @@ final class SettingsViewModel: ObservableObject {
             predictNextWords = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.suggestUnknownWords:
             suggestUnknownWords = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.fixTyposInConversion:
+            fixTyposInConversion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1467,6 +1478,7 @@ final class SettingsViewModel: ObservableObject {
         liveConversion = false
         predictNextWords = false
         suggestUnknownWords = false
+        fixTyposInConversion = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false

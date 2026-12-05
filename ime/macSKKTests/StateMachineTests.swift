@@ -32,6 +32,7 @@ final class StateMachineTests: XCTestCase {
             Global.predictNextWords = false
             // テストを動かすアプリの起動時に設定の初期値 (オン) が入るので、ライブ変換を使うテスト以外はオフにする
             Global.liveConversion = false
+            Global.fixTyposInConversion = false
             Global.fixByPunctuation = false
             Global.showInlinePrediction = false
             Global.showRomajiInFullWidth = false
@@ -1129,6 +1130,184 @@ final class StateMachineTests: XCTestCase {
         XCTAssertTrue(scorer.requests.isEmpty)
         // 案がないときの Tab はこれまでどおり (読みの補完がオフなら何もしない)
         ctx.step(tabAction)
+    }
+
+    /// 打ち間違いを直した候補を採点する採点器。読みと表記の組 ("よみ\t表記") ごとの点を返し、ないものは -20 点
+    private final class TypoScorer: CandidateScorer, @unchecked Sendable {
+        let table: [String: Double]
+        private(set) var requests: [[String]] = []
+        init(_ table: [String: Double]) { self.table = table }
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        func scoreCompletions(context: String, entries: [(yomi: String, word: String)], deadline: Date) -> [Double]? {
+            let keys = entries.map { $0.yomi + "\t" + $0.word }
+            requests.append(keys)
+            return keys.map { table[$0] ?? -20 }
+        }
+    }
+
+    /// 打ち間違いを直す設定と採点器を入れて、辞書を差し替える。戻すのは呼んだ側の defer で
+    @MainActor private func setUpTypoCorrection(scorer: TypoScorer, entries: [String: [Word]]) throws {
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.fixTyposInConversion = true
+        Global.suggestUnknownWords = false
+        let dict = ReadonlyMemoryDict(entries: entries)
+        Global.dictionary = try UserDict(dicts: [dict],
+                                         privateMode: CurrentValueSubject<Bool, Never>(false),
+                                         ignoreUserDictInPrivateMode: CurrentValueSubject<Bool, Never>(false),
+                                         dateYomis: [],
+                                         dateConversions: [])
+        Global.dictionary.setEntries([:])
+    }
+
+    @MainActor private func typeBenkuou(_ ctx: StateMachineTestContext) {
+        ctx.step(printableKeyEventAction(character: "b", withShift: true), [.composing("b")])
+        ctx.step(printableKeyEventAction(character: "e"), [.composing("べ")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("べn")])
+        ctx.step(printableKeyEventAction(character: "k"), [.composing("べんk")])
+        ctx.step(printableKeyEventAction(character: "u"), [.composing("べんく")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("べんくお")])
+        ctx.step(printableKeyEventAction(character: "u"), [.composing("べんくおう")])
+    }
+
+    @MainActor func testTypoCorrection() throws {
+        let scorer = TypoScorer(["べんきょう\t勉強": -5, "べんこう\t弁口": -12])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+            Global.fixTyposInConversion = false
+        }
+        try setUpTypoCorrection(scorer: scorer, entries: ["べんきょう": [Word("勉強")], "べんこう": [Word("弁口")]])
+
+        let ctx = StateMachineTestContext()
+        typeBenkuou(ctx)
+        // 候補がないので、単語登録に入る前に打鍵を 1 か所直した語を 1 つだけ出す
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("勉強")])
+        XCTAssertEqual(scorer.requests.count, 1)
+        // 打った読みをそのままカタカナ・ひらがなにしたものも一緒に採点する
+        XCTAssertEqual(scorer.requests.first.map { Array($0.suffix(2)) }, ["べんくおう\tベンクオウ", "べんくおう\tべんくおう"])
+        guard case .selecting(let selecting) = ctx.stateMachine.state.inputMethod else {
+            return XCTFail("候補選択になっていない")
+        }
+        XCTAssertEqual(selecting.yomi, "べんくおう")
+        XCTAssertEqual(selecting.candidates.map(\.word), ["勉強"])
+        XCTAssertEqual(selecting.candidates.first?.annotations.first, Annotation(dictId: TypoCorrection.annotationTitle, text: "べんきょう"))
+        // 確定すると直した読みで覚え、打ち間違えた読みは覚えない
+        ctx.step(enterAction, [.fixedText("勉強")])
+        XCTAssertEqual(Global.dictionary.userDict?.refer("べんきょう", option: nil), [Word("勉強")])
+        XCTAssertEqual(Global.dictionary.userDict?.refer("べんくおう", option: nil), [])
+    }
+
+    @MainActor func testTypoCorrectionThenRegister() throws {
+        let scorer = TypoScorer(["べんきょう\t勉強": -5])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+            Global.fixTyposInConversion = false
+        }
+        try setUpTypoCorrection(scorer: scorer, entries: ["べんきょう": [Word("勉強")]])
+
+        let ctx = StateMachineTestContext()
+        typeBenkuou(ctx)
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("勉強")])
+        // もう一度スペースを押すと、これまでどおり打った読みで単語登録に入る
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain("[登録：べんくおう]")])
+        XCTAssertEqual(scorer.requests.count, 1, "直した候補を出したあとはもう探さない")
+    }
+
+    @MainActor func testTypoCorrectionNotShownWhenTypedReadingIsLikely() throws {
+        // 打った読みのままのカタカナのほうがもっともらしければ (辞書にないカタカナ語を正しく打ったとき)、直した語は出さない
+        let scorer = TypoScorer(["べんきょう\t勉強": -5, "べんくおう\tベンクオウ": -3])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+            Global.fixTyposInConversion = false
+        }
+        try setUpTypoCorrection(scorer: scorer, entries: ["べんきょう": [Word("勉強")]])
+
+        let ctx = StateMachineTestContext()
+        typeBenkuou(ctx)
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain("[登録：べんくおう]")])
+        XCTAssertEqual(scorer.requests.count, 1)
+    }
+
+    @MainActor func testTypoCorrectionDisabled() throws {
+        let scorer = TypoScorer(["べんきょう\t勉強": -5])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+            Global.fixTyposInConversion = false
+        }
+        try setUpTypoCorrection(scorer: scorer, entries: ["べんきょう": [Word("勉強")]])
+        Global.fixTyposInConversion = false
+
+        let ctx = StateMachineTestContext()
+        typeBenkuou(ctx)
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain("[登録：べんくおう]")])
+        XCTAssertTrue(scorer.requests.isEmpty)
+    }
+
+    @MainActor func testTypoCorrectionAfterAllCandidates() throws {
+        // 打ち間違えた読みにも候補があるときは、最後まで見たあとに見せた候補と違う語を 1 つ出す
+        let scorer = TypoScorer(["かいしゃ\t会社": -5])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+            Global.fixTyposInConversion = false
+        }
+        try setUpTypoCorrection(scorer: scorer, entries: ["かいさ": [Word("階差")], "かいしゃ": [Word("会社")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing("かい")])
+        ctx.step(printableKeyEventAction(character: "s"), [.composing("かいs")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("かいさ")])
+        ctx.step(printableKeyEventAction(character: "y"), [.composing("かいさy")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("階差")])
+        XCTAssertTrue(scorer.requests.isEmpty, "候補があるうちは探さない")
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("会社")])
+        guard case .selecting(let selecting) = ctx.stateMachine.state.inputMethod else {
+            return XCTFail("候補選択になっていない")
+        }
+        XCTAssertEqual(selecting.candidates.map(\.word), ["階差", "会社"])
+        XCTAssertFalse(scorer.requests.first?.contains("かいさ\t階差") ?? true, "見せた候補は出さない")
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain("[登録：かいさ]")])
+        XCTAssertEqual(scorer.requests.count, 1)
+    }
+
+    @MainActor func testTypoCorrectionOkuri() throws {
+        // 送りありは送り仮名の前の打鍵を直し、送り仮名の子音を付けた見出しで引く
+        let scorer = TypoScorer(["かんがえ\t考え": -5])
+        let originalRanker = Global.candidateRanker
+        let originalSuggest = Global.suggestUnknownWords
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.suggestUnknownWords = originalSuggest
+            Global.fixTyposInConversion = false
+        }
+        try setUpTypoCorrection(scorer: scorer, entries: ["かんがe": [Word("考")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("かn")])
+        ctx.step(printableKeyEventAction(character: "h"), [.composing("かんh")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("かんは")])
+        ctx.step(printableKeyEventAction(character: "e", withShift: true), [.selecting("考え")])
+        XCTAssertEqual(scorer.requests.first.map { Array($0.suffix(2)) }, ["かんはえ\tカンハえ", "かんはえ\tかんはえ"])
+        ctx.step(enterAction, [.fixedText("考え")])
+        XCTAssertEqual(Global.dictionary.refer("かんがe"), [Word("考", okuri: "え")])
+        XCTAssertEqual(Global.dictionary.refer("かんはe"), [])
     }
 
     private final class NextWordScorer: CandidateScorer, @unchecked Sendable {

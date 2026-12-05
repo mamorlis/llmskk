@@ -136,13 +136,13 @@ enum FuzzyCompletion {
     }
 
     /**
-     * 打鍵を 1 か所直したときの読みのうち、``minimumYomiLength`` 文字以上で、打った読みと違うものを返す。
+     * 打鍵を 1 か所直したときの読みのうち、minimumLength 文字以上で、打った読みと違うものを返す。
      */
-    static func correctedYomis(keys: String, typedYomi: String, kanaRule: Romaji) -> Set<String> {
+    static func correctedYomis(keys: String, typedYomi: String, kanaRule: Romaji, minimumLength: Int = minimumYomiLength) -> Set<String> {
         var results = Set<String>()
         for variant in variants(of: keys, typableKeys: typableKeys(kanaRule: kanaRule)) {
             let yomi = yomi(of: variant, kanaRule: kanaRule)
-            if yomi.count >= minimumYomiLength && yomi != typedYomi {
+            if yomi.count >= minimumLength && yomi != typedYomi {
                 results.insert(yomi)
             }
         }

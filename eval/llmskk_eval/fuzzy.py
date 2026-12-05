@@ -146,11 +146,11 @@ def variants(keys: str, typable: list[str]) -> set[str]:
     return out
 
 
-def corrected_yomis(keys: str, typed_yomi: str, rule: KanaRule) -> set[str]:
+def corrected_yomis(keys: str, typed_yomi: str, rule: KanaRule, minimum_length: int = MINIMUM_YOMI_LENGTH) -> set[str]:
     out = set()
     for v in variants(keys, rule.typable_keys()):
         y = rule.yomi(v)
-        if len(y) >= MINIMUM_YOMI_LENGTH and y != typed_yomi:
+        if len(y) >= minimum_length and y != typed_yomi:
             out.add(y)
     return out
 
@@ -189,3 +189,56 @@ def fuzzy_completions(typed_yomi: str, keys: str, rule: KanaRule, user_yomis: li
             if len(out) >= limit:
                 break
     return out
+
+
+# 変換で打ち間違いを直す (IME の TypoCorrection と同じ値)
+CORRECTION_MINIMUM_KEY_COUNT = 4
+CORRECTION_MINIMUM_YOMI_LENGTH = 3
+CORRECTION_OKURI_MINIMUM_KEY_COUNT = 2
+CORRECTION_OKURI_MINIMUM_YOMI_LENGTH = 1
+CANDIDATES_PER_YOMI = 3
+MAX_ENTRIES = 17
+BASELINE_MARGIN = 1.0
+
+
+def correction_entries(keys: str, typed_yomi: str, rule: KanaRule, lookup, okuri_consonant: str = "",
+                       excluded=(), minimum_key_count: int = CORRECTION_MINIMUM_KEY_COUNT,
+                       minimum_length: int = CORRECTION_MINIMUM_YOMI_LENGTH) -> list[tuple[str, str, int]]:
+    """TypoCorrection.entries: 打鍵を 1 か所直した読みのうち辞書の見出しになるものの候補 (読み, 表記, 読みの中の順位)。
+
+    keys は送り仮名の前の打鍵、typed_yomi はその読み。送りありは okuri_consonant (見出しの末尾のローマ字) を付けて引く。
+    lookup は見出しから候補の表記の一覧を返す関数。excluded (見せた候補) と同じ表記は入れない。
+    読みごとに先頭 CANDIDATES_PER_YOMI 個まで、全体で MAX_ENTRIES 個まで (順位の高いものから)。"""
+    if len(keys) < minimum_key_count:
+        return []
+    excluded = set(excluded)
+    entries = []
+    for y in sorted(corrected_yomis(keys, typed_yomi, rule, minimum_length)):
+        words = [w for w in lookup(y + okuri_consonant) if w not in excluded][:CANDIDATES_PER_YOMI]
+        entries += [(y, w, r) for r, w in enumerate(words)]
+    entries.sort(key=lambda e: e[2])  # 順位が同じなら読みの順 (sort は安定)
+    return entries[:MAX_ENTRIES]
+
+
+def pick_correction(entries: list[tuple[str, str, int]], scores: list[float] | None, baseline_count: int = 0,
+                    beta: float = 0.5, margin: float = BASELINE_MARGIN) -> int | None:
+    """TypoCorrection.pick: 対数尤度 log P(読み, 表記 | 左文脈) + beta × 辞書内順位の事前スコア がいちばん大きいもの。
+    scores は entries に続けて打った読みのままのもの (baseline_words と変換したもの) の対数尤度を並べたもの。
+    それより margin 以上大きくなければ None。採点できなかったときも None"""
+    import math
+
+    if not scores or not entries or len(scores) != len(entries) + baseline_count:
+        return None
+    totals = [s - beta * math.log(r + 1) for s, (_, _, r) in zip(scores, entries)]
+    best = max(range(len(entries)), key=lambda i: (totals[i], -i))
+    baseline = max(scores[len(entries):], default=-math.inf)
+    return best if totals[best] > baseline + margin else None
+
+
+def baseline_words(typed_yomi: str) -> list[str]:
+    """TypoCorrection.baselineWords: 打った読みが打ち間違いでないときの表記の代わり (カタカナとひらがな)。
+    IME はこれに打った読みを変換したものを足し、直した候補がこれらよりもっともらしくなければ出さない
+    (カタカナ語や複合語など、辞書にない語を正しく打ったとき)"""
+    from .skkdict import hira_to_kata
+
+    return [hira_to_kata(typed_yomi), typed_yomi]

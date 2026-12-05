@@ -259,7 +259,7 @@ extension UserDict {
          * 打ち間違いの補完 (``FuzzyCompletion``)。読みを打ち間違えたときに出す、ユーザー辞書の見出し (送りなし) を返す。
          *
          * 打鍵が ``FuzzyCompletion/minimumKeyCount`` 打以上で、読みで始まる見出しがどの辞書にもない (``hasEntry(startingWith:)``) ときだけ探す。
-         * 打鍵を 1 か所直した読み (``FuzzyCompletion/correctedYomis(keys:typedYomi:kanaRule:)``) で始まるユーザー辞書の見出しを、
+         * 打鍵を 1 か所直した読み (``FuzzyCompletion/correctedYomis(keys:typedYomi:kanaRule:minimumLength:)``) で始まるユーザー辞書の見出しを、
          * ユーザー辞書の順 (最近変換したものから) に最大 limit 個返す。
          *
          * - Parameters:

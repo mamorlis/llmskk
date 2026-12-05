@@ -234,6 +234,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.liveConversion: true,
             UserDefaultsKeys.predictNextWords: false,
             UserDefaultsKeys.suggestUnknownWords: true,
+            UserDefaultsKeys.fixTyposInConversion: true,
             UserDefaultsKeys.keyBindingSets: [],
             UserDefaultsKeys.selectedKeyBindingSetId: KeyBindingSet.defaultKeyBindingSet.id,
             UserDefaultsKeys.enterNewLine: false,

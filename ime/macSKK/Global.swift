@@ -43,6 +43,8 @@ import Combine
     static var predictNextWords = false
     /// 単語登録に入ったとき、辞書にない語の案を言語モデルで 1 つ作って登録欄に薄く出すか (``UnknownWordSuggestion``)
     static var suggestUnknownWords = false
+    /// 変換で候補がないとき (または最後まで見たとき)、単語登録に入る前に打ち間違いを直した候補を 1 つ出すか (``TypoCorrection``)
+    static var fixTyposInConversion = false
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール
