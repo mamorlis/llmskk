@@ -193,7 +193,7 @@ struct CandidateRanker {
     var completionTimeBudget: TimeInterval = 0.1
 
     /**
-     * 変換で並べ替えずに先頭に置く候補の数。候補はユーザー辞書の候補が先に、最後に選んだものから順に並んでいること。
+     * 変換と動的補完で並べ替えずに先頭に置く候補の数。候補はユーザー辞書の候補が先に、最後に選んだものから順に並んでいること。
      *
      * - 左文脈があるとき: 先頭がユーザー辞書の候補ならその 1 個。ユーザー辞書は最後に選んだ候補が先頭に来るので、
      *   前回選んだ候補が文脈によらずいつも先頭に出る (標準の SKK と同じく、スペース 1 回で前回と同じ語になる)。
@@ -252,9 +252,9 @@ struct CandidateRanker {
      * 候補ごとに読みが違うので、読みと表記の組のもっともらしさ (``CandidateScorer/scoreCompletions(context:entries:deadline:)``) で並べる。
      * 辞書から来た候補は読みの五十音順に並んでいて順位に意味がないので、辞書順の事前スコアは使わない。
      *
-     * - 左文脈がないときは、先頭に並ぶユーザー辞書の候補を学習済みの順序のまま固定する。
-     * - 左文脈があるときは、変換と違って最後に選んだ候補も固定しない。補完の候補は読みの途中で出すので、最後に選んだ候補が
-     *   今打とうとしている語とは限らないため (初期設定ではユーザー辞書からだけ探すので、固定すると先頭が文脈で変わらなくなる)。
+     * - 先頭に固定する候補は変換と同じく ``protectedCount(_:hasContext:inUserDict:)`` で決める。ユーザー辞書の候補は
+     *   最後に選んだものから順に並んでいるので、左文脈があるときは今の読みで始まる語のうち最後に選んだ語がいつも先頭に出る
+     *   (macSKK の補完と同じ)。左文脈がないときは、先頭に並ぶユーザー辞書の候補を学習済みの順序のまま固定する。
      * - 採点するのは最大 ``RerankPolicy/maxCandidates`` 個。ユーザー辞書の候補を優先し、残りは読みの短い順に選ぶ。
      *   ユーザー辞書の候補には ``RerankPolicy/userDictBonus`` を足す。
      * - 採点しなかった候補は元の順序のまま後ろに付ける。
@@ -272,7 +272,7 @@ struct CandidateRanker {
             Self.completionKey(candidate).map { userDictKeys.contains($0) } ?? false
         }
         let contextText = context.suffix(contextLength)
-        let protectedCount = contextText.isEmpty ? candidates.prefix(while: inUserDict).count : 0
+        let protectedCount = Self.protectedCount(candidates, hasContext: !contextText.isEmpty, inUserDict: inUserDict)
         // 数値変換の見出し語 ("だい#" など) は読みとして使えないので採点しない
         let rest = candidates.indices.dropFirst(protectedCount).filter {
             guard let original = candidates[$0].original else { return false }

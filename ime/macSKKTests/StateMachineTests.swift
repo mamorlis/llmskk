@@ -1870,9 +1870,33 @@ final class StateMachineTests: XCTestCase {
         // 変換した読みの続きは、新しい結果が届くまでかなのまま後ろに付ける
         ctx.step(printableKeyEventAction(character: "k"), [.markedText(MarkedText([.markerCompose, .plain("胃k")]))])
         ctx.step(printableKeyEventAction(character: "a"), [.markedText(MarkedText([.markerCompose, .plain("胃か")]))])
-        // Enter で表示どおりに確定する
+        // Enter で表示どおりに確定し、先頭の漢字の部分をユーザー辞書に登録する
         ctx.step(enterAction, [.fixedText("胃か")])
         XCTAssertNil(ctx.stateMachine.liveConversion)
+        XCTAssertEqual(Global.dictionary.refer("い"), [Word("胃")])
+    }
+
+    func testLeadingKanjiEntry() {
+        func entry(_ text: String, _ yomi: String) -> [String]? {
+            StateMachine.leadingKanjiEntry(text: text, yomi: yomi).map { [$0.yomi, $0.word] }
+        }
+        // 表示の残りのかなを読みと突き合わせて、先頭の漢字の部分の読みを決める
+        XCTAssertEqual(entry("天気予報を見た", "てんきよほうをみた"), ["てんきよほう", "天気予報"])
+        XCTAssertEqual(entry("今日は", "きょうは"), ["きょう", "今日"])
+        XCTAssertEqual(entry("漢字", "かんじ"), ["かんじ", "漢字"])
+        // 々やヶも漢字として扱う
+        XCTAssertEqual(entry("人々が", "ひとびとが"), ["ひとびと", "人々"])
+        XCTAssertEqual(entry("三ヶ月", "さんかげつ"), ["さんかげつ", "三ヶ月"])
+        // カタカナはひらがなにして比べる
+        XCTAssertEqual(entry("東京タワーへ", "とうきょうたわーへ"), ["とうきょう", "東京"])
+        XCTAssertEqual(entry("新ヴァージョン", "しんう゛ぁーじょん"), ["しん", "新"])
+        // 漢字で始まらないときは登録しない
+        XCTAssertNil(entry("お茶", "おちゃ"))
+        XCTAssertNil(entry("テスト中", "てすとちゅう"))
+        // 読みが一通りに決まらないとき、表示と読みが合わないときは登録しない
+        XCTAssertNil(entry("母は母", "はははは"))
+        XCTAssertNil(entry("雨が", "あめを"))
+        XCTAssertNil(entry("雨", ""))
     }
 
     @MainActor func testLiveConversionIgnoredWhenYomiChanged() {
@@ -1949,9 +1973,10 @@ final class StateMachineTests: XCTestCase {
             ctx.step(printableKeyEventAction(character: "k", withShift: true),
                      [.markedText(MarkedText([.markerCompose, .plain("今は*k")]))])
             // 「いまはk」の候補は辞書になく、送り仮名の前がひらがななので、単語登録には入らず、
-            // 表示どおりに確定して送り仮名から次の▽を始める
+            // 表示どおりに確定して送り仮名から次の▽を始める。先頭の漢字の部分はユーザー辞書に登録する
             ctx.step(printableKeyEventAction(character: "a"), [.fixedText("今は"), .composing("か")])
             XCTAssertNil(ctx.stateMachine.liveConversion)
+            XCTAssertEqual(Global.dictionary.refer("いま"), [Word("今")])
             // 母音の大文字も同じ。ライブ変換の結果が届いていないときはかなのまま確定する
             ctx.step(printableKeyEventAction(character: "e", withShift: true), [.fixedText("か"), .composing("え")])
             // 「ん」が確定してから送り仮名を始めたときは「ん」まで確定する
@@ -2018,6 +2043,7 @@ final class StateMachineTests: XCTestCase {
                      [.markedText(MarkedText([.markerCompose, .plain("胃*t")]))])
             // 送り仮名の入力中の Enter は、通常の確定と同じく送り仮名を捨てて、読みの部分を表示どおりに確定する
             ctx.step(enterAction, [.fixedText("胃")])
+            XCTAssertEqual(Global.dictionary.refer("い"), [Word("胃")])
         }
     }
 
@@ -2129,10 +2155,10 @@ final class StateMachineTests: XCTestCase {
             ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
             ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
             ctx.stateMachine.liveConversion = (yomi: "あめ", text: "雨")
-            // ライブ変換の表示どおりに確定して句読点を入れる (ユーザー辞書には登録しない)
+            // ライブ変換の表示どおりに確定して句読点を入れる。先頭の漢字の部分はユーザー辞書に登録する
             ctx.step(printableKeyEventAction(character: ","), [.fixedText("雨、")])
             XCTAssertNil(ctx.stateMachine.liveConversion)
-            XCTAssertEqual(Global.dictionary.refer("あめ"), [])
+            XCTAssertEqual(Global.dictionary.refer("あめ"), [Word("雨")])
         }
     }
 

@@ -247,14 +247,27 @@ final class CandidateRankerTests: XCTestCase {
         // 左文脈がないときは先頭のユーザー辞書の候補を固定する
         XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: userDictKeys, context: ContextBuffer()).map(\.word),
                        ["天才", "天気", "転勤"])
-        // 左文脈があるときは加点 (2.0) したうえで並べ替える。-3 + 2 = -1 で天才が先頭
+        // 左文脈があっても、変換と同じく最後に選んだ候補 (先頭のユーザー辞書の候補) は文脈の差が加点より大きくても先頭のまま
         var context = ContextBuffer()
         context.append("彼は")
-        XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
-                       ["天才", "天気", "転勤"])
-        // 変換と違い、最後に選んだ候補 (先頭のユーザー辞書の候補) も文脈の差が加点より大きければ入れ替わる
         let lowScorer = FakeScorer(table: ["天才": -9, "天気": -2, "転勤": -2.5])
         XCTAssertEqual(CandidateRanker(scorer: lowScorer).rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
+                       ["天才", "天気", "転勤"])
+    }
+
+    func testRerankCompletionsKeepsLastChosenFirstAndReordersOtherUserDictCandidates() {
+        // 初期設定ではユーザー辞書からだけ探すので、候補はすべてユーザー辞書にあり、最後に選んだものから順に並ぶ
+        let scorer = FakeScorer(table: ["天才": -9, "転勤": -6, "天気": -2])
+        let ranker = CandidateRanker(scorer: scorer)
+        let candidates = [completion("てんさい", "天才"), completion("てんきん", "転勤"), completion("てんき", "天気")]
+        let userDictKeys = Set(candidates.compactMap(CandidateRanker.completionKey))
+        var context = ContextBuffer()
+        context.append("今日はいい")
+        // 最後に選んだ 天才 は先頭に固定し、2 番目以降を文脈で並べ替える
+        XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: userDictKeys, context: context).map(\.word),
+                       ["天才", "天気", "転勤"])
+        // 先頭がユーザー辞書の候補でなければ (日付の読みなど) 固定しない
+        XCTAssertEqual(ranker.rerankCompletions(candidates, userDictKeys: [key("てんき", "天気")], context: context).map(\.word),
                        ["天気", "転勤", "天才"])
     }
 
