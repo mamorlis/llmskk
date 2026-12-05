@@ -67,6 +67,18 @@ protocol CandidateScorer: Sendable {
      * - Returns: 案 (もっともらしい順)。IME 本体はこの中から ``UnknownWordSuggestion`` で 1 つ選ぶ。作れなかったときは nil
      */
     func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]?
+
+    /**
+     * 読み全体を漢字かな交じりに変換した候補をいくつか返す (あとから変換で、もう一度 C-j を押したときの候補)。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - yomi: 読み (ひらがな)
+     *   - count: 候補の数の上限
+     *   - deadline: この時刻までに終わらなければ nil を返す。
+     * - Returns: 変換結果 (もっともらしい順)。作れなかったときは nil
+     */
+    func convertCandidates(context: String, yomi: String, count: Int, deadline: Date) -> [String]?
 }
 
 extension CandidateScorer {
@@ -83,6 +95,10 @@ extension CandidateScorer {
     }
 
     func suggest(context: String, yomi: String, okuri: String?, excluded: [String], count: Int, deadline: Date) -> [String]? {
+        nil
+    }
+
+    func convertCandidates(context: String, yomi: String, count: Int, deadline: Date) -> [String]? {
         nil
     }
 }

@@ -45,6 +45,8 @@ struct UserDefaultsKeys {
     static let suggestUnknownWords = "suggestUnknownWords"
     // 変換で候補がないとき、打ち間違いを直した候補を言語モデルで選んで出すか
     static let fixTyposInConversion = "fixTyposInConversion"
+    // 英数モードで C-j を押したとき、直前のローマ字を変換するか (あとから変換)
+    static let retroConversion = "retroConversion"
     // 選択中のキーバインド設定ID
     static let selectedKeyBindingSetId = "selectedKeyBindingSetId"
     // キーバインド設定の配列

@@ -99,6 +99,16 @@ final class ScorerHost: @unchecked Sendable {
         return scorer?.suggest(context: context, kana: kana, okuri: okuri, excluded: Set(excluded), count: count, deadline: deadline)
     }
 
+    func convertCandidates(context: String, kana: String, count: Int, timeout: TimeInterval) -> [String]? {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        guard lock.lock(before: deadline) else {
+            logger.info("変換の候補を作りません: 読み込み中か採点中")
+            return nil
+        }
+        defer { lock.unlock() }
+        return scorer?.convertCandidates(context: context, kana: kana, count: count, deadline: deadline)
+    }
+
     /// 読み込み中や別の採点 (動的補完と変換が重なったときなど) が締め切りまでに終わらなければ諦める (IME 本体は辞書順で表示する)
     private func withScorer(timeout: TimeInterval, _ body: (ZenzScorer, Date) -> [Double]?) -> [Double]? {
         let deadline = Date(timeIntervalSinceNow: timeout)
@@ -159,5 +169,10 @@ final class CandidateScorerService: NSObject, CandidateScorerServiceProtocol {
     func suggest(context: String, kana: String, okuri: String?, excluded: [String], count: Int, timeout: TimeInterval,
                  reply: @escaping @Sendable ([String]?) -> Void) {
         reply(ScorerHost.shared.suggest(context: context, kana: kana, okuri: okuri, excluded: excluded, count: count, timeout: timeout))
+    }
+
+    func convertCandidates(context: String, kana: String, count: Int, timeout: TimeInterval,
+                           reply: @escaping @Sendable ([String]?) -> Void) {
+        reply(ScorerHost.shared.convertCandidates(context: context, kana: kana, count: count, timeout: timeout))
     }
 }

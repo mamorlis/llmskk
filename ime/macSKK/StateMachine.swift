@@ -19,6 +19,10 @@ enum InputMethodEvent: Equatable {
     /// ChromiumのWebコンテンツやターミナルのように範囲指定を無視するクライアントでは
     /// キャレット位置に未確定文字列が置かれてしまうため、送ったあとに置けたかを確認すること。
     case undoFixedText(MarkedText, replacementRange: NSRange)
+    /// すでにクライアントにある文字列を確定文字列で置き換える。あとから変換 (``RetroConversion``) で使う。
+    ///
+    /// replacementRangeはクライアントのドキュメント先頭からの範囲で、キャレットの直前で終わる。
+    case replaceText(String, replacementRange: NSRange)
     /// qやlなどにより入力モードを変更する
     case modeChanged(InputMode)
 }
@@ -114,6 +118,27 @@ final class StateMachine {
     /// 確定したあとに続きを入力しても捨てない (``addFixedText(_:)`` を参照)。
     private var lastFix: LastFix?
 
+    /// 直前にあとから変換 (``RetroConversion``) で置き換えた内容。続けて C-j を押したときに候補を出すのに使う
+    private var lastRetroConversion: LastRetroConversion?
+    /// あとから変換の候補を選んでいるときの、置き換える前の文字列。キャンセルしたときにこれに戻す。候補選択の外では nil
+    private var retroConversionOriginal: String?
+
+    /// あとから変換で置き換えた内容
+    private struct LastRetroConversion {
+        /// クライアント上で置き換えた文字列が始まる位置
+        let location: Int
+        /// 置き換えた文字列
+        let text: String
+        /// 置き換える前の文字列 (区切りの "/" を含む)
+        let original: String
+        /// 読み (ひらがな)
+        let yomi: String
+        /// 言語モデルに渡した左文脈
+        let context: String
+        /// 候補。先頭が置き換えた文字列
+        let candidates: [Candidate]
+    }
+
     /// 直前に変換候補選択から確定した内容
     private struct LastFix {
         /// 確定したときの変換候補選択状態
@@ -148,6 +173,7 @@ final class StateMachine {
         let fixedTextCountBefore = fixedTextCount
         recordComposingKey(action)
         let handled = handleAction(action)
+        finishRetroConversionSelecting()
         // バックスペースなどで読みと合わなくなった打鍵は、合うように直しておく (このあとの打鍵を正しく付け足すため)。
         // 送り仮名の入力中は、送り仮名の前の打鍵を変換で打ち間違いを直すのに使うので残す
         let isTypingOkuri = if case .composing(let composing) = state.inputMethod { composing.isShift && composing.okuri != nil } else { false }
@@ -199,6 +225,10 @@ final class StateMachine {
         switch action.keyBind {
         case .hiragana, .kana:
             if case .unregister = specialState {
+                return true
+            } else if action.keyBind == .hiragana, state.inputMode == .direct, specialState == nil,
+                      Global.retroConversion, let textInput = action.textInput, retroConvert(textInput: textInput) {
+                // あとから変換。変換するローマ字がなければ、これまでどおりかなモードに切り替える
                 return true
             } else {
                 state.inputMode = .hiragana
@@ -790,6 +820,159 @@ final class StateMachine {
         inputMethodEventSubject.send(.undoFixedText(currentDisplayText(), replacementRange: range))
         self.lastFix = nil
         updateCandidates(selecting: selecting)
+    }
+
+    /**
+     * あとから変換。英数モードで C-j を押したとき、キャレットの直前のローマ字を漢字かな交じりにして置き換える (``RetroConversion``)。
+     *
+     * 置き換えた直後 (キャレットが置き換えた文字列の末尾にある) にもう一度押したときは、置き換えた文字列を ▼ に戻して候補を選べるようにする。
+     * 置き換えは確定アンドゥと同じく範囲を指定した書き込みなので、範囲の指定を扱えないクライアント (``ReplacementRangeSupport``) では何もしない。
+     *
+     * - Returns: 変換したか候補に戻したときは true。変換するものがないときは false (かなモードへの切り替えになる)
+     */
+    @MainActor private func retroConvert(textInput: any IMKTextInput) -> Bool {
+        let selectedRange = textInput.selectedRange()
+        guard selectedRange.location != NSNotFound, selectedRange.length == 0, let kanaRule = Global.kanaRule else {
+            return false
+        }
+        switch ReplacementRangeSupport(bundleIdentifier: textInput.bundleIdentifier()) {
+        case .full, .beforeCaretOnly:
+            break
+        case .unsupported:
+            return false
+        }
+        let caret = selectedRange.location
+        if reopenRetroConversion(textInput: textInput, caret: caret) {
+            return true
+        }
+        let lookBehind = min(caret, RetroConversion.lookBehindLength)
+        guard lookBehind > 0,
+              let before = textInput.attributedSubstring(from: NSRange(location: caret - lookBehind, length: lookBehind))?.string,
+              let target = RetroConversion.target(before: before, kanaRule: kanaRule, punctuation: Global.punctuation),
+              let yomi = RetroConversion.kana(of: target.romaji, kanaRule: kanaRule, punctuation: Global.punctuation) else {
+            return false
+        }
+        let context = String(target.context.suffix(Global.candidateRanker.contextLength))
+        let candidates = retroConversionCandidates(context: context, yomi: yomi, romaji: target.romaji)
+        guard let first = candidates.first else {
+            return false
+        }
+        let original = (before as NSString).substring(from: (before as NSString).length - target.length)
+        let range = NSRange(location: caret - target.length, length: target.length)
+        logger.info("あとから変換: \(target.length) 文字を \(first.word.count) 文字に置き換えます (候補 \(candidates.count) 個)")
+        inputMethodEventSubject.send(.replaceText(first.word, replacementRange: range))
+        lastRetroConversion = LastRetroConversion(location: range.location,
+                                                  text: first.word,
+                                                  original: original,
+                                                  yomi: yomi,
+                                                  context: context,
+                                                  candidates: candidates)
+        lastFix = nil
+        contextBuffer.reset()
+        contextBuffer.append(target.context + first.word)
+        return true
+    }
+
+    /**
+     * あとから変換で置き換えた直後なら、置き換えた文字列を ▼ に戻して 2 番目の候補を選んだ状態にする。
+     *
+     * 言語モデルで文ごと変換した別の候補 (ビームサーチの上位) をここで作り、置き換えた文字列のすぐ後ろに足す
+     * (eval では、置き換えた文字列が正解なのは 9 割弱、上位 4 つまで見れば 9 割 7 分)。
+     * スペースで次の候補、Enter か C-j で確定、キャンセルで置き換える前の文字列に戻る。英数モードのまま。
+     */
+    @MainActor private func reopenRetroConversion(textInput: any IMKTextInput, caret: Int) -> Bool {
+        guard let last = lastRetroConversion else {
+            return false
+        }
+        let length = (last.text as NSString).length
+        let range = NSRange(location: caret - length, length: length)
+        guard range.location == last.location, textInput.attributedSubstring(from: range)?.string == last.text else {
+            return false
+        }
+        var candidates = last.candidates
+        if let scorer = Global.candidateRanker.scorer,
+           let converted = scorer.convertCandidates(context: last.context,
+                                                    yomi: last.yomi,
+                                                    count: RetroConversion.candidateCount,
+                                                    deadline: Date(timeIntervalSinceNow: RetroConversion.timeBudget)) {
+            let extra = converted.filter { word in !candidates.contains { $0.word == word } }
+            candidates.insert(contentsOf: extra.map { Candidate($0, saveToUserDict: false) }, at: min(1, candidates.count))
+        }
+        let composing = ComposingState(isShift: true, text: last.yomi.map { String($0) }, romaji: "", reconvertText: last.original)
+        let selecting = SelectingState(
+            prev: SelectingState.PrevState(mode: state.inputMode, composing: composing),
+            yomi: last.yomi,
+            candidates: candidates,
+            candidateIndex: candidates.count > 1 ? 1 : 0,
+            remain: nil,
+            completion: false,
+        )
+        state.inputMethod = .selecting(selecting)
+        retroConversionOriginal = last.original
+        lastRetroConversion = nil
+        inputMethodEventSubject.send(.undoFixedText(currentDisplayText(), replacementRange: range))
+        updateCandidates(selecting: selecting)
+        return true
+    }
+
+    /**
+     * あとから変換の候補を作る。先頭が置き換える文字列。
+     *
+     * 1. 読み全体がユーザー辞書の見出しなら、前に選んだ語 (ライブ変換と同じく、SKK どおり前に選んだ語を先にする)
+     * 2. 言語モデルで文ごと変換したもの (ライブ変換と同じ。読みと合わないもの、間に合わないものは使わない)
+     * 3. 読み全体が辞書の見出しなら、その候補 (左文脈で並べ替える)
+     * 4. ひらがな、カタカナ、置き換える前のローマ字
+     *
+     * 辞書にない言語モデルの変換と、ひらがな・カタカナ・ローマ字はユーザー辞書に覚えない (文を覚えてしまわないため)。
+     */
+    @MainActor private func retroConversionCandidates(context: String, yomi: String, romaji: String) -> [Candidate] {
+        var words: [Candidate] = []
+        func append(_ candidate: Candidate) {
+            if !candidate.word.isEmpty, !words.contains(where: { $0.word == candidate.word }) {
+                words.append(candidate)
+            }
+        }
+        let ranker = Global.candidateRanker
+        var dictionaryCandidates = candidates(for: yomi)
+        let userDictWords = Global.dictionary.refer(yomi.replacing("う゛", with: "ゔ"), option: nil).map(\.word)
+        if !dictionaryCandidates.isEmpty {
+            var buffer = ContextBuffer()
+            buffer.append(context)
+            dictionaryCandidates = ranker.rerank(dictionaryCandidates, userDictWords: Set(userDictWords), yomi: yomi, okuri: nil, context: buffer)
+        }
+        if let previous = userDictWords.first, let candidate = dictionaryCandidates.first(where: { $0.word == previous }) {
+            append(candidate)
+        }
+        if let scorer = ranker.scorer,
+           let converted = scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: RetroConversion.timeBudget)) {
+            // 辞書にある語なら辞書の候補として出す (選べば覚える)
+            append(dictionaryCandidates.first { $0.word == converted } ?? Candidate(converted, saveToUserDict: false))
+        }
+        dictionaryCandidates.forEach(append)
+        append(Candidate(yomi, saveToUserDict: false))
+        append(Candidate(yomi.toKatakana(), saveToUserDict: false))
+        append(Candidate(romaji, saveToUserDict: false))
+        return words
+    }
+
+    /**
+     * あとから変換の候補選択を抜けたときの後始末。キー処理のたびに呼ぶ。
+     *
+     * キャンセルや前候補で ▼ から ▽ に戻ったときは、▽ の読みにはせず置き換える前の文字列に戻す。
+     */
+    @MainActor private func finishRetroConversionSelecting() {
+        guard let original = retroConversionOriginal else { return }
+        switch state.inputMethod {
+        case .selecting:
+            return
+        case .composing:
+            state.inputMethod = .normal
+            retroConversionOriginal = nil
+            updateCandidates(selecting: nil)
+            addFixedText(original)
+        case .normal:
+            retroConversionOriginal = nil
+        }
     }
 
     /**
@@ -1931,6 +2114,9 @@ final class StateMachine {
             let newSelectingState = selecting.addCandidateIndex(diff: diff)
             state.inputMethod = .selecting(newSelectingState)
             updateCandidates(selecting: newSelectingState)
+        } else if retroConversionOriginal != nil {
+            // あとから変換の候補は最後まで見ても単語登録に入らない (読みが文のこともある)
+            return true
         } else if let corrected = typoCorrectionCandidate(afterAllOf: selecting, specialState: specialState) {
             // 単語登録に入る前に、打ち間違いを直した候補を 1 つだけ後ろに足す。もう一度スペースを押すと単語登録に入る
             let newSelectingState = SelectingState(

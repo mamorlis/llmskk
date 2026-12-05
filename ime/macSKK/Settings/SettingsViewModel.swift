@@ -200,6 +200,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var suggestUnknownWords: Bool
     /// 変換で打ち間違いを直すか？
     @Published var fixTyposInConversion: Bool
+    /// 英数モードの C-j で直前のローマ字を変換するか？ (あとから変換)
+    @Published var retroConversion: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
     /// 設定画面の「辞書を追加」で自動で入れている辞書の状態。キーはファイル名で、ないものは .idle
@@ -411,6 +413,7 @@ final class SettingsViewModel: ObservableObject {
         predictNextWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.predictNextWords)
         suggestUnknownWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.suggestUnknownWords)
         fixTyposInConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixTyposInConversion)
+        retroConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.retroConversion)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -491,6 +494,7 @@ final class SettingsViewModel: ObservableObject {
         Global.predictNextWords = predictNextWords
         Global.suggestUnknownWords = suggestUnknownWords
         Global.fixTyposInConversion = fixTyposInConversion
+        Global.retroConversion = retroConversion
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -842,6 +846,11 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(fixTyposInConversion, forKey: UserDefaultsKeys.fixTyposInConversion)
             Global.fixTyposInConversion = fixTyposInConversion
             logger.log("変換で打ち間違いを直すかを\(fixTyposInConversion)に変更しました")
+        }.store(in: &cancellables)
+        $retroConversion.dropFirst().sink { retroConversion in
+            UserDefaults.app.set(retroConversion, forKey: UserDefaultsKeys.retroConversion)
+            Global.retroConversion = retroConversion
+            logger.log("英数モードの C-j で直前のローマ字を変換するかを\(retroConversion)に変更しました")
         }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
@@ -1313,6 +1322,8 @@ final class SettingsViewModel: ObservableObject {
             suggestUnknownWords = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.fixTyposInConversion:
             fixTyposInConversion = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.retroConversion:
+            retroConversion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1479,6 +1490,7 @@ final class SettingsViewModel: ObservableObject {
         predictNextWords = false
         suggestUnknownWords = false
         fixTyposInConversion = false
+        retroConversion = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false

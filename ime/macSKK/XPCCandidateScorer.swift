@@ -159,6 +159,29 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
         return result.get()
     }
 
+    func convertCandidates(context: String, yomi: String, count: Int, deadline: Date) -> [String]? {
+        let connection: NSXPCConnection? = lock.withLock {
+            state == .ready ? currentConnection() : nil
+        }
+        guard let connection else { return nil }
+        let timeout = deadline.timeIntervalSinceNow
+        guard timeout > 0 else { return nil }
+        let semaphore = DispatchSemaphore(value: 0)
+        let result = PredictResult()
+        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
+            semaphore.signal()
+        } as? any CandidateScorerServiceProtocol
+        guard let proxy else { return nil }
+        proxy.convertCandidates(context: context, kana: yomi.toKatakana(), count: count, timeout: timeout) { texts in
+            result.set(texts)
+            semaphore.signal()
+        }
+        if semaphore.wait(timeout: .now() + timeout + Self.replyMargin) == .timedOut {
+            return nil
+        }
+        return result.get()
+    }
+
     /// サービスに採点を頼み、締め切りまで応答を待つ。モデルを読み込んでいないときは問い合わせずに nil を返す
     private func request(count: Int,
                          deadline: Date,

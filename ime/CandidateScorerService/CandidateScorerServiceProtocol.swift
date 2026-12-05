@@ -99,4 +99,17 @@ enum CandidateScorerLoadFailure {
      */
     func suggest(context: String, kana: String, okuri: String?, excluded: [String], count: Int, timeout: TimeInterval,
                  reply: @escaping @Sendable ([String]?) -> Void)
+
+    /**
+     * 読み全体を漢字かな交じりに変換した候補をいくつか返す (あとから変換で、もう一度 C-j を押したときの候補)。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - kana: 読み (カタカナ)
+     *   - count: 候補の数の上限
+     *   - timeout: 生成に使える秒数。超えたら打ち切る
+     *   - reply: 変換結果 (もっともらしい順)。作れなかったときは nil
+     */
+    func convertCandidates(context: String, kana: String, count: Int, timeout: TimeInterval,
+                           reply: @escaping @Sendable ([String]?) -> Void)
 }

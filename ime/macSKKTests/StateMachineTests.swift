@@ -36,6 +36,7 @@ final class StateMachineTests: XCTestCase {
             Global.fixByPunctuation = false
             Global.showInlinePrediction = false
             Global.showRomajiInFullWidth = false
+            Global.retroConversion = false
         }
     }
 
@@ -4254,6 +4255,181 @@ final class StateMachineTests: XCTestCase {
     }
 
     /// Terminal.appはキャレットの直前で終わらない範囲を指定したsetMarkedTextを無視するので、続きを打った後は戻さない
+    /// あとから変換の文ごとの変換を返す採点器。頼まれた左文脈と読みを覚えておく
+    private final class RetroScorer: CandidateScorer, @unchecked Sendable {
+        let conversions: [String: String]
+        let nbest: [String]?
+        var contexts: [String] = []
+        var yomis: [String] = []
+
+        init(_ conversions: [String: String], nbest: [String]? = nil) {
+            self.conversions = conversions
+            self.nbest = nbest
+        }
+
+        func convertCandidates(context: String, yomi: String, count: Int, deadline: Date) -> [String]? {
+            nbest.map { Array($0.prefix(count)) }
+        }
+
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? {
+            candidates.map { _ in 0 }
+        }
+
+        func convert(context: String, yomi: String, deadline: Date) -> String? {
+            contexts.append(context)
+            yomis.append(yomi)
+            return conversions[yomi]
+        }
+    }
+
+    @MainActor func testRetroConversion() {
+        Global.retroConversion = true
+        let scorer = RetroScorer(["きょうはいいてんき": "今日はいい天気"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let textInput = MockTextInput(text: "晴れ。 kyou ha ii tenki")
+        let ctx = StateMachineTestContext(inputMode: .direct, textInput: textInput)
+        ctx.step(hiraganaAction, [.replaceText("今日はいい天気", replacementRange: NSRange(location: 4, length: 16))])
+        XCTAssertEqual(textInput.text, "晴れ。 今日はいい天気")
+        XCTAssertEqual(scorer.contexts, ["晴れ。 "], "変換する範囲の手前を左文脈にする")
+        XCTAssertEqual(ctx.stateMachine.state.inputMode, .direct, "英数モードのまま")
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "晴れ。 今日はいい天気")
+    }
+
+    @MainActor func testRetroConversionReopen() {
+        Global.retroConversion = true
+        let scorer = RetroScorer(["きょうはいいてんき": "今日はいい天気"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let textInput = MockTextInput(text: "kyou ha ii tenki")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "今日はいい天気")
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "▼きょうはいいてんき", "続けて押すと ▼ に戻して 2 番目の候補を選ぶ")
+        ctx.step(printableKeyEventAction(character: " "))
+        XCTAssertEqual(textInput.text, "▼キョウハイイテンキ")
+        ctx.step(printableKeyEventAction(character: " "))
+        XCTAssertEqual(textInput.text, "▼kyou ha ii tenki", "元のローマ字も候補にある")
+        ctx.step(printableKeyEventAction(character: " "))
+        XCTAssertEqual(textInput.text, "▼kyou ha ii tenki", "最後まで見ても単語登録に入らない")
+        XCTAssertNil(ctx.stateMachine.state.specialState)
+        ctx.step(printableKeyEventAction(character: "x"))
+        ctx.step(enterAction)
+        XCTAssertEqual(textInput.text, "キョウハイイテンキ")
+        XCTAssertEqual(ctx.stateMachine.state.inputMode, .direct, "確定しても英数モードのまま")
+        XCTAssertEqual(Global.dictionary.refer("きょうはいいてんき", option: nil), [], "文はユーザー辞書に覚えない")
+    }
+
+    @MainActor func testRetroConversionReopenWithModelCandidates() {
+        Global.retroConversion = true
+        let scorer = RetroScorer(["きょうはいいてんき": "今日はいい天気"], nbest: ["今日はいい天気", "京はいい天気", "今日は良い天気"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let textInput = MockTextInput(text: "kyou ha ii tenki")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "▼京はいい天気", "言語モデルの別の候補を置き換えた文字列のすぐ後ろに足す")
+        if case .selecting(let selecting) = ctx.stateMachine.state.inputMethod {
+            XCTAssertEqual(selecting.candidates.map(\.word),
+                           ["今日はいい天気", "京はいい天気", "今日は良い天気", "きょうはいいてんき", "キョウハイイテンキ", "kyou ha ii tenki"])
+        } else {
+            XCTFail("候補選択になること")
+        }
+    }
+
+    @MainActor func testRetroConversionPrefersPreviousChoice() {
+        Global.retroConversion = true
+        // 読み全体がユーザー辞書にあれば、言語モデルの変換より前に選んだ語を先にする (ライブ変換と同じ)
+        Global.dictionary.setEntries(["かんじ": [Word("感じ")]])
+        Global.dictionary.dicts.append(ReadonlyMemoryDict(entries: ["かんじ": [Word("漢字"), Word("感じ")]]))
+        let scorer = RetroScorer(["かんじ": "漢字"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let textInput = MockTextInput(text: "kanji")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "感じ")
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "▼漢字")
+        ctx.step(enterAction)
+        XCTAssertEqual(Global.dictionary.refer("かんじ", option: nil).first, Word("漢字"), "辞書にある語は言語モデルの候補でも覚える")
+    }
+
+    @MainActor func testRetroConversionCancel() {
+        Global.retroConversion = true
+        let scorer = RetroScorer(["きょうはいいてんき": "今日はいい天気"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+
+        let textInput = MockTextInput(text: "method/kyou ha ii tenki")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "method今日はいい天気", "区切りの / は消す")
+        ctx.step(hiraganaAction)
+        ctx.step(cancelAction)
+        XCTAssertEqual(textInput.text, "method/kyou ha ii tenki", "キャンセルすると置き換える前に戻る")
+        XCTAssertEqual(textInput.markedText, "")
+        XCTAssertEqual(ctx.stateMachine.state.inputMode, .direct)
+        if case .normal = ctx.stateMachine.state.inputMethod {} else {
+            XCTFail("入力前の状態に戻ること")
+        }
+    }
+
+    @MainActor func testRetroConversionWithDictionary() {
+        Global.retroConversion = true
+        // 言語モデルがないときは辞書の候補を使う
+        Global.dictionary.setEntries(["かんじ": [Word("漢字"), Word("感じ")]])
+        let textInput = MockTextInput(text: "Kanji")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "漢字")
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "▼感じ")
+        ctx.step(enterAction)
+        XCTAssertEqual(textInput.text, "感じ")
+        XCTAssertEqual(Global.dictionary.refer("かんじ", option: nil), [Word("感じ"), Word("漢字")], "辞書の候補は覚える")
+    }
+
+    @MainActor func testRetroConversionFallsBackToModeChange() {
+        Global.retroConversion = true
+        let textInput = MockTextInput(text: "Claude")
+        let ctx = StateMachineTestContext(inputMode: .direct, textInput: textInput)
+        ctx.step(hiraganaAction, [.modeChanged(.hiragana)])
+        XCTAssertEqual(textInput.text, "Claude", "かなにできる語がなければこれまでどおりかなモードへ")
+
+        let spaced = MockTextInput(text: "kyou ")
+        let spacedCtx = StateMachineTestContext(inputMode: .direct, textInput: spaced)
+        spacedCtx.step(hiraganaAction, [.modeChanged(.hiragana)])
+        XCTAssertEqual(spaced.text, "kyou ")
+    }
+
+    @MainActor func testRetroConversionDisabled() {
+        Global.retroConversion = false
+        let textInput = MockTextInput(text: "kyou")
+        let ctx = StateMachineTestContext(inputMode: .direct, textInput: textInput)
+        ctx.step(hiraganaAction, [.modeChanged(.hiragana)])
+        XCTAssertEqual(textInput.text, "kyou")
+    }
+
+    @MainActor func testRetroConversionUnsupportedClient() {
+        Global.retroConversion = true
+        let textInput = MockTextInput(text: "kyou", bundleIdentifier: "com.googlecode.iterm2")
+        let ctx = StateMachineTestContext(inputMode: .direct, textInput: textInput)
+        ctx.step(hiraganaAction, [.modeChanged(.hiragana)])
+        XCTAssertEqual(textInput.text, "kyou", "範囲を指定して置き換えられないアプリでは変換しない")
+    }
+
     @MainActor func testKakuteiUndoInTerminalOnlyBeforeCaret() {
         Global.dictionary.setEntries(["と": [Word("戸"), Word("都")]])
 
@@ -4817,6 +4993,8 @@ fileprivate extension InputMethodEvent {
             textInput.setMarkedText(Self.string(of: markedText),
                                     selectionRange: notFoundRange,
                                     replacementRange: replacementRange)
+        case .replaceText(let text, let replacementRange):
+            textInput.insertText(text, replacementRange: replacementRange)
         case .modeChanged:
             break
         }
