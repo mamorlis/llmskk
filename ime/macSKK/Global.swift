@@ -45,6 +45,8 @@ import Combine
     static var suggestUnknownWords = false
     /// 変換で候補がないとき (または最後まで見たとき)、単語登録に入る前に打ち間違いを直した候補を 1 つ出すか (``TypoCorrection``)
     static var fixTyposInConversion = false
+    /// 英数モードで C-j を押したとき、キャレットの直前のローマ字を漢字かな交じりに変換するか (あとから変換、``RetroConversion``)
+    static var retroConversion = false
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール

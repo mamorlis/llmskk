@@ -159,6 +159,10 @@ struct GeneralView: View {
                         Text("FixTyposInConversionDescription")
                     })
                     .disabled(!settingsViewModel.rerankCandidates)
+                    Toggle(isOn: $settingsViewModel.retroConversion, label: {
+                        Text("Retro Conversion")
+                        Text("RetroConversionDescription")
+                    })
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)

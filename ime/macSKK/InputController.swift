@@ -128,6 +128,9 @@ class InputController: IMKInputController {
                     textInput.setMarkedText(NSAttributedString(markedText.attributedString(showMarker)),
                                             selectionRange: markedText.cursorRange(showMarker) ?? Self.notFoundRange,
                                             replacementRange: replacementRange)
+                case .replaceText(let text, let replacementRange):
+                    // あとから変換。キャレットの直前にある文字列を、範囲を指定して確定文字列で置き換える
+                    textInput.insertText(text, replacementRange: replacementRange)
                 case .modeChanged(let inputMode):
                     // KittyやAlacrittyなど、q/lによるモード切り替えでq/lが入力されたり、C-jで改行が入力されるのを回避するワークアラウンド
                     // AquaSKKの空文字列挿入を参考にしています。

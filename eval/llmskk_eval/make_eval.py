@@ -20,6 +20,11 @@
 (`evaluate_suggest --leave-one-out` 用)を作る。
 
     uv run python -m llmskk_eval.make_eval --unknown --okuri --dict SKK-JISYO.L notes/*.txt > data/unknown_okuri.jsonl
+
+`--sentences` を付けると、行の中の日本語だけの並びを句点までの「文」と読点か句点までの「節」に分けて 1 問にする
+(あとから変換の文ごとの変換の評価 `evaluate_retro` 用。辞書は使わないが `--dict` は要る)。
+
+    uv run python -m llmskk_eval.make_eval --sentences --dict SKK-JISYO.L notes/*.md > data/sentences.jsonl
 """
 
 from __future__ import annotations
@@ -178,6 +183,62 @@ def okuri_items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_ch
         }
 
 
+# あとから変換で 1 回に変換する文の文字(漢字・かな・長音・々〆・句読点)
+SENTENCE_CHARS = re.compile(r"[ぁ-ゖァ-ヺー々〆㐀-鿿、。]+")
+SENTENCE_KANA = re.compile(r"[ぁ-ゖー、。]+")
+
+
+def sentence_items_from_line(tagger, line: str, prev: str, context_chars: int, min_kana: int, max_kana: int):
+    """文ごとの変換の問題(あとから変換の評価 evaluate_retro 用)。
+
+    行の中の日本語だけの並び(漢字・かな・長音・句読点)を、句点までの「文」と、読点か句点までの「節」に分けて 1 問にする。
+    英数字や記号の手前で切るのは、あとから変換がそこまでしかさかのぼらないため。読みは形態素解析の読み(仮名形)で、
+    読みの取れない語を含むものは使わない。句読点は読みにもそのまま入れる(ローマ字では , . と打つ)。
+    """
+    words = list(tagger(line))
+    pos = 0
+    spans = []  # (開始, 終了, 読み)。読みが取れない語は None
+    for w in words:
+        start = line.find(w.surface, pos)
+        if start < 0:
+            return
+        pos = start + len(w.surface)
+        kana = getattr(w.feature, "kana", None)
+        if w.surface in ("、", "。"):
+            kana = w.surface
+        elif not kana or "*" in kana:
+            kana = None
+        spans.append((start, pos, kana))
+    boundaries = {s for s, _, _ in spans} | {e for _, e, _ in spans}
+
+    def reading(start: int, end: int) -> str | None:
+        parts = [k for s, e, k in spans if s >= start and e <= end]
+        if any(k is None for k in parts):
+            return None
+        return kata_to_hira("".join(parts))
+
+    for m in SENTENCE_CHARS.finditer(line):
+        run_start, run_end = m.span()
+        for unit, pattern in (("sentence", r"[^。]+。?"), ("clause", r"[^、。]+[、。]?")):
+            for u in re.finditer(pattern, m.group()):
+                start, end = run_start + u.start(), run_start + u.end()
+                if start not in boundaries or end not in boundaries:
+                    continue
+                gold = line[start:end]
+                yomi = reading(start, end)
+                if not yomi or not SENTENCE_KANA.fullmatch(yomi):
+                    continue
+                n = len(yomi.replace("、", "").replace("。", ""))
+                if not (min_kana <= n <= max_kana):
+                    continue
+                yield {
+                    "context": (prev + line[:start])[-context_chars:],
+                    "yomi": yomi,
+                    "gold": gold,
+                    "unit": unit,
+                }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+", help="UTF-8 のテキストファイル")
@@ -187,6 +248,10 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--unknown", action="store_true", help="辞書にない語の問題を作る(辞書にない語の案の評価用)")
     ap.add_argument("--okuri", action="store_true", help="送りありの語(動詞・形容詞)の問題を作る(単語登録の案の評価用)")
+    ap.add_argument("--sentences", action="store_true",
+                    help="文と節を 1 問にする(あとから変換の評価 evaluate_retro 用、辞書は使わない)")
+    ap.add_argument("--min-kana", type=int, default=4, help="--sentences の読みの最小の文字数(句読点を除く)")
+    ap.add_argument("--max-kana", type=int, default=80, help="--sentences の読みの最大の文字数(句読点を除く)")
     ap.add_argument("--min-candidates", type=int, default=2,
                     help="辞書にある語の問題にする、読みの候補の最少数(並べ替えの評価は 2。打ち間違いの補完の評価は 1)")
     args = ap.parse_args(argv)
@@ -204,7 +269,9 @@ def main(argv=None):
             if not line:
                 prev = ""  # 段落が変わったら文脈を切る
                 continue
-            if args.okuri:
+            if args.sentences:
+                items.extend(sentence_items_from_line(tagger, line, prev, args.context_chars, args.min_kana, args.max_kana))
+            elif args.okuri:
                 items.extend(okuri_items_from_line(tagger, dic, line, prev, args.context_chars, args.unknown))
             elif args.unknown:
                 items.extend(unknown_items_from_line(tagger, dic, line, prev, args.context_chars))

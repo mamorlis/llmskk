@@ -498,15 +498,82 @@ final class ZenzScorer: @unchecked Sendable {
         self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
         defer { self.deadline.withLock { $0 = .infinity } }
 
+        // 案は読みよりトークンが多くなることはまずない
+        let hiragana = Self.hiragana(kana)
+        guard let texts = beamSearch(prompt: tokenize(Self.prompt(context: leftContext, kana: kana)),
+                                     maxTokens: kana.count + 4,
+                                     count: count,
+                                     accepts: { text in
+                                         Self.isSuggestionText(text) && Self.isConsistent(text, kana: kana) && text != hiragana &&
+                                             Self.endsWithOkuri(text, okuri: okuri) && !excluded.contains(text)
+                                     },
+                                     extends: { Self.isSuggestionPrefix($0, kana: kana) },
+                                     fail: fail) else {
+            return nil
+        }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        logger.info("単語登録の案を \(texts.count) 個作りました (文脈 \(leftContext.count) 文字, 読み \(kana.count) 文字, \(ms) ms)")
+        return texts
+    }
+
+    /**
+     * 読み全体を漢字かな交じりに変換した候補を、もっともらしい順にいくつか返す (あとから変換で、もう一度 C-j を押したときの候補)。
+     *
+     * 単語登録の案 (``suggest(context:kana:okuri:excluded:count:deadline:)``) と同じビームサーチで、句読点やかっこも使える。
+     * 読みのかなと合わないものは数えない。読みのひらがなそのままのものも数える。
+     *
+     * - Parameters:
+     *   - leftContext: 左文脈
+     *   - kana: 読み (カタカナ)
+     *   - count: 返す候補の数の上限
+     *   - deadline: この時刻までに終わらなければ nil を返す
+     * - Returns: 変換結果 (もっともらしい順)。生成に失敗したときは nil
+     */
+    func convertCandidates(context leftContext: String, kana: String, count: Int, deadline: Date) -> [String]? {
+        guard !kana.isEmpty, count > 0 else { return nil }
+        let start = Date()
+        func fail(_ reason: String) -> [String]? {
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            logger.info("変換の候補の生成を打ち切りました: \(reason, privacy: .public) (\(ms) ms)")
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
+        defer { self.deadline.withLock { $0 = .infinity } }
+
+        guard let texts = beamSearch(prompt: tokenize(Self.prompt(context: leftContext, kana: kana)),
+                                     maxTokens: kana.count + 8,
+                                     count: count,
+                                     accepts: { Self.isSentenceText($0) && Self.isConsistent($0, kana: kana) },
+                                     extends: { Self.isSentencePrefix($0, kana: kana) },
+                                     fail: fail) else {
+            return nil
+        }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        logger.info("変換の候補を \(texts.count) 個作りました (文脈 \(leftContext.count) 文字, 読み \(kana.count) 文字, \(ms) ms)")
+        return texts
+    }
+
+    /**
+     * プロンプトの続きをビームサーチで生成し、対数尤度の高い順に最大 count 個返す。lock を取ってから呼ぶこと。
+     *
+     * ビームは 1 回のバッチでまとめて計算する。ビームごとに seq を割り当て、伸ばすたびに親の seq を写してから 1 トークン足す
+     * (プロンプトと共通部分の KV は写すだけで計算し直さない)。親と子が同じ seq にならないよう、seq は 2 組を交互に使う。
+     *
+     * - Parameters:
+     *   - accepts: 生成し終えたものを結果に数えるか
+     *   - extends: 生成の途中のものを伸ばすか (枝刈り)
+     *   - fail: 失敗したときに呼ぶ (ログを出して nil を返す)
+     */
+    private func beamSearch(prompt: [llama_token], maxTokens: Int, count: Int,
+                            accepts: (String) -> Bool, extends: (String) -> Bool,
+                            fail: (String) -> [String]?) -> [String]? {
         let beam = min(Self.suggestionBeam, (maxSequences - 1) / 2)
         guard beam > 0 else { return fail("seq が足りない") }
-        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana))
-        // 案は読みよりトークンが多くなることはまずない
-        let maxTokens = kana.count + 4
         guard !prompt.isEmpty, prompt.count + beam * (maxTokens + 1) <= maxBatch else {
             return fail("トークン数 \(prompt.count)")
         }
-        let hiragana = Self.hiragana(kana)
         let memory = llama_get_memory(context)
         llama_memory_clear(memory, true)
         guard setPrompt(prompt) else { return fail("バッチに入らない") }
@@ -555,9 +622,7 @@ final class ZenzScorer: @unchecked Sendable {
                 let parent = live[candidate.parent]
                 guard let token = candidate.token else {
                     let text = detokenize(parent.tokens)
-                    if Self.isSuggestionText(text), Self.isConsistent(text, kana: kana), text != hiragana,
-                       Self.endsWithOkuri(text, okuri: okuri),
-                       !excluded.contains(text), !finished.contains(where: { $0.text == text }) {
+                    if accepts(text), !finished.contains(where: { $0.text == text }) {
                         finished.append((text, candidate.score))
                         finished.sort { $0.score > $1.score }
                         if finished.count > count {
@@ -568,7 +633,7 @@ final class ZenzScorer: @unchecked Sendable {
                 }
                 guard next.count < beam else { continue }
                 let tokens = parent.tokens + [token]
-                guard Self.isSuggestionPrefix(detokenize(tokens), kana: kana) else { continue }
+                guard extends(detokenize(tokens)) else { continue }
                 next.append(Hypothesis(tokens: tokens, score: candidate.score, seq: parent.seq, outputIndex: -1))
             }
             if next.isEmpty { break }
@@ -590,8 +655,6 @@ final class ZenzScorer: @unchecked Sendable {
             guard result == 0 else { return fail("生成 \(result)") }
             live = next
         }
-        let ms = Int(Date().timeIntervalSince(start) * 1000)
-        logger.info("単語登録の案を \(finished.count) 個作りました (文脈 \(leftContext.count) 文字, 読み \(kana.count) 文字, \(ms) ms)")
         return finished.map(\.text)
     }
 
@@ -658,6 +721,32 @@ final class ZenzScorer: @unchecked Sendable {
             scalars.removeLast()
         }
         guard scalars.allSatisfy(isSuggestionScalar) else { return false }
+        let reading = kana.unicodeScalars.compactMap(normalizeKana)
+        var index = reading.startIndex
+        for case let scalar? in scalars.map(normalizeKana) {
+            guard let found = reading[index...].firstIndex(of: scalar) else { return false }
+            index = reading.index(after: found)
+        }
+        return true
+    }
+
+    /// 文の変換結果に使ってよい文字か。単語登録の案の文字に句読点とかっこを足したもの
+    static func isSentenceScalar(_ scalar: Unicode.Scalar) -> Bool {
+        isSuggestionScalar(scalar) || "、。，．！？「」『』（）・".unicodeScalars.contains(scalar)
+    }
+
+    /// 文の変換結果として出してよい表記か
+    static func isSentenceText(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy(isSentenceScalar)
+    }
+
+    /// 生成の途中の文字列が、伸ばせば文の変換結果になりうるか (枝刈り用、``isSuggestionPrefix(_:kana:)`` の文の版)
+    static func isSentencePrefix(_ text: String, kana: String) -> Bool {
+        var scalars = Array(text.unicodeScalars)
+        while scalars.last == "\u{FFFD}" {
+            scalars.removeLast()
+        }
+        guard scalars.allSatisfy(isSentenceScalar) else { return false }
         let reading = kana.unicodeScalars.compactMap(normalizeKana)
         var index = reading.startIndex
         for case let scalar? in scalars.map(normalizeKana) {

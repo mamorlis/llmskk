@@ -133,6 +133,17 @@ curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf/tree/m
 - 送りありは送り仮名の前だけを直します。送り仮名の入力中も送り仮名の前の打鍵を残しておき、送り仮名の前の読みになるところまでを使います。送りありの見出しは送り仮名の子音まで一致する必要があるので、送りなし（4 打以上、直した読みが 3 文字以上）より短い読みも直します。
 - ライブ変換がオンで、送りありの送り仮名の前の表示がひらがなで終わるときは、確定して次の ▽ を始める動き（`startNextComposingIfLiveConversion`）を先にします。
 
+### あとから変換
+
+英数モードで C-j（`.hiragana` のキー）を押したとき、設定キー `retroConversion` がオンなら `StateMachine.retroConvert` がキャレットの直前のローマ字を置き換えます。変換するものがなければ false を返し、これまでどおりかなモードに切り替えます。
+
+- 入力先の文字は `attributedSubstring(from:)` でキャレットの手前 200 文字（UTF-16）まで読み、`RetroConversion.target` で範囲を決めます。英字・`-`・`,` `.` と語の間の空白をさかのぼり、後ろの語から順に、ローマ字かな変換ルールで打鍵を捨てずにかなにできる語（`RetroConversion.kana`）だけを含めます。`/` の直後まで含めたときは `/` も置き換えます。
+- 置き換えは `InputMethodEvent.replaceText`（範囲を指定した `insertText`）で、範囲はキャレットの直前で終わります。確定アンドゥと同じ `ReplacementRangeSupport` を見て、iTerm2・Hyper では何もしません（Terminal はキャレットの直前で終わる範囲なら置き換えられます）。
+- 文は `ZenzScorer.convert`（ライブ変換と同じ貪欲生成）で変換し、左文脈は変換する範囲の手前の文字列です（`contextBuffer` ではなく入力先から読んだもの。英数モードで打った文やクリックで動いたあとでも文脈がとれます）。大文字を含む 1 語は `RetroConversion.skkWord` で SKK の大文字の規則で読み、辞書を引きます（送りなしは辞書の候補を先に、送りありは ▽ と同じく送りありの辞書で）。辞書に候補がなければ文として変換します。
+- 置き換えた直後にもう一度押すと `reopenRetroConversion` が確定アンドゥと同じく `undoFixedText` で ▼ に戻します。このときに `ZenzScorer.convertCandidates`（単語登録の案と共通のビームサーチ `beamSearch`、句読点やかっこも使える）で上位 4 つを作り、置き換えた文字列のすぐ後ろに足します。候補選択中は `retroConversionOriginal` に元の文字列を持ち、キャンセルや前候補で ▽ に戻ったら元の文字列で確定し直します（`finishRetroConversionSelecting`）。最後まで見ても単語登録には入りません。
+- 辞書にない文やひらがな・カタカナ・ローマ字の候補は `saveToUserDict: false` で、ユーザー辞書に覚えません。辞書の候補で置き換えたときは確定したときと同じく覚えます。読み全体がユーザー辞書にあれば前に選んだ語を先にします（ライブ変換と同じ）。
+- 正解率とレイテンシは eval/ の `evaluate_retro` で測れます（[eval/README.md](eval/README.md#あとから変換の評価)）。
+
 ## バージョンと更新の確認
 
 llmskk のバージョンは macSKK とは別に 0.1.0 から数えます（Xcode の MARKETING_VERSION）。設定画面の「ソフトウェアアップデート」と定期的な更新の確認は、このリポジトリの GitHub Releases の最新版を見ます。リリースを作るときは、リリースの名前を `0.2.0` のように数字だけの形にしてください（名前からバージョンを読み取ります）。リリースがまだ 1 つもないあいだは、手動で確認すると取得失敗と表示されます。

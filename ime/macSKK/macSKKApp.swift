@@ -235,6 +235,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.predictNextWords: false,
             UserDefaultsKeys.suggestUnknownWords: true,
             UserDefaultsKeys.fixTyposInConversion: true,
+            // 英数モードでの C-j の動きが変わる (英単語のすぐあとに押すと変換される) ので、使う人が設定でオンにする
+            UserDefaultsKeys.retroConversion: false,
             UserDefaultsKeys.keyBindingSets: [],
             UserDefaultsKeys.selectedKeyBindingSetId: KeyBindingSet.defaultKeyBindingSet.id,
             UserDefaultsKeys.enterNewLine: false,
