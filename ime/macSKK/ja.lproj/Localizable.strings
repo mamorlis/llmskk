@@ -279,12 +279,18 @@
 "ZenzModelCredit" = "モデルは Miwa-Keita さんの [zenz v3.2 small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) で、[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja) で公開されています。llmskk には同梱しておらず、Hugging Face から取得します。";
 "Install Model Automatically" = "モデルを自動で入れる";
 /* SKK辞書とモデルのダウンロード */
-"SKKJisyoLTitle" = "SKK-JISYO.L のダウンロード";
-"SKKJisyoLMissing" = "SKK-JISYO.L がありません。「SKK-JISYO.L を自動で入れる」を押すと、ダウンロードして公開時のファイルと同じか確かめてから辞書フォルダに入れ、有効にします。手動で入れるときは「ブラウザでダウンロード」で取得したファイルを「辞書フォルダをFinderで表示」で開いたフォルダに置き、上の一覧で有効にしてください（.gz のままでも使えます）。";
-"SKKJisyoLInstalled" = "SKK-JISYO.L は辞書フォルダに入っています。使うかどうかは上の一覧で切り替えます。";
-"SKKJisyoLCredit" = "SKK-JISYO.L は佐藤雅彦さんほかが作り、SKK Development Team が [skk-dev/dict](https://github.com/skk-dev/dict) で管理している辞書で、[GNU GPL バージョン 2 以降](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) で公開されています。llmskk には同梱しておらず、GitHub から取得します。";
-"Install SKK-JISYO.L Automatically" = "SKK-JISYO.L を自動で入れる";
-"Download SKK-JISYO.L in Browser" = "ブラウザでダウンロード";
+"AddDictionariesTitle" = "辞書を追加";
+"AddDictionariesDescription" = "「入れる」を押すと、ダウンロードして公開時のファイルと同じか確かめてから辞書フォルダに入れ、文字コードを設定して有効にします。入れた辞書を使うかどうかや優先順位は、上の一覧で変えられます。手動で入れるときは、「配布ページを開く」でダウンロードしたファイルを「辞書フォルダをFinderで表示」で開いたフォルダに置き、上の一覧で有効にしてください（.gz のままでも使えます）。文字コードはファイルの中身から判断します。";
+"AddDictionariesDescriptionWithoutSKKJisyoL" = "SKK-JISYO.L がありません。まずは SKK-JISYO.L を入れてください。「入れる」を押すと、ダウンロードして公開時のファイルと同じか確かめてから辞書フォルダに入れ、文字コードを設定して有効にします。手動で入れるときは、「配布ページを開く」でダウンロードしたファイルを「辞書フォルダをFinderで表示」で開いたフォルダに置き、上の一覧で有効にしてください（.gz のままでも使えます）。文字コードはファイルの中身から判断します。";
+"DictSummarySKKJisyoL" = "基本の辞書でいちばん大きなもの。ある程度の人名・地名や複合語も入っています。";
+"DictSummaryJinmei" = "人名、特に日本人の姓名の辞書です。";
+"DictSummaryGeo" = "地名の辞書です。郵便番号のデータをもとにしています。";
+"DictSummaryStation" = "駅名・路線名・鉄道会社名など、鉄道の辞書です。";
+"DictSummaryPropernoun" = "芸能・音楽・企業・アニメなど、人名や地名以外の固有名詞の辞書です。";
+"SKKDevDictCredit" = "どの辞書も SKK Development Team が [skk-dev/dict](https://github.com/skk-dev/dict) で管理していて、[GNU GPL バージョン 2 以降](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) で公開されています。著作者は、SKK-JISYO.L が佐藤雅彦さんほか、jinmei が Wnn Consortium ほか、geo が IIDA Yosiaki さん、station と propernoun が MITA Yuusuke さんほかです（詳しくは各辞書の先頭にあります）。llmskk には同梱しておらず、GitHub から取得します。";
+"Install Dictionary" = "入れる";
+"DictionaryInstalled" = "入っています";
+"Open Dictionary Distribution Page" = "配布ページを開く";
 "ResourceInstallProgress %lld" = "ダウンロードしています… %lld%%";
 "ResourceInstallFailedVerification" = "ダウンロードしたファイルが公開時のものと一致しないので、入れませんでした。配布元で差し替えられたか、途中で書き換えられたおそれがあります。手動で入れることもできます。";
 "ResourceInstallFailedDownload %@" = "ダウンロードできませんでした（%@）。ネットワークにつながっているか確かめて、もう一度押してください。";

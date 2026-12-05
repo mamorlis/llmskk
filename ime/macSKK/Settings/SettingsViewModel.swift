@@ -200,8 +200,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var suggestUnknownWords: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
-    /// 設定画面のボタンで自動で入れている SKK-JISYO.L の状態
-    @Published var dictionaryInstallState: ResourceInstallState = .idle
+    /// 設定画面の「辞書を追加」で自動で入れている辞書の状態。キーはファイル名で、ないものは .idle
+    @Published var dictionaryInstallStates: [DownloadableDictionary.ID: ResourceInstallState] = [:]
     /// 設定画面のボタンで自動で入れている zenz のモデルの状態
     @Published var modelInstallState: ResourceInstallState = .idle
 
@@ -229,44 +229,45 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
-    /// SKK-JISYO.L が辞書フォルダにあるか (展開していない SKK-JISYO.L.gz も含む)
-    var hasSKKJisyoL: Bool {
-        dictSettings.contains { $0.filename == "SKK-JISYO.L" || $0.filename == "SKK-JISYO.L.gz" }
+    /// 辞書フォルダに dictionary があるか (手動で入れた展開していない .gz も含む)
+    func isInstalled(_ dictionary: DownloadableDictionary) -> Bool {
+        dictSettings.contains { $0.filename == dictionary.filename || $0.filename == dictionary.filename + ".gz" }
     }
 
-    /// SKK-JISYO.L をダウンロードし、公開時のファイルと一致したときだけ辞書フォルダに入れて有効にする
-    func installSKKJisyoL() {
-        guard !dictionaryInstallState.isInstalling else { return }
-        let resource = DownloadableResource.skkJisyoL
-        dictionaryInstallState = .installing(0)
+    /// 辞書をダウンロードし、公開時のファイルと一致したときだけ辞書フォルダに入れ、文字コードを設定して有効にする
+    func installDictionary(_ dictionary: DownloadableDictionary) {
+        guard dictionaryInstallStates[dictionary.id]?.isInstalling != true else { return }
+        dictionaryInstallStates[dictionary.id] = .installing(0)
         Task {
             do {
-                _ = try await ResourceInstaller.install(resource, into: dictionariesDirectoryUrl, progress: { [weak self] fraction in
-                    self?.dictionaryInstallState = .installing(fraction)
+                _ = try await ResourceInstaller.install(dictionary.resource, into: dictionariesDirectoryUrl, progress: { [weak self] fraction in
+                    self?.dictionaryInstallStates[dictionary.id] = .installing(fraction)
                 })
-                logger.log("SKK辞書 \(resource.filename, privacy: .public) を入れました")
-                enableDict(filename: resource.filename)
-                dictionaryInstallState = .idle
+                logger.log("SKK辞書 \(dictionary.filename, privacy: .public) を入れました")
+                enableDict(filename: dictionary.filename, type: dictionary.type)
+                dictionaryInstallStates[dictionary.id] = nil
             } catch {
-                logger.error("SKK辞書 \(resource.filename, privacy: .public) を入れられませんでした: \(String(describing: error), privacy: .public)")
-                dictionaryInstallState = .failed(ResourceInstallError(error))
+                logger.error("SKK辞書 \(dictionary.filename, privacy: .public) を入れられませんでした: \(String(describing: error), privacy: .public)")
+                dictionaryInstallStates[dictionary.id] = .failed(ResourceInstallError(error))
             }
         }
     }
 
     /**
-     * 辞書フォルダにある辞書を有効にする。
+     * 辞書フォルダにある辞書を、type の形式と文字コードで読むように設定して有効にする。
      *
      * 辞書フォルダの監視が新しいファイルに気づく前なら、ここで設定を足す (監視は同じ名前の設定があれば足さない)。
+     * 監視が先に足していたら、推測した文字コードを type で置き換える。
      */
-    func enableDict(filename: String) {
+    func enableDict(filename: String, type: FileDictType) {
         if let index = dictSettings.firstIndex(where: { $0.filename == filename }) {
             let dictSetting = dictSettings[index]
             dictSetting.enabled = true
+            dictSetting.type = type
             // 要素を入れ直して $dictSettings に流し、辞書を読み込ませる
             dictSettings[index] = dictSetting
         } else {
-            dictSettings.append(DictSetting(filename: filename, enabled: true, type: .traditional(.japaneseEUC), saveToUserDict: true))
+            dictSettings.append(DictSetting(filename: filename, enabled: true, type: type, saveToUserDict: true))
         }
     }
 
@@ -1555,16 +1556,11 @@ final class SettingsViewModel: ObservableObject {
         NotificationCenter.default.publisher(for: notificationNameDictFileDidAppear).receive(on: RunLoop.main)
             .sink { [weak self] notification in
                 if let self, let url = notification.object as? URL {
-                    let lowercasedFilename = url.lastPathComponent.lowercased()
                     if self.dictSettings.allSatisfy({ $0.filename != url.lastPathComponent }) {
-                        let type: FileDictType =
-                        if lowercasedFilename.hasSuffix(".json") || lowercasedFilename.hasSuffix(".json.gz") {
-                            .json
-                        } else if url.lastPathComponent.contains("utf8") {
-                            .traditional(.utf8)
-                        } else {
-                            .traditional(.japaneseEUC)
-                        }
+                        // 文字コードはファイルの先頭の中身から推測する (UTF-8 か EUC-JP)
+                        let type = FileDictType.detect(fileURL: url)
+                        let typeName = type == .json ? "JSON" : type.encoding.description
+                        logger.log("辞書 \(url.lastPathComponent, privacy: .public) を一覧に足します (\(typeName, privacy: .public))")
                         self.dictSettings.append(DictSetting(filename: url.lastPathComponent,
                                                              enabled: false,
                                                              type: type,

@@ -27,13 +27,23 @@ struct DownloadableResource: Sendable, Equatable {
     /// 手動で入れるときにブラウザで開く URL。配布元の最新の版で、llmskk は中身を確かめない
     let browserURL: URL
 
-    /// SKK-JISYO.L (GPL-2.0-or-later)。skk-dev/dict の master の 2026-04-12 のコミットのもの
-    static let skkJisyoL = DownloadableResource(
-        filename: "SKK-JISYO.L",
-        url: URL(string: "https://raw.githubusercontent.com/skk-dev/dict/0a164e6b990c5eb5b59eb7d8789f08865dc2f644/SKK-JISYO.L")!,
-        size: 4_489_815,
-        sha256: "c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40",
-        browserURL: URL(string: "https://skk-dev.github.io/dict/SKK-JISYO.L.gz")!)
+    /// SKK-JISYO.L (GPL-2.0-or-later)
+    static let skkJisyoL = skkDevDict(filename: "SKK-JISYO.L",
+                                      size: 4_489_815,
+                                      sha256: "c791f578d1b4040fce282db29bc22b2cc7ea46f83e269fab2e0fa779e2967e40")
+
+    /// 辞書を取得する skk-dev/dict のコミット。master の 2026-04-12 のもの
+    static let skkDevDictCommit = "0a164e6b990c5eb5b59eb7d8789f08865dc2f644"
+
+    /// skk-dev/dict の辞書。自動では skkDevDictCommit のファイルを、手動では配布ページ (gh-pages) の .gz を取得する
+    static func skkDevDict(filename: String, size: Int, sha256: String) -> DownloadableResource {
+        DownloadableResource(
+            filename: filename,
+            url: URL(string: "https://raw.githubusercontent.com/skk-dev/dict/\(skkDevDictCommit)/\(filename)")!,
+            size: size,
+            sha256: sha256,
+            browserURL: URL(string: "https://skk-dev.github.io/dict/\(filename).gz")!)
+    }
 
     /// zenz v3.2 small (CC BY-SA 4.0) の gguf。Hugging Face の 2026-11-07 のコミットのもの
     static let zenzModel = DownloadableResource(
@@ -42,6 +52,60 @@ struct DownloadableResource: Sendable, Equatable {
         size: 73_871_936,
         sha256: "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673",
         browserURL: URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf")!)
+}
+
+/**
+ * 設定画面の「辞書を追加」の一覧から入れられる SKK 辞書。
+ *
+ * どれも skk-dev/dict の辞書で、GPL 2 以降で公開されている。入れたあとは ``encoding`` で読み込むように設定して有効にする。
+ * 一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、配布ページ (https://skk-dev.github.io/dict/) に
+ * .gz があるものにする (手動で入れるときのリンク)。
+ */
+struct DownloadableDictionary: Sendable, Identifiable {
+    let resource: DownloadableResource
+    /// 辞書の文字コード。EUC-JIS-2004 の辞書も .japaneseEUC (macSKK は EUC-JP を EUC-JIS-2004 として読む)
+    let encoding: String.Encoding
+    /// 一覧に出す説明のローカライズのキー
+    let summaryKey: String
+
+    var id: String { resource.filename }
+    var filename: String { resource.filename }
+    var type: FileDictType { .traditional(encoding) }
+
+    /// 基本の辞書でいちばん大きなもの
+    static let skkJisyoL = DownloadableDictionary(resource: .skkJisyoL, encoding: .japaneseEUC, summaryKey: "DictSummarySKKJisyoL")
+
+    /// 一覧に出す辞書。SKK-JISYO.L と、配布ページが SKK-JISYO.L との併用を勧める固有名詞の辞書
+    static let all: [DownloadableDictionary] = [
+        skkJisyoL,
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.jinmei",
+                                  size: 627_829,
+                                  sha256: "4da9ae6277170f9a3a493cfa1b529442a97585b648dddb0e6c4e4090f32c8224"),
+            encoding: .japaneseEUC,
+            summaryKey: "DictSummaryJinmei"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.geo",
+                                  size: 2_857_056,
+                                  sha256: "02499290a221703678e0bd07803980b6bcf8481149dc1f982f7ab512b327d078"),
+            encoding: .japaneseEUC,
+            summaryKey: "DictSummaryGeo"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.station",
+                                  size: 536_697,
+                                  sha256: "000708bf1b678c4b5365ebfa0415bfe72d29c0d7cdcca908880d2207fe4c34be"),
+            encoding: .japaneseEUC,
+            summaryKey: "DictSummaryStation"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.propernoun",
+                                  size: 497_518,
+                                  sha256: "1522693c2c7a009e159aed06c4d1d5ed07c7616903a53a947f505e96cc9db428"),
+            encoding: .japaneseEUC,
+            summaryKey: "DictSummaryPropernoun"),
+    ]
+
+    /// 手動で入れるときにブラウザで開く skk-dev/dict の配布ページ
+    static let distributionPageURL = URL(string: "https://skk-dev.github.io/dict/")!
 }
 
 enum ResourceInstallError: Error, Equatable {

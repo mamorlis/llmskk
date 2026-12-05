@@ -24,7 +24,7 @@ llmskk を自分でビルドしたり、手を入れたりするときの説明�
    そのあと `ime/macSKK.xcodeproj` を Xcode で開く
 2. ⌘B でビルドし、Product → Show Build Folder in Finder の Products/Debug にある `llmskk.app` を `~/Library/Input Methods` にコピーする
 3. ログアウトして再ログインし、システム設定 → キーボード → 入力ソース → 編集… → 日本語 から「ひらがな」を追加する
-4. 辞書を入れる。リリース版と同じく、IME の設定画面の「辞書」にある「SKK-JISYO.L を自動で入れる」で入れられる（[README の手順 2](README.md#2-skk-辞書を入れる)）。`eval/` で取得済みの辞書を使うときは、次のように置いてから同じ画面で有効にする
+4. 辞書を入れる。リリース版と同じく、IME の設定画面の「辞書」の「辞書を追加」で入れられる（[README の手順 2](README.md#2-skk-辞書を入れる)）。`eval/` で取得済みの辞書を使うときは、次のように置いてから同じ画面で有効にする
 
 ```sh
 D=~/Library/Containers/io.github.mamorlis.inputmethod.llmskk/Data/Documents/Dictionaries
@@ -76,21 +76,27 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 
 ### 辞書とモデルの自動ダウンロード
 
-設定画面の「SKK-JISYO.L を自動で入れる」「モデルを自動で入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます (`ime/macSKK/ResourceInstaller.swift`)。
+設定画面の「辞書を追加」の「入れる」と「モデルを自動で入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます (`ime/macSKK/ResourceInstaller.swift`)。
 
 - ダウンロードは、ネットワークに接続できる XPC サービス `FetchUpdateService.xpc`（更新の確認と同じもの）が行います。IME 本体は自分のコンテナの一時フォルダにファイルを作って `FileHandle` を渡し、サービスはそこに書き込むだけです（`maxBytes` を超えたら止めます）。
-- 確かめるのは IME 本体です。一致したときだけ辞書フォルダや Models フォルダに移すので、書きかけや改ざんされたファイルを辞書フォルダの監視やモデルの読み込みが拾うことはありません。辞書は入れたあと有効にします。
+- 確かめるのは IME 本体です。一致したときだけ辞書フォルダや Models フォルダに移すので、書きかけや改ざんされたファイルを辞書フォルダの監視やモデルの読み込みが拾うことはありません。
 - 改ざんの検知が目的なので、ハッシュは MD5 ではなく SHA-256 を使います（MD5 は同じ値になる 2 つのファイルを意図して作れることが知られています）。
 - URL はコミットを指定しているので、配布元に新しい版が出ても中身は変わらず、ハッシュは合ったままです。新しい版には llmskk の更新で切り替えます。配布元のリポジトリが消えたり履歴が書き換えられたりすると自動では入れられなくなりますが、手動（ブラウザ）ではそのまま入れられます。
 - 手動で入れたファイルは確かめません。新しい版やほかの辞書・モデルを使いたい人は手動で入れます。
 
-新しい版に上げるときは、`DownloadableResource` の `url`（コミット）、`size`、`sha256` をまとめて書き換えます。
+辞書の一覧は `DownloadableDictionary.all` です。どれも skk-dev/dict の辞書で、SKK-JISYO.L と、配布ページ（https://skk-dev.github.io/dict/ ）が SKK-JISYO.L との併用を勧める jinmei・geo・station・propernoun を並べています。入れたあとは、辞書ごとの `encoding` で読むように設定してから有効にします（`SettingsViewModel.enableDict(filename:type:)`）。一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、配布ページに .gz があるものにします（「配布ページを開く」で手動で入れられるように）。
+
+手動で辞書フォルダに置いた辞書は、`FileDictType.detect(fileURL:)` で文字コードを推測して一覧に足します（`ime/macSKK/FileDictType+Detection.swift`）。先頭 64 KB（gzip は展開したもの）を見て、UTF-8 の BOM があれば UTF-8、ASCII 以外のバイトがあれば UTF-8 として正しく読めるかで UTF-8 か EUC-JP を決めます。nkf などで変換すると先頭の coding 指定が元のまま残ることがあるので、指定より中身を優先します。ASCII だけのときは先頭の行の coding 指定、それもなければ名前（utf8 を含むか）で決めます。
+
+新しい版に上げるときは、`DownloadableResource` の URL のコミット（辞書は `skkDevDictCommit`）、`size`、`sha256` をまとめて書き換えます。
 
 ```sh
-# SKK-JISYO.L: skk-dev/dict の master の最新のコミットを調べて、そのコミットのファイルのサイズと SHA-256 を求める
-git ls-remote https://github.com/skk-dev/dict refs/heads/master
-curl -fL https://raw.githubusercontent.com/skk-dev/dict/<コミット>/SKK-JISYO.L -o SKK-JISYO.L
-wc -c < SKK-JISYO.L && shasum -a 256 SKK-JISYO.L
+# 辞書: skk-dev/dict の master の最新のコミットを調べて、そのコミットの各辞書のサイズと SHA-256 を求める
+C=$(git ls-remote https://github.com/skk-dev/dict refs/heads/master | cut -f1)
+for f in SKK-JISYO.L SKK-JISYO.jinmei SKK-JISYO.geo SKK-JISYO.station SKK-JISYO.propernoun; do
+  curl -fsL "https://raw.githubusercontent.com/skk-dev/dict/$C/$f" -o "$f"
+  echo "$f $(wc -c < "$f") $(shasum -a 256 "$f" | cut -d' ' -f1) $(head -1 "$f")"
+done
 
 # zenz: 1 行目の sha がコミット、2 行目の gguf の lfs.oid が SHA-256、lfs.size がサイズ
 curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf | jq .sha
