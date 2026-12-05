@@ -206,6 +206,20 @@ struct ReadonlyMemoryDict: SearchableDict, DictProtocol, Sendable {
 
         return keys[low..<upperBound].filter({ !$0.contains("#") && !$0.isOkuriAri })
     }
+
+    /// ``SearchableDict/findCompletions(startingWithAnyOf:minimumPrefixLength:limit:)`` の実装。見出しの辞書順に返す
+    nonisolated func findCompletions(startingWithAnyOf prefixes: Set<String>, minimumPrefixLength: Int, limit: Int) -> [String] {
+        let matcher = YomiPrefixMatcher(prefixes: prefixes, minimumPrefixLength: minimumPrefixLength)
+        guard !matcher.isEmpty, limit > 0 else { return [] }
+        var results: [String] = []
+        for yomi in keys {
+            if matcher.matches(yomi) && !yomi.contains("#") && !yomi.isOkuriAri {
+                results.append(yomi)
+                if results.count >= limit { break }
+            }
+        }
+        return results
+    }
 }
 
 // MARK: - テスト用

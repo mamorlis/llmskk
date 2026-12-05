@@ -4267,6 +4267,47 @@ final class StateMachineTests: XCTestCase {
         }
     }
 
+    // MARK: - 打ち間違いの補完に使う打鍵
+
+    @MainActor func testCurrentComposingKeys() {
+        let ctx = StateMachineTestContext(verifying: [])
+        XCTAssertNil(ctx.stateMachine.currentComposingKeys, "▽の外では nil")
+        ctx.step(printableKeyEventAction(character: "s", withShift: true))
+        "higoy".forEach { ctx.step(printableKeyEventAction(character: $0)) }
+        XCTAssertEqual(ctx.stateMachine.currentComposingKeys, "shigoy", "打った綴りのまま覚え、未確定のローマ字も含める")
+        ctx.step(printableKeyEventAction(character: "o"))
+        XCTAssertEqual(ctx.stateMachine.currentComposingKeys, "shigoyo")
+        // バックスペースで消した分は打鍵からも消す
+        ctx.step(backspaceAction)
+        XCTAssertEqual(ctx.stateMachine.currentComposingKeys, "shigo")
+        "to".forEach { ctx.step(printableKeyEventAction(character: $0)) }
+        XCTAssertEqual(ctx.stateMachine.currentComposingKeys, "shigoto")
+        ctx.step(enterAction)
+        XCTAssertNil(ctx.stateMachine.currentComposingKeys, "確定したら nil")
+        // 次の▽は空から覚える
+        ctx.step(printableKeyEventAction(character: "k", withShift: true))
+        ctx.step(printableKeyEventAction(character: "a"))
+        XCTAssertEqual(ctx.stateMachine.currentComposingKeys, "ka")
+    }
+
+    @MainActor func testCurrentComposingKeysWithCursor() {
+        let ctx = StateMachineTestContext(verifying: [])
+        ctx.step(printableKeyEventAction(character: "k", withShift: true))
+        "aisha".forEach { ctx.step(printableKeyEventAction(character: $0)) }
+        XCTAssertEqual(ctx.stateMachine.currentComposingKeys, "kaisha")
+        // カーソルを動かしているあいだは nil
+        ctx.step(leftKeyAction)
+        XCTAssertNil(ctx.stateMachine.currentComposingKeys)
+    }
+
+    @MainActor func testCurrentComposingKeysNotInOkuri() {
+        let ctx = StateMachineTestContext(verifying: [])
+        ctx.step(printableKeyEventAction(character: "k", withShift: true))
+        ctx.step(printableKeyEventAction(character: "a"))
+        ctx.step(printableKeyEventAction(character: "k", withShift: true))
+        XCTAssertNil(ctx.stateMachine.currentComposingKeys, "送り仮名を打っているあいだは nil")
+    }
+
     // Ctrl-Shift-rを押した (デフォルトのキー割り当て。normalのときは確定アンドゥ)
     var kakuteiUndoAction: Action {
         Action(keyBind: .kakuteiUndo,

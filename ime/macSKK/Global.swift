@@ -35,6 +35,8 @@ import Combine
     /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか。
     /// 薄い色に対応していないアプリでは打った字の続きに見えるので、初期値は macSKK と同じく補完候補パネルだけに出す
     static var showInlinePrediction = false
+    /// 打った読みで始まる語がどの辞書にもないとき、打鍵を 1 か所直すとユーザー辞書の読みになる語を補完候補に出すか (``FuzzyCompletion``)
+    static var fuzzyCompletion = true
     /// ライブ変換 (入力中の読み全体を言語モデルで漢字かな交じりに変換して表示する) を使うか
     static var liveConversion = false
     /// 予測入力 (確定した文の続き、まだ打っていない語を言語モデルで予測して出す) を使うか

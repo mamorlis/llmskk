@@ -68,6 +68,9 @@ final class StateMachine {
     private var pendingLiveConversion: LiveConversionRequest?
     /// 単語登録の案 (``UnknownWordSuggestion``) の問い合わせの番号。新しく単語登録に入ったら古い結果を捨てる
     private var registerSuggestionGeneration = 0
+    /// ▽で読みを打った打鍵 (小文字)。打ち間違いの補完 (``FuzzyCompletion``) に使う。▽の外では空。
+    /// 今の読みと合っているかは ``currentComposingKeys`` で確かめる
+    private var composingKeys = ""
     /// 予測入力の候補 (確定した文の続き。``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
     private(set) var nextWords: [String] = []
     /// 予測入力で選んでいる候補の位置。Tab を押すまでは nil
@@ -139,7 +142,10 @@ final class StateMachine {
             return handled
         }
         let fixedTextCountBefore = fixedTextCount
+        recordComposingKey(action)
         let handled = handleAction(action)
+        // バックスペースなどで読みと合わなくなった打鍵は、合うように直しておく (このあとの打鍵を正しく付け足すため)
+        composingKeys = currentComposingKeys ?? ""
         if !handled, case .normal = state.inputMethod, state.specialState == nil {
             updateContextForPassedEvent(action)
         }
@@ -2783,6 +2789,50 @@ extension StateMachine: CompletionStateProtocol {
 
     @MainActor var completionContext: ContextBuffer {
         contextBuffer
+    }
+
+    /**
+     * ▽で読みを打った打鍵を覚える (打ち間違いの補完 ``FuzzyCompletion`` で使う)。
+     *
+     * キーを処理する前に呼ぶ。動的補完は処理の途中で読みが変わったときに探すので、それまでに打鍵を付け足しておく。
+     * ▽の外 (▽を始めるキーを含む) では空から始める。打鍵が読みにならなかったとき (スペース、Enter、▽を始める ; など) も付け足すが、
+     * 使うときに今の読みと照らして合わないものは捨てる (``currentComposingKeys``)。
+     */
+    @MainActor private func recordComposingKey(_ action: Action) {
+        if case .composing(let composing) = state.inputMethod, composing.isShift {
+            // ▽の途中
+        } else {
+            composingKeys = ""
+        }
+        guard action.event.type == .keyDown, action.event.modifierFlags.isDisjoint(with: [.control, .command, .option]),
+              let characters = action.event.charactersIgnoringModifiers?.lowercased(), characters.count == 1 else {
+            return
+        }
+        composingKeys += characters
+    }
+
+    /**
+     * 読み入力中 (▽、ひらがな・カタカナ・半角カナ、送り仮名なし、カーソルが末尾) なら、今の読みを打った打鍵 (未確定のローマ字を含む)。
+     *
+     * 覚えた打鍵をローマ字かな変換ルールでかなにして、今の読みと未確定のローマ字に合うかを確かめる。
+     * 合わないときは後ろから削って合うところを探す (バックスペースで消したとき)。それでも合わなければ (カーソルを動かした、
+     * 補完で読みを置き換えたなど) 読みのかなを打鍵に戻したもの (``FuzzyCompletion/keys(of:kanaRule:)``) を返す。
+     */
+    @MainActor var currentComposingKeys: String? {
+        guard case .composing(let composing) = state.inputMethod, composing.isShift, composing.okuri == nil, composing.cursor == nil,
+              [.hiragana, .katakana, .hankaku].contains(state.inputMode), let kanaRule = Global.kanaRule else {
+            return nil
+        }
+        let text = composing.text.joined()
+        var keys = composingKeys
+        while !keys.isEmpty {
+            let replayed = FuzzyCompletion.replay(keys, kanaRule: kanaRule)
+            if replayed.text == text && replayed.romaji == composing.romaji {
+                return keys
+            }
+            keys.removeLast()
+        }
+        return FuzzyCompletion.keys(of: text, kanaRule: kanaRule).map { $0 + composing.romaji }
     }
 
     /// 読み入力中(送り仮名なし)ならその読み文字列。それ以外(変換中・送り仮名入力中・未入力)はnil。

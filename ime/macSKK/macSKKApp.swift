@@ -270,6 +270,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.showCandidateForCompletion: true,
             // macSKK と同じく、動的補完の候補は補完候補パネルだけに出す
             UserDefaultsKeys.showInlinePrediction: false,
+            UserDefaultsKeys.fuzzyCompletion: true,
             UserDefaultsKeys.fixedCompletionByPeriod: true,
             UserDefaultsKeys.registerKatakana: false,
             UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering: true,

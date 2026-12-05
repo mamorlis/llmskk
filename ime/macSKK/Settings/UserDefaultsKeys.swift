@@ -55,6 +55,8 @@ struct UserDefaultsKeys {
     static let showCandidateForCompletion = "showCandidateForCompletion"
     // 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
     static let showInlinePrediction = "showInlinePrediction"
+    // 打ち間違えた読みでもユーザー辞書から補完するか (Bool)
+    static let fuzzyCompletion = "fuzzyCompletion"
     // 注釈に使用するシステム辞書のID。SystemDict.Kindで定義。
     static let systemDict = "systemDict"
     // 変換候補選択中のバックスペースの挙動

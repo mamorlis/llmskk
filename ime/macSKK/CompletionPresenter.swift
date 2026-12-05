@@ -24,11 +24,14 @@ import AppKit
     var completionContext: ContextBuffer { get }
     /// 動的補完で変換候補を表示したときに呼ぶ。先頭の候補を未確定文字列の後ろに薄く表示する
     func showPrediction()
+    /// 読み入力中 (送り仮名なし、カーソルが末尾) なら、その読みを打った打鍵 (未確定のローマ字を含む)。打ち間違いの補完 (``FuzzyCompletion``) に使う
+    var currentComposingKeys: String? { get }
 }
 
 extension CompletionStateProtocol {
     var completionContext: ContextBuffer { ContextBuffer() }
     func showPrediction() {}
+    var currentComposingKeys: String? { nil }
 }
 
 /// 読みの更新イベントを受け取って補完候補を検索し、補完候補パネルへ反映(提示)する。
@@ -82,6 +85,12 @@ extension CompletionStateProtocol {
             // 言語モデルが使えるときは、動的補完の変換候補を左文脈で並べ替える
             let ranker: CandidateRanker? = Global.candidateRanker.scorer != nil ? Global.candidateRanker : nil
             let context = state.completionContext
+            // 打ち間違いの補完に使う打鍵。読みで始まる語が見つからないときだけ使う
+            let fuzzy: FuzzyCompletion.Input? = if Global.fuzzyCompletion, let keys = state.currentComposingKeys, let kanaRule = Global.kanaRule {
+                FuzzyCompletion.Input(keys: keys, kanaRule: kanaRule)
+            } else {
+                nil
+            }
             completionTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 // 検索処理は@concurrentのためMainActor外で実行される。
@@ -92,7 +101,8 @@ extension CompletionStateProtocol {
                                                                showCandidateForCompletion: showCandidateForCompletion,
                                                                findFromAllDicts: findFromAllDicts,
                                                                ranker: ranker,
-                                                               context: context)
+                                                               context: context,
+                                                               fuzzy: fuzzy)
                 guard !Task.isCancelled else { return }
                 self.apply(completion,
                            yomi: yomi,
@@ -126,6 +136,8 @@ extension CompletionStateProtocol {
     ///   これがないとNonisolatedNonsendingByDefault (SE-0461) により呼び出し元のMainActor上で
     ///   実行され、辞書検索でUIが固まる。
     ///
+    /// - Parameter fuzzy: 打ち間違いの補完 (``FuzzyCompletion``) に使う打鍵。読みで始まる語が見つからないときは、
+    ///   ``UserDict/Snapshot/fuzzyCompletions(prefix:keys:kanaRule:limit:)`` の見出し語を補完候補にする。nil なら探さない
     /// - Returns: 補完候補と、ローカル辞書から見つかった見出し語のリスト。
     ///   見出し語はskkservへの変換候補問い合わせ (``searchSkkserv(prefix:midashis:skkservDict:referLimit:showCandidateForCompletion:)``) に渡す。
     ///   skkservからの見出し語の補完はそちらで合流させるため、ここではローカル辞書の見出し語だけを返す。
@@ -134,23 +146,44 @@ extension CompletionStateProtocol {
                                                showCandidateForCompletion: Bool,
                                                findFromAllDicts: Bool,
                                                ranker: CandidateRanker? = nil,
-                                               context: ContextBuffer = ContextBuffer()) async -> (completion: Completion, midashis: [String]) {
+                                               context: ContextBuffer = ContextBuffer(),
+                                               fuzzy: FuzzyCompletion.Input? = nil) async -> (completion: Completion, midashis: [String]) {
+        /// 読みで始まる語が見つからないときに探す、打ち間違いの補完の見出し語 (ユーザー辞書の見出し)
+        func fuzzyMidashis() -> [String] {
+            guard let fuzzy, !Task.isCancelled else { return [] }
+            return snapshot.fuzzyCompletions(prefix: yomi, keys: fuzzy.keys, kanaRule: fuzzy.kanaRule)
+        }
         if showCandidateForCompletion {
-            let found = snapshot.candidatesForCompletion(prefix: yomi,
+            var found = snapshot.candidatesForCompletion(prefix: yomi,
                                                          findFromAllDicts: findFromAllDicts,
                                                          preferShortYomi: ranker != nil)
+            var userDictMidashis: [String]? = nil
+            if found.candidates.isEmpty {
+                let midashis = fuzzyMidashis()
+                if !midashis.isEmpty {
+                    found = (snapshot.candidatesForCompletion(midashis: midashis, findFromAllDicts: findFromAllDicts), midashis)
+                    userDictMidashis = midashis
+                }
+            }
             guard let ranker, found.candidates.count >= 2, !Task.isCancelled else {
                 return (.candidates(found.candidates), found.midashis)
             }
             // ユーザー辞書の候補には加点する。一般の辞書を使わないときは全部ユーザー辞書の候補
-            let userDictCandidates = findFromAllDicts
-                ? snapshot.candidatesForCompletion(prefix: yomi, findFromAllDicts: false).candidates
-                : found.candidates
+            let userDictCandidates = if !findFromAllDicts {
+                found.candidates
+            } else if let userDictMidashis {
+                snapshot.candidatesForCompletion(midashis: userDictMidashis, findFromAllDicts: false)
+            } else {
+                snapshot.candidatesForCompletion(prefix: yomi, findFromAllDicts: false).candidates
+            }
             let userDictKeys = Set(userDictCandidates.compactMap(CandidateRanker.completionKey))
             let reranked = ranker.rerankCompletions(found.candidates, userDictKeys: userDictKeys, context: context)
             return (.candidates(reranked), found.midashis)
         } else {
-            let yomis = snapshot.findCompletionsDicts(prefix: yomi, findFromAllDicts: findFromAllDicts)
+            var yomis = snapshot.findCompletionsDicts(prefix: yomi, findFromAllDicts: findFromAllDicts)
+            if yomis.isEmpty {
+                yomis = fuzzyMidashis()
+            }
             return (.yomi(yomis, 0), yomis)
         }
     }

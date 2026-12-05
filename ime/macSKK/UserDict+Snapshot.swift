@@ -218,8 +218,13 @@ extension UserDict {
                     .map(\.element)
                 ordered = userMidashis + others
             }
+            return (candidatesForCompletion(midashis: ordered, findFromAllDicts: findFromAllDicts), midashis)
+        }
+
+        /// 補完候補にする見出し語の変換候補を、見出し語の順に最大100件まで返す。変換候補には補完元の見出し語 (``Candidate/original``) を付ける
+        nonisolated func candidatesForCompletion(midashis: [String], findFromAllDicts: Bool) -> [Candidate] {
             var results: [Candidate] = []
-            for midashi in ordered {
+            for midashi in midashis {
                 if results.count >= 100 { break }
                 let candidates = referDicts(midashi, option: nil, findFromAllDicts: findFromAllDicts)
                     .prefix(100 - results.count)
@@ -228,7 +233,48 @@ extension UserDict {
                     }
                 results.append(contentsOf: candidates)
             }
-            return (results, midashis)
+            return results
+        }
+
+        /**
+         * 読みで始まる見出し (送りなし、読みと同じ見出しを含む) が、ユーザー辞書・日付変換・有効な辞書のどれかにあるか。
+         * 「すべての辞書から補完を探す」の設定によらず、有効な辞書をすべて見る。
+         */
+        nonisolated func hasEntry(startingWith prefix: String) -> Bool {
+            if prefix.isEmpty { return true }
+            if let userDict, !privateMode || !ignoreUserDictInPrivateMode {
+                if userDict.words(of: prefix) != nil || !userDict.findCompletions(prefix: prefix).isEmpty {
+                    return true
+                }
+            }
+            if dateYomis.contains(where: { $0.yomi.hasPrefix(prefix) }) {
+                return true
+            }
+            return dicts.contains { dict in
+                dict.words(of: prefix) != nil || !dict.findCompletions(prefix: prefix).isEmpty
+            }
+        }
+
+        /**
+         * 打ち間違いの補完 (``FuzzyCompletion``)。読みを打ち間違えたときに出す、ユーザー辞書の見出し (送りなし) を返す。
+         *
+         * 打鍵が ``FuzzyCompletion/minimumKeyCount`` 打以上で、読みで始まる見出しがどの辞書にもない (``hasEntry(startingWith:)``) ときだけ探す。
+         * 打鍵を 1 か所直した読み (``FuzzyCompletion/correctedYomis(keys:typedYomi:kanaRule:)``) で始まるユーザー辞書の見出しを、
+         * ユーザー辞書の順 (最近変換したものから) に最大 limit 個返す。
+         *
+         * - Parameters:
+         *   - yomi: 打った読み (補完を探す読み)
+         *   - keys: 読みを打った打鍵
+         *   - kanaRule: ローマ字かな変換ルール
+         *   - limit: 返す見出しの数の上限
+         */
+        nonisolated func fuzzyCompletions(prefix yomi: String, keys: String, kanaRule: Romaji, limit: Int = FuzzyCompletion.maxResults) -> [String] {
+            guard let userDict, !privateMode || !ignoreUserDictInPrivateMode else { return [] }
+            guard keys.count >= FuzzyCompletion.minimumKeyCount, !hasEntry(startingWith: yomi) else { return [] }
+            let yomis = FuzzyCompletion.correctedYomis(keys: keys, typedYomi: yomi, kanaRule: kanaRule)
+            return userDict.findCompletions(startingWithAnyOf: yomis,
+                                            minimumPrefixLength: FuzzyCompletion.minimumYomiLength,
+                                            limit: limit)
         }
 
         /**
