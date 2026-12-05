@@ -84,27 +84,29 @@ struct DictionariesView: View {
                     .padding(.top)
                 }
                 Section {
-                    Text(settingsViewModel.hasSKKJisyoL ? LocalizedStringKey("SKKJisyoLInstalled") : LocalizedStringKey("SKKJisyoLMissing"))
+                    // 自動: ダウンロードして公開時のファイルと一致したときだけ辞書フォルダに入れ、文字コードを設定して有効にする
+                    // 手動: 配布ページでダウンロードして辞書フォルダに置き、上の一覧で有効にする (文字コードは中身から推測する)
+                    Text(settingsViewModel.isInstalled(.skkJisyoL) ? LocalizedStringKey("AddDictionariesDescription") : LocalizedStringKey("AddDictionariesDescriptionWithoutSKKJisyoL"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    // 自動: ダウンロードして公開時のファイルと一致したときだけ辞書フォルダに入れ、有効にする
-                    // 手動: ブラウザでダウンロードして辞書フォルダに置き、上の一覧で有効にする
-                    HStack {
-                        Button("Install SKK-JISYO.L Automatically") {
-                            settingsViewModel.installSKKJisyoL()
+                    ForEach(DownloadableDictionary.all) { dictionary in
+                        DownloadableDictionaryRow(dictionary: dictionary,
+                                                  isInstalled: settingsViewModel.isInstalled(dictionary),
+                                                  state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
+                            settingsViewModel.installDictionary(dictionary)
                         }
-                        .disabled(settingsViewModel.hasSKKJisyoL || settingsViewModel.dictionaryInstallState.isInstalling)
-                        Button("Download SKK-JISYO.L in Browser") {
-                            NSWorkspace.shared.open(DownloadableResource.skkJisyoL.browserURL)
+                    }
+                    HStack {
+                        Button("Open Dictionary Distribution Page") {
+                            NSWorkspace.shared.open(DownloadableDictionary.distributionPageURL)
                         }
                         Spacer()
                     }
-                    ResourceInstallStatusView(state: settingsViewModel.dictionaryInstallState)
-                    Text("SKKJisyoLCredit")
+                    Text("SKKDevDictCredit")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text("SKKJisyoLTitle")
+                    Text("AddDictionariesTitle")
                 }
             }
             .formStyle(.grouped)
@@ -154,6 +156,41 @@ struct DictionariesView: View {
             return String(localized: "LoadingStatusDisabled")
         case .fail(let error):
             return String(localized: "LoadingStatusError \(error as NSError)")
+        }
+    }
+}
+
+/// 「辞書を追加」の一覧の 1 行。入っていなければ「入れる」ボタンを出す
+private struct DownloadableDictionaryRow: View {
+    let dictionary: DownloadableDictionary
+    let isInstalled: Bool
+    let state: ResourceInstallState
+    let install: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(dictionary.filename)
+                        .font(.body)
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(dictionary.resource.size), countStyle: .file))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(LocalizedStringKey(dictionary.summaryKey))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ResourceInstallStatusView(state: state)
+            }
+            Spacer()
+            if isInstalled {
+                Text("DictionaryInstalled")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Install Dictionary", action: install)
+                    .disabled(state.isInstalling)
+            }
         }
     }
 }

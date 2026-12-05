@@ -79,6 +79,7 @@
 		A1B2C3D4E5F6071829304D1A /* XPCCandidateScorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304D19 /* XPCCandidateScorer.swift */; };
 		A1B2C3D4E5F6071829304B04 /* CandidateScorerLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */; };
 		A1B2C3D4E5F6071829304E02 /* ResourceInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304E01 /* ResourceInstaller.swift */; };
+		A1B2C3D4E5F6071829305002 /* FileDictType+Detection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829305001 /* FileDictType+Detection.swift */; };
 		A1B2C3D4E5F6071829304F02 /* UnknownWordSuggestion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304F01 /* UnknownWordSuggestion.swift */; };
 		A1B2C3D4E5F6071829304E04 /* ResourceInstallStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304E03 /* ResourceInstallStatusView.swift */; };
 		A1B2C3D4E5F6071829304B07 /* LlamaFramework in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071829304B06 /* LlamaFramework */; };
@@ -221,6 +222,7 @@
 		CEE2D9792A99FEC700A4CD76 /* CandidateTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE2D9782A99FEC700A4CD76 /* CandidateTest.swift */; };
 		A1B2C3D4E5F6071829304A04 /* CandidateRankerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A03 /* CandidateRankerTests.swift */; };
 		A1B2C3D4E5F6071829304E06 /* ResourceInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304E05 /* ResourceInstallerTests.swift */; };
+		A1B2C3D4E5F6071829305004 /* FileDictTypeDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829305003 /* FileDictTypeDetectionTests.swift */; };
 		A1B2C3D4E5F6071829304F04 /* UnknownWordSuggestionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304F03 /* UnknownWordSuggestionTests.swift */; };
 		CEE3717529653112000DB2C3 /* SoftwareUpdateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE3717429653112000DB2C3 /* SoftwareUpdateView.swift */; };
 		CEE748822FA6388A00818B33 /* MarkedTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE748812FA6388A00818B33 /* MarkedTextTests.swift */; };
@@ -342,9 +344,11 @@
 		A1B2C3D4E5F6071829304B01 /* ZenzScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZenzScorer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateScorerLoader.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304E01 /* ResourceInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceInstaller.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829305001 /* FileDictType+Detection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FileDictType+Detection.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304F01 /* UnknownWordSuggestion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnknownWordSuggestion.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304E03 /* ResourceInstallStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceInstallStatusView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304E05 /* ResourceInstallerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResourceInstallerTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829305003 /* FileDictTypeDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDictTypeDetectionTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304F03 /* UnknownWordSuggestionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnknownWordSuggestionTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304D01 /* CandidateScorerService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = CandidateScorerService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6071829304D03 /* CandidateScorerServiceProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateScorerServiceProtocol.swift; sourceTree = "<group>"; };
@@ -683,6 +687,7 @@
 				A1B2C3D4E5F6071829304A01 /* CandidateRanker.swift */,
 				A1B2C3D4E5F6071829304B03 /* CandidateScorerLoader.swift */,
 				A1B2C3D4E5F6071829304E01 /* ResourceInstaller.swift */,
+				A1B2C3D4E5F6071829305001 /* FileDictType+Detection.swift */,
 				A1B2C3D4E5F6071829304F01 /* UnknownWordSuggestion.swift */,
 				A1B2C3D4E5F6071829304D19 /* XPCCandidateScorer.swift */,
 				CEFC174A2E53600600037468 /* Completion.swift */,
@@ -769,6 +774,7 @@
 				CEE2D9782A99FEC700A4CD76 /* CandidateTest.swift */,
 				A1B2C3D4E5F6071829304A03 /* CandidateRankerTests.swift */,
 				A1B2C3D4E5F6071829304E05 /* ResourceInstallerTests.swift */,
+				A1B2C3D4E5F6071829305003 /* FileDictTypeDetectionTests.swift */,
 				A1B2C3D4E5F6071829304F03 /* UnknownWordSuggestionTests.swift */,
 				CE4CB5CD2AD55DF90046FA34 /* NumberEntryTests.swift */,
 				CE392659309793BF005C00D5 /* SearchableDictTests.swift */,
@@ -1336,6 +1342,7 @@
 				A1B2C3D4E5F6071829304A02 /* CandidateRanker.swift in Sources */,
 				A1B2C3D4E5F6071829304B04 /* CandidateScorerLoader.swift in Sources */,
 				A1B2C3D4E5F6071829304E02 /* ResourceInstaller.swift in Sources */,
+				A1B2C3D4E5F6071829305002 /* FileDictType+Detection.swift in Sources */,
 				A1B2C3D4E5F6071829304F02 /* UnknownWordSuggestion.swift in Sources */,
 				A1B2C3D4E5F6071829304E04 /* ResourceInstallStatusView.swift in Sources */,
 				A1B2C3D4E5F6071829304D1A /* XPCCandidateScorer.swift in Sources */,
@@ -1409,6 +1416,7 @@
 				CEE2D9792A99FEC700A4CD76 /* CandidateTest.swift in Sources */,
 				A1B2C3D4E5F6071829304A04 /* CandidateRankerTests.swift in Sources */,
 				A1B2C3D4E5F6071829304E06 /* ResourceInstallerTests.swift in Sources */,
+				A1B2C3D4E5F6071829305004 /* FileDictTypeDetectionTests.swift in Sources */,
 				A1B2C3D4E5F6071829304F04 /* UnknownWordSuggestionTests.swift in Sources */,
 				CE1E7BAB2E406B6700C2E410 /* URL+AdditionsTests.swift in Sources */,
 				CEF0823629685C0800646366 /* StateTests.swift in Sources */,

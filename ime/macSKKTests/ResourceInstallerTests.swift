@@ -136,13 +136,29 @@ final class ResourceInstallerTests: XCTestCase {
     }
 
     func testResourcesArePinned() {
-        for resource in [DownloadableResource.skkJisyoL, DownloadableResource.zenzModel] {
+        for resource in [DownloadableResource.zenzModel] + DownloadableDictionary.all.map(\.resource) {
             XCTAssertEqual(resource.url.scheme, "https")
             // 中身が変わらないように、URL にコミットのハッシュ (40 桁の 16 進) を入れておく
             XCTAssertNotNil(resource.url.path.range(of: "/[0-9a-f]{40}/", options: .regularExpression), resource.url.absoluteString)
             XCTAssertNotNil(resource.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression), resource.sha256)
             XCTAssertGreaterThan(resource.size, 0)
             XCTAssertEqual(resource.url.lastPathComponent, resource.filename)
+        }
+    }
+
+    func testDownloadableDictionaries() {
+        let dictionaries = DownloadableDictionary.all
+        XCTAssertEqual(dictionaries.first?.resource, .skkJisyoL)
+        XCTAssertEqual(Set(dictionaries.map(\.id)).count, dictionaries.count, "同じ名前の辞書が並んでいる")
+        for dictionary in dictionaries {
+            // 文字コードの選択肢 (設定画面) にあるものにする
+            XCTAssertNotNil(AllowedEncoding(encoding: dictionary.encoding), dictionary.filename)
+            XCTAssertEqual(dictionary.type, .traditional(dictionary.encoding))
+            XCTAssertEqual(dictionary.resource.url.host(), "raw.githubusercontent.com")
+            XCTAssertTrue(dictionary.resource.url.path.hasPrefix("/skk-dev/dict/\(DownloadableResource.skkDevDictCommit)/"), dictionary.resource.url.absoluteString)
+            XCTAssertEqual(dictionary.resource.browserURL.absoluteString, "https://skk-dev.github.io/dict/\(dictionary.filename).gz")
+            XCTAssertNotEqual(String(localized: LocalizedStringResource(stringLiteral: dictionary.summaryKey)), dictionary.summaryKey,
+                              "説明 \(dictionary.summaryKey) が Localizable.strings にない")
         }
     }
 }
