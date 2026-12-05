@@ -198,6 +198,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var predictNextWords: Bool
     /// 単語登録で辞書にない語の案を出すか？
     @Published var suggestUnknownWords: Bool
+    /// 変換で打ち間違いを直すか？
+    @Published var fixTyposInConversion: Bool
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
     /// 設定画面の「辞書を追加」で自動で入れている辞書の状態。キーはファイル名で、ないものは .idle
@@ -283,6 +285,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var showCandidateForCompletion: Bool
     /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
     @Published var showInlinePrediction: Bool
+    /// 打ち間違えた読みでもユーザー辞書から補完するか
+    @Published var fuzzyCompletion: Bool
     /// ピリオドで補完候補の最初の要素で確定するか
     @Published var fixedCompletionByPeriod: Bool
     @Published var systemDict: SystemDict.Kind
@@ -406,6 +410,7 @@ final class SettingsViewModel: ObservableObject {
         liveConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.liveConversion)
         predictNextWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.predictNextWords)
         suggestUnknownWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.suggestUnknownWords)
+        fixTyposInConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixTyposInConversion)
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -428,6 +433,7 @@ final class SettingsViewModel: ObservableObject {
         showCompletion = UserDefaults.app.bool(forKey: UserDefaultsKeys.showCompletion)
         showCandidateForCompletion = UserDefaults.app.bool(forKey: UserDefaultsKeys.showCandidateForCompletion)
         showInlinePrediction = UserDefaults.app.bool(forKey: UserDefaultsKeys.showInlinePrediction)
+        fuzzyCompletion = UserDefaults.app.bool(forKey: UserDefaultsKeys.fuzzyCompletion)
         fixedCompletionByPeriod = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixedCompletionByPeriod)
         registerKatakana = UserDefaults.app.bool(forKey: UserDefaultsKeys.registerKatakana)
         ignoreLeadingSpacesWhenRegistering = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering)
@@ -470,6 +476,7 @@ final class SettingsViewModel: ObservableObject {
         Global.showCompletion = showCompletion
         Global.showCandidateForCompletion = showCandidateForCompletion
         Global.showInlinePrediction = showInlinePrediction
+        Global.fuzzyCompletion = fuzzyCompletion
         Global.fixedCompletionByPeriod = fixedCompletionByPeriod
         Global.systemDict = systemDict
         Global.selectingBackspace = selectingBackspace
@@ -483,6 +490,7 @@ final class SettingsViewModel: ObservableObject {
         Global.liveConversion = liveConversion
         Global.predictNextWords = predictNextWords
         Global.suggestUnknownWords = suggestUnknownWords
+        Global.fixTyposInConversion = fixTyposInConversion
         Global.registerKatakana = registerKatakana
         Global.ignoreLeadingSpacesWhenRegistering = ignoreLeadingSpacesWhenRegistering
         Global.backToSelectingFromRegistering = backToSelectingFromRegistering
@@ -830,6 +838,11 @@ final class SettingsViewModel: ObservableObject {
             Global.suggestUnknownWords = suggestUnknownWords
             logger.log("単語登録で案を出すかを\(suggestUnknownWords)に変更しました")
         }.store(in: &cancellables)
+        $fixTyposInConversion.dropFirst().sink { fixTyposInConversion in
+            UserDefaults.app.set(fixTyposInConversion, forKey: UserDefaultsKeys.fixTyposInConversion)
+            Global.fixTyposInConversion = fixTyposInConversion
+            logger.log("変換で打ち間違いを直すかを\(fixTyposInConversion)に変更しました")
+        }.store(in: &cancellables)
 
         CandidateScorerLoader.status.receive(on: RunLoop.main).sink { [weak self] status in
             self?.candidateScorerStatus = status
@@ -872,6 +885,12 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(showInlinePrediction, forKey: UserDefaultsKeys.showInlinePrediction)
             Global.showInlinePrediction = showInlinePrediction
             logger.log("動的補完の先頭の候補を読みの後ろに薄く表示するかを\(showInlinePrediction)に変更しました")
+        }.store(in: &cancellables)
+
+        $fuzzyCompletion.dropFirst().sink { fuzzyCompletion in
+            UserDefaults.app.set(fuzzyCompletion, forKey: UserDefaultsKeys.fuzzyCompletion)
+            Global.fuzzyCompletion = fuzzyCompletion
+            logger.log("打ち間違えた読みでもユーザー辞書から補完するかを\(fuzzyCompletion)に変更しました")
         }.store(in: &cancellables)
 
         $fixedCompletionByPeriod.dropFirst().sink { fixedCompletionByPeriod in
@@ -1278,6 +1297,8 @@ final class SettingsViewModel: ObservableObject {
             showCandidateForCompletion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.showInlinePrediction:
             showInlinePrediction = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.fuzzyCompletion:
+            fuzzyCompletion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.fixedCompletionByPeriod:
             fixedCompletionByPeriod = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.findCompletionFromAllDicts:
@@ -1290,6 +1311,8 @@ final class SettingsViewModel: ObservableObject {
             predictNextWords = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.suggestUnknownWords:
             suggestUnknownWords = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.fixTyposInConversion:
+            fixTyposInConversion = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.registerKatakana:
             registerKatakana = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering:
@@ -1455,12 +1478,14 @@ final class SettingsViewModel: ObservableObject {
         liveConversion = false
         predictNextWords = false
         suggestUnknownWords = false
+        fixTyposInConversion = false
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false
         showCompletion = true
         showCandidateForCompletion = true
         showInlinePrediction = false
+        fuzzyCompletion = true
         fixedCompletionByPeriod = true
         registerKatakana = false
         ignoreLeadingSpacesWhenRegistering = true

@@ -68,6 +68,13 @@ final class StateMachine {
     private var pendingLiveConversion: LiveConversionRequest?
     /// 単語登録の案 (``UnknownWordSuggestion``) の問い合わせの番号。新しく単語登録に入ったら古い結果を捨てる
     private var registerSuggestionGeneration = 0
+    /// ▽で読みを打った打鍵 (小文字)。打ち間違いの補完 (``FuzzyCompletion``) と変換で打ち間違いを直す (``TypoCorrection``) のに使う。
+    /// ▽の外では空。送り仮名の入力中は送り仮名の前の打鍵も残す。今の読みと合っているかは使うときに確かめる
+    /// (``currentComposingKeys``、``typoCorrectionKeys(composing:)``)
+    private var composingKeys = ""
+    /// 変換を始めたときの、送り仮名の前の読みとその打鍵。候補を最後まで見たときに打ち間違いを直す (``TypoCorrection``) のに使う。
+    /// yomi は変換の読み (``SelectingState/yomi``) で、今の候補選択がこの変換のものか確かめるのに使う
+    private var conversionKeys: (yomi: String, stem: String, keys: String)?
     /// 予測入力の候補 (確定した文の続き。``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
     private(set) var nextWords: [String] = []
     /// 予測入力で選んでいる候補の位置。Tab を押すまでは nil
@@ -139,7 +146,14 @@ final class StateMachine {
             return handled
         }
         let fixedTextCountBefore = fixedTextCount
+        recordComposingKey(action)
         let handled = handleAction(action)
+        // バックスペースなどで読みと合わなくなった打鍵は、合うように直しておく (このあとの打鍵を正しく付け足すため)。
+        // 送り仮名の入力中は、送り仮名の前の打鍵を変換で打ち間違いを直すのに使うので残す
+        let isTypingOkuri = if case .composing(let composing) = state.inputMethod { composing.isShift && composing.okuri != nil } else { false }
+        if !isTypingOkuri {
+            composingKeys = currentComposingKeys ?? ""
+        }
         if !handled, case .normal = state.inputMethod, state.specialState == nil {
             updateContextForPassedEvent(action)
         }
@@ -1606,8 +1620,30 @@ final class StateMachine {
         } else {
             candidateWords = rerankCandidates(candidates(for: yomiText, option: nil), yomi: yomiText, okuri: nil)
         }
+        let isAffix = yomiText != trimmedComposing.yomi(for: self.state.inputMode, kanaRule: Global.kanaRule)
+        let correctionKeys = isAffix ? nil : typoCorrectionKeys(composing: composing)
+        conversionKeys = correctionKeys.map { (yomi: yomiText, stem: $0.stem, keys: $0.keys) }
         if candidateWords.isEmpty {
             if startNextComposingIfLiveConversion(composing: composing, specialState: specialState) {
+                return true
+            }
+            // 単語登録に入る前に、打ち間違いを直した候補があれば 1 つだけ出す。もう一度スペースを押すと単語登録に入る
+            if let correctionKeys,
+               let corrected = typoCorrectionCandidate(stem: correctionKeys.stem,
+                                                       keys: correctionKeys.keys,
+                                                       okuri: composing.okuri,
+                                                       excluded: []) {
+                let selectingState = SelectingState(
+                    prev: SelectingState.PrevState(mode: state.inputMode, composing: trimmedComposing),
+                    yomi: yomiText,
+                    candidates: [corrected],
+                    candidateIndex: 0,
+                    remain: composing.remain(),
+                    completion: false,
+                )
+                updateCandidates(selecting: selectingState)
+                state.inputMethod = .selecting(selectingState)
+                updateMarkedText()
                 return true
             }
             if case .register(let registerState, let prev) = specialState {
@@ -1893,6 +1929,18 @@ final class StateMachine {
     @MainActor private func handleSelectingNext(_ action: Action, diff: Int, selecting: SelectingState, specialState: SpecialState?) -> Bool {
         if selecting.candidateIndex + diff < selecting.candidates.count {
             let newSelectingState = selecting.addCandidateIndex(diff: diff)
+            state.inputMethod = .selecting(newSelectingState)
+            updateCandidates(selecting: newSelectingState)
+        } else if let corrected = typoCorrectionCandidate(afterAllOf: selecting, specialState: specialState) {
+            // 単語登録に入る前に、打ち間違いを直した候補を 1 つだけ後ろに足す。もう一度スペースを押すと単語登録に入る
+            let newSelectingState = SelectingState(
+                prev: selecting.prev,
+                yomi: selecting.yomi,
+                candidates: selecting.candidates + [corrected],
+                candidateIndex: selecting.candidates.count,
+                remain: selecting.remain,
+                completion: false,
+            )
             state.inputMethod = .selecting(newSelectingState)
             updateCandidates(selecting: newSelectingState)
         } else {
@@ -2510,6 +2558,130 @@ extension StateMachine {
     }
 
     /**
+     * 変換で打ち間違いを直す (``TypoCorrection``) ときの、送り仮名の前の読みとその打鍵。
+     *
+     * ▽で覚えた打鍵 (``composingKeys``) の先頭から、かなにすると送り仮名の前の読みになるところまでを使う
+     * (送り仮名の打鍵や、変換を始めたスペースは含めない)。合わないとき (カーソルを動かした、補完で読みを置き換えたなど) は
+     * 読みのかなを打鍵に戻したもの (``FuzzyCompletion/keys(of:kanaRule:)``)。
+     */
+    @MainActor private func typoCorrectionKeys(composing: ComposingState) -> (stem: String, keys: String)? {
+        guard composing.isShift, composing.cursor == nil, [.hiragana, .katakana, .hankaku].contains(state.inputMode),
+              let kanaRule = Global.kanaRule else {
+            return nil
+        }
+        var stem = composing.text.joined()
+        if composing.okuri == nil, let moji = kanaRule.table[composing.romaji] {
+            stem += moji.kana
+        }
+        guard !stem.isEmpty else {
+            return nil
+        }
+        var keys = composingKeys
+        while !keys.isEmpty {
+            let replayed = FuzzyCompletion.replay(keys, kanaRule: kanaRule)
+            // 残ったローマ字は "n" のように 1 文字のかなになるときだけ読みに含める (ComposingState.yomi と同じ)
+            let yomi: String? = if replayed.romaji.isEmpty {
+                replayed.text
+            } else {
+                kanaRule.table[replayed.romaji].map { replayed.text + $0.kana }
+            }
+            if yomi == stem {
+                return (stem, keys)
+            }
+            keys.removeLast()
+        }
+        return FuzzyCompletion.keys(of: stem, kanaRule: kanaRule).map { (stem, $0) }
+    }
+
+    /**
+     * 変換で打ち間違いを直した候補 (``TypoCorrection``)。
+     *
+     * 設定が切れているとき、言語モデルがないとき、直した候補がないとき、打った読みのままのほうがもっともらしいとき、
+     * 採点が時間内に終わらないときは nil (これまでどおり単語登録に入る)。
+     *
+     * - Parameters:
+     *   - stem: 打った読み (送り仮名の前)
+     *   - keys: その打鍵
+     *   - okuri: 送り仮名。送りなしは nil
+     *   - excluded: 出さない表記 (見せた候補)
+     */
+    @MainActor private func typoCorrectionCandidate(stem: String, keys: String, okuri: [Romaji.Moji]?, excluded: Set<String>) -> Candidate? {
+        guard Global.fixTyposInConversion, let scorer = Global.candidateRanker.scorer, let kanaRule = Global.kanaRule else {
+            return nil
+        }
+        if let okuri, okuri.isEmpty {
+            return nil
+        }
+        let okuriConsonant = okuri?.first?.firstRomaji
+        let okuriKana = okuri?.map(\.kana).joined()
+        let option: DictReferringOption? = okuriKana.map { .okuri($0) }
+        let start = Date()
+        let snapshot = Global.dictionary.snapshot()
+        let entries = TypoCorrection.entries(keys: keys,
+                                             typedYomi: stem,
+                                             okuriConsonant: okuriConsonant,
+                                             excluded: excluded,
+                                             kanaRule: kanaRule) { midashi in
+            snapshot.referDicts(midashi.replacing("う゛", with: "ゔ"), option: option, findFromAllDicts: true)
+        }
+        guard !entries.isEmpty else {
+            return nil
+        }
+        let suffix = okuriKana ?? ""
+        let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
+        // 打った読みが打ち間違いでないときの表記の代わりとして、カタカナ・ひらがなと、言語モデルで変換したもの (ライブ変換と同じ) も採点する。
+        // 辞書にない複合語 (読み分け) やカタカナ語を正しく打ったときに、直した語を出さないため
+        var baseline = TypoCorrection.baselineWords(typedYomi: stem).map { $0 + suffix }
+        let converted: String? = if okuri == nil, let liveConversion, liveConversion.yomi == stem {
+            liveConversion.text
+        } else {
+            scorer.convert(context: context, yomi: stem + suffix, deadline: Date(timeIntervalSinceNow: TypoCorrection.timeBudget))
+        }
+        if let converted, !converted.isEmpty, !baseline.contains(converted) {
+            baseline.append(converted)
+        }
+        let scored = entries.map { (yomi: $0.yomi + suffix, word: $0.candidate.word + suffix) }
+            + baseline.map { (yomi: stem + suffix, word: $0) }
+        let scores = scorer.scoreCompletions(context: context,
+                                             entries: scored,
+                                             deadline: Date(timeIntervalSinceNow: TypoCorrection.timeBudget))
+        let picked = TypoCorrection.pick(entries,
+                                         scores: scores,
+                                         baselineCount: baseline.count,
+                                         beta: Global.candidateRanker.policy.beta)
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        let result = scores == nil ? "採点できず出さない" : (picked == nil ? "打った読みのほうがもっともらしいので出さない" : "出す")
+        logger.info("打ち間違いを直した候補 \(entries.count) 個を採点しました (\(ms) ms、\(result, privacy: .public))")
+        return picked.map { TypoCorrection.candidate(for: entries[$0], okuriConsonant: okuriConsonant, okuri: okuriKana) }
+    }
+
+    /**
+     * 候補を最後まで見たときに出す、打ち間違いを直した候補 (``TypoCorrection``)。見せた候補と同じ表記は出さない。
+     *
+     * 動的補完から選んでいるとき、もう直した候補を出したとき、単語登録で削除するか質問しているときは nil。
+     */
+    @MainActor private func typoCorrectionCandidate(afterAllOf selecting: SelectingState, specialState: SpecialState?) -> Candidate? {
+        if let specialState, case .unregister = specialState {
+            return nil
+        }
+        guard !selecting.completion, !selecting.candidates.contains(where: TypoCorrection.isCorrection) else {
+            return nil
+        }
+        let stemAndKeys: (stem: String, keys: String)
+        if let conversionKeys, conversionKeys.yomi == selecting.yomi {
+            stemAndKeys = (conversionKeys.stem, conversionKeys.keys)
+        } else if let keys = typoCorrectionKeys(composing: selecting.prev.composing) {
+            stemAndKeys = keys
+        } else {
+            return nil
+        }
+        return typoCorrectionCandidate(stem: stemAndKeys.stem,
+                                       keys: stemAndKeys.keys,
+                                       okuri: selecting.prev.composing.okuri,
+                                       excluded: Set(selecting.candidates.map(\.word)))
+    }
+
+    /**
      * 単語登録に入ったときに呼ぶ。辞書にない語の案 (``UnknownWordSuggestion``) を裏で言語モデルに頼み、
      * 届いたときにまだ同じ単語登録で登録欄が空なら、案を登録欄に薄く出す (``RegisterState/suggestion``)。
      *
@@ -2783,6 +2955,50 @@ extension StateMachine: CompletionStateProtocol {
 
     @MainActor var completionContext: ContextBuffer {
         contextBuffer
+    }
+
+    /**
+     * ▽で読みを打った打鍵を覚える (打ち間違いの補完 ``FuzzyCompletion`` で使う)。
+     *
+     * キーを処理する前に呼ぶ。動的補完は処理の途中で読みが変わったときに探すので、それまでに打鍵を付け足しておく。
+     * ▽の外 (▽を始めるキーを含む) では空から始める。打鍵が読みにならなかったとき (スペース、Enter、▽を始める ; など) も付け足すが、
+     * 使うときに今の読みと照らして合わないものは捨てる (``currentComposingKeys``)。
+     */
+    @MainActor private func recordComposingKey(_ action: Action) {
+        if case .composing(let composing) = state.inputMethod, composing.isShift {
+            // ▽の途中
+        } else {
+            composingKeys = ""
+        }
+        guard action.event.type == .keyDown, action.event.modifierFlags.isDisjoint(with: [.control, .command, .option]),
+              let characters = action.event.charactersIgnoringModifiers?.lowercased(), characters.count == 1 else {
+            return
+        }
+        composingKeys += characters
+    }
+
+    /**
+     * 読み入力中 (▽、ひらがな・カタカナ・半角カナ、送り仮名なし、カーソルが末尾) なら、今の読みを打った打鍵 (未確定のローマ字を含む)。
+     *
+     * 覚えた打鍵をローマ字かな変換ルールでかなにして、今の読みと未確定のローマ字に合うかを確かめる。
+     * 合わないときは後ろから削って合うところを探す (バックスペースで消したとき)。それでも合わなければ (カーソルを動かした、
+     * 補完で読みを置き換えたなど) 読みのかなを打鍵に戻したもの (``FuzzyCompletion/keys(of:kanaRule:)``) を返す。
+     */
+    @MainActor var currentComposingKeys: String? {
+        guard case .composing(let composing) = state.inputMethod, composing.isShift, composing.okuri == nil, composing.cursor == nil,
+              [.hiragana, .katakana, .hankaku].contains(state.inputMode), let kanaRule = Global.kanaRule else {
+            return nil
+        }
+        let text = composing.text.joined()
+        var keys = composingKeys
+        while !keys.isEmpty {
+            let replayed = FuzzyCompletion.replay(keys, kanaRule: kanaRule)
+            if replayed.text == text && replayed.romaji == composing.romaji {
+                return keys
+            }
+            keys.removeLast()
+        }
+        return FuzzyCompletion.keys(of: text, kanaRule: kanaRule).map { $0 + composing.romaji }
     }
 
     /// 読み入力中(送り仮名なし)ならその読み文字列。それ以外(変換中・送り仮名入力中・未入力)はnil。

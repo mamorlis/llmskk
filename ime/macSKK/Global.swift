@@ -35,12 +35,16 @@ import Combine
     /// 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか。
     /// 薄い色に対応していないアプリでは打った字の続きに見えるので、初期値は macSKK と同じく補完候補パネルだけに出す
     static var showInlinePrediction = false
+    /// 打った読みで始まる語がどの辞書にもないとき、打鍵を 1 か所直すとユーザー辞書の読みになる語を補完候補に出すか (``FuzzyCompletion``)
+    static var fuzzyCompletion = true
     /// ライブ変換 (入力中の読み全体を言語モデルで漢字かな交じりに変換して表示する) を使うか
     static var liveConversion = false
     /// 予測入力 (確定した文の続き、まだ打っていない語を言語モデルで予測して出す) を使うか
     static var predictNextWords = false
     /// 単語登録に入ったとき、辞書にない語の案を言語モデルで 1 つ作って登録欄に薄く出すか (``UnknownWordSuggestion``)
     static var suggestUnknownWords = false
+    /// 変換で候補がないとき (または最後まで見たとき)、単語登録に入る前に打ち間違いを直した候補を 1 つ出すか (``TypoCorrection``)
+    static var fixTyposInConversion = false
     /// 現在のローマ字かな変換ルール
     static var kanaRule: Romaji!
     /// デフォルトでもってるローマ字かな変換ルール

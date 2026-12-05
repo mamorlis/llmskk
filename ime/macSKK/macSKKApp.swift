@@ -234,6 +234,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.liveConversion: true,
             UserDefaultsKeys.predictNextWords: false,
             UserDefaultsKeys.suggestUnknownWords: true,
+            UserDefaultsKeys.fixTyposInConversion: true,
             UserDefaultsKeys.keyBindingSets: [],
             UserDefaultsKeys.selectedKeyBindingSetId: KeyBindingSet.defaultKeyBindingSet.id,
             UserDefaultsKeys.enterNewLine: false,
@@ -270,6 +271,7 @@ struct macSKKApp: App {
             UserDefaultsKeys.showCandidateForCompletion: true,
             // macSKK と同じく、動的補完の候補は補完候補パネルだけに出す
             UserDefaultsKeys.showInlinePrediction: false,
+            UserDefaultsKeys.fuzzyCompletion: true,
             UserDefaultsKeys.fixedCompletionByPeriod: true,
             UserDefaultsKeys.registerKatakana: false,
             UserDefaultsKeys.ignoreLeadingSpacesWhenRegistering: true,

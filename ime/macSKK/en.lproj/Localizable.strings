@@ -301,7 +301,12 @@
 "Predict Next Words" = "Predictive Input";
 "Suggest Unknown Words" = "Suggest Words When Registering";
 "SuggestUnknownWordsDescription" = "When a word is not in the dictionary and word registration starts, shows one suggestion from the language model, based on the reading and the preceding text, faintly in the registration field. Tab puts it into the field and Return registers it. Just type to ignore it. Suggestions never appear in the candidate list.";
+"Fix Typos in Conversion" = "Fix Typos in Conversion";
+"FixTyposInConversionDescription" = "When a conversion has no candidates (or you have seen them all), before word registration starts, the language model shows one word, the one that best fits the preceding text among dictionary words reached by fixing one romaji keystroke. Choosing it learns the correct reading. If it is wrong, press Space again to register a word as usual.";
+"Corrected Reading" = "Corrected Reading";
 "PredictNextWordsDescription" = "Right after you commit text, predicts the words that may come next with the language model and shows them in a panel. Tab or the arrow keys select a candidate and Return commits it. Typing any other key dismisses them.";
 "LiveConversionDescription" = "Converts the reading you are typing into kanji and kana as you type, using the preceding text. Return commits what is shown; Space selects candidates as before. If no dictionary entry matches the okurigana, commits what is shown and starts the next reading from the okurigana.";
 "Show Inline Completion" = "Also show the first completion faintly after the reading";
+"Complete Mistyped Readings" = "Complete from the user dictionary even when the reading is mistyped";
+"CompleteMistypedReadingsDescription" = "When no dictionary has a word starting with the reading you typed, shows words from the user dictionary whose reading you get by fixing one keystroke: a neighboring key, a missed key, an extra key, or two swapped keys. Only searches after four or more keystrokes.";
 "ShowInlineCompletionDescription" = "In addition to the completion panel, shows the first candidate in a faint color right after the reading you are typing. It is not part of your input until you select it with Tab. Not shown while a Live Conversion result is displayed. In apps that do not support the faint color, it looks the same as the text you typed.";

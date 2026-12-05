@@ -262,4 +262,19 @@ struct MemoryDict: SearchableDict, DictProtocol, Sendable {
         }
         return results
     }
+
+    /// ``SearchableDict/findCompletions(startingWithAnyOf:minimumPrefixLength:limit:)`` の実装。
+    /// ``findCompletions(prefix:)`` と同じく、最近変換したものから順に返す
+    nonisolated func findCompletions(startingWithAnyOf prefixes: Set<String>, minimumPrefixLength: Int, limit: Int) -> [String] {
+        let matcher = YomiPrefixMatcher(prefixes: prefixes, minimumPrefixLength: minimumPrefixLength)
+        guard !matcher.isEmpty, limit > 0 else { return [] }
+        var results: [String] = []
+        for yomi in okuriNashiYomis.reversed() {
+            if matcher.matches(yomi) && !yomi.contains("#") {
+                results.append(yomi)
+                if results.count >= limit { break }
+            }
+        }
+        return results
+    }
 }

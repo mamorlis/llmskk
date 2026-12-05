@@ -40,6 +40,11 @@ struct CompletionSettingsView: View {
                     Text("Find completion from all dictionaries")
                 })
                 .disabled(!settingsViewModel.showCompletion)
+                Toggle(isOn: $settingsViewModel.fuzzyCompletion, label: {
+                    Text("Complete Mistyped Readings")
+                    Text("CompleteMistypedReadingsDescription")
+                })
+                .disabled(!settingsViewModel.showCompletion)
             }
             .formStyle(.grouped)
         }

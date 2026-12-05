@@ -16,6 +16,13 @@ protocol SearchableDict: Sendable {
     nonisolated func reverseRefer(_ word: String) -> String?
     /// 現在入力中のprefixに続く入力候補を返す。``DictProtocol/findCompletions(prefix:)`` と同じ仕様。
     nonisolated func findCompletions(prefix: String) -> [String]
+    /**
+     * 送りなしの見出しのうち、先頭の minimumPrefixLength 文字以上 (見出し全体を含む) が prefixes のどれかと一致するものを、最大 limit 個返す。
+     * 打ち間違いの補完 (``FuzzyCompletion``) でユーザー辞書を探すのに使う。数値変換用の見出しは返さない。
+     *
+     * extension に何も返さないデフォルト実装がある。ユーザー辞書になりうる辞書だけが実装する。
+     */
+    nonisolated func findCompletions(startingWithAnyOf prefixes: Set<String>, minimumPrefixLength: Int, limit: Int) -> [String]
     /// この辞書から返した変換候補をユーザー辞書に保存するかどうか
     var saveToUserDict: Bool { get }
     /// 辞書がもっているエントリ数
@@ -25,6 +32,10 @@ protocol SearchableDict: Sendable {
 }
 
 extension SearchableDict {
+    nonisolated func findCompletions(startingWithAnyOf prefixes: Set<String>, minimumPrefixLength: Int, limit: Int) -> [String] {
+        []
+    }
+
     nonisolated func refer(_ yomi: String, option: DictReferringOption?) -> [Word] {
         if let option {
             switch option {
@@ -44,5 +55,46 @@ extension SearchableDict {
         } else {
             return words(of: yomi) ?? []
         }
+    }
+}
+
+/**
+ * 見出しの先頭 (見出し全体を含む) が読みの集合のどれかと一致するかを調べる。
+ * ``SearchableDict/findCompletions(startingWithAnyOf:minimumPrefixLength:limit:)`` でユーザー辞書の見出しを 1 つずつ調べるのに使う。
+ * 読みの集合の 1 文字目と長さを先に調べておき、合わない見出しはすぐ捨てる。
+ */
+struct YomiPrefixMatcher {
+    private let prefixes: Set<Substring>
+    /// 調べる先頭の長さ (短い順)
+    private let lengths: [Int]
+    private let firstScalars: Set<Unicode.Scalar>
+
+    /// - Parameters:
+    ///   - prefixes: 見出しの先頭と比べる読み
+    ///   - minimumPrefixLength: これより短い読みとは比べない
+    init(prefixes: Set<String>, minimumPrefixLength: Int) {
+        let usable = prefixes.filter { $0.count >= minimumPrefixLength }
+        self.prefixes = Set(usable.map { Substring($0) })
+        lengths = Set(usable.map(\.count)).sorted()
+        firstScalars = Set(usable.compactMap { $0.unicodeScalars.first })
+    }
+
+    /// 比べる読みがないか
+    var isEmpty: Bool { prefixes.isEmpty }
+
+    /// 見出しの先頭のどこかが読みの集合のどれかと一致するか
+    func matches(_ yomi: String) -> Bool {
+        guard let first = yomi.unicodeScalars.first, firstScalars.contains(first) else { return false }
+        var end = yomi.startIndex
+        var offset = 0
+        for length in lengths {
+            guard let next = yomi.index(end, offsetBy: length - offset, limitedBy: yomi.endIndex) else { return false }
+            if prefixes.contains(yomi[..<next]) {
+                return true
+            }
+            end = next
+            offset = length
+        }
+        return false
     }
 }

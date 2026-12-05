@@ -12,6 +12,8 @@
 
     uv run python -m llmskk_eval.make_eval --unknown --dict SKK-JISYO.L notes/*.txt > data/unknown.jsonl
 
+`--min-candidates 1` を付けると、読みの候補が 1 つしかない語も問題にする(打ち間違いの補完の評価 `evaluate_fuzzy` 用)。
+
 `--okuri` を付けると、送りありの語(動詞・形容詞)を 1 問にする(単語登録の案の評価用)。SKK で打つときと同じく、
 最後の漢字(かカタカナ)のあとのひらがなの 1 文字目を送り仮名とし("考え" なら見出し "かんがe"、送り仮名 "え"、正解 "考")、
 促音は次のかなまで含める("勝っ(た)" なら送り仮名 "った")。`--unknown` と一緒なら辞書にない語、なければ辞書にある語
@@ -38,7 +40,7 @@ CONTENT_POS = {"名詞", "代名詞", "形状詞", "副詞"}
 MAX_COMPOUND = 3
 
 
-def items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_chars: int):
+def items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_chars: int, min_candidates: int = 2):
     words = list(tagger(line))
     pos = 0  # line 内の文字位置
     starts = []
@@ -61,7 +63,7 @@ def items_from_line(tagger, dic: SKKDict, line: str, prev: str, context_chars: i
                 continue
             yomi = kata_to_hira(kana)
             cands = dic.lookup(yomi)
-            if len(cands) >= 2 and surface in cands:
+            if len(cands) >= min_candidates and surface in cands:
                 found = (n, surface, yomi, cands)
                 break
         if found:
@@ -185,6 +187,8 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--unknown", action="store_true", help="辞書にない語の問題を作る(辞書にない語の案の評価用)")
     ap.add_argument("--okuri", action="store_true", help="送りありの語(動詞・形容詞)の問題を作る(単語登録の案の評価用)")
+    ap.add_argument("--min-candidates", type=int, default=2,
+                    help="辞書にある語の問題にする、読みの候補の最少数(並べ替えの評価は 2。打ち間違いの補完の評価は 1)")
     args = ap.parse_args(argv)
 
     dic = SKKDict()
@@ -202,9 +206,10 @@ def main(argv=None):
                 continue
             if args.okuri:
                 items.extend(okuri_items_from_line(tagger, dic, line, prev, args.context_chars, args.unknown))
+            elif args.unknown:
+                items.extend(unknown_items_from_line(tagger, dic, line, prev, args.context_chars))
             else:
-                make = unknown_items_from_line if args.unknown else items_from_line
-                items.extend(make(tagger, dic, line, prev, args.context_chars))
+                items.extend(items_from_line(tagger, dic, line, prev, args.context_chars, args.min_candidates))
             prev = (prev + line)[-args.context_chars :]
     if args.unknown:
         # 一度登録すれば次からは辞書にあるので、同じ読みと表記の組は最初の 1 問だけにする

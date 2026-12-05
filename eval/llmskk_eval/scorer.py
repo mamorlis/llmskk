@@ -89,6 +89,30 @@ class ZenzScorer:
         return ScoreResult(out, time.perf_counter() - t0)
 
 
+    def score_joint(self, context: str, entries: list[tuple[str, str]]) -> ScoreResult:
+        """読みが候補ごとに違うときの採点 (IME の scoreCompletions)。log P(読み, 表記 | 左文脈) を返す。
+
+        プロンプトは「左文脈 + 読みの開始記号」で、各候補は「読み(カタカナ) + 出力の開始記号 + 表記 + 文末記号」を続ける。"""
+        t0 = time.perf_counter()
+        llm = self.llm
+        ctx = context[-self.context_chars :] if self.context_chars > 0 else ""
+        p = self._tok(CONTEXT + ctx + INPUT if ctx else INPUT)
+        llm.reset()
+        llm.eval(p)
+        out = []
+        for yomi, word in entries:
+            c = self._tok(hira_to_kata(yomi) + OUTPUT + word) + [self.eos]
+            llm.n_tokens = len(p)
+            llm.eval(c)
+            lp = 0.0
+            for i, t in enumerate(c):
+                logits = np.asarray(llm.scores[len(p) + i - 1], dtype=np.float64)
+                mx = logits.max()
+                lp += float(logits[t] - (mx + math.log(np.exp(logits - mx).sum())))
+            out.append(lp)
+        return ScoreResult(out, time.perf_counter() - t0)
+
+
 def dict_prior(rank: int) -> float:
     """辞書内の順位から作る事前スコア(log スケール)。"""
     return -math.log(rank + 1)

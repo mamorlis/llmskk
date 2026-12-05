@@ -154,6 +154,11 @@ struct GeneralView: View {
                         Text("SuggestUnknownWordsDescription")
                     })
                     .disabled(!settingsViewModel.rerankCandidates)
+                    Toggle(isOn: $settingsViewModel.fixTyposInConversion, label: {
+                        Text("Fix Typos in Conversion")
+                        Text("FixTyposInConversionDescription")
+                    })
+                    .disabled(!settingsViewModel.rerankCandidates)
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)

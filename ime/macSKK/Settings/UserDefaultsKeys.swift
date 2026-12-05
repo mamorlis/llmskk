@@ -43,6 +43,8 @@ struct UserDefaultsKeys {
     static let predictNextWords = "predictNextWords"
     // 単語登録に入ったとき、辞書にない語の案を言語モデルで作って出すか
     static let suggestUnknownWords = "suggestUnknownWords"
+    // 変換で候補がないとき、打ち間違いを直した候補を言語モデルで選んで出すか
+    static let fixTyposInConversion = "fixTyposInConversion"
     // 選択中のキーバインド設定ID
     static let selectedKeyBindingSetId = "selectedKeyBindingSetId"
     // キーバインド設定の配列
@@ -55,6 +57,8 @@ struct UserDefaultsKeys {
     static let showCandidateForCompletion = "showCandidateForCompletion"
     // 動的補完の先頭の候補を、入力中の読みの後ろに薄い色で表示するか
     static let showInlinePrediction = "showInlinePrediction"
+    // 打ち間違えた読みでもユーザー辞書から補完するか (Bool)
+    static let fuzzyCompletion = "fuzzyCompletion"
     // 注釈に使用するシステム辞書のID。SystemDict.Kindで定義。
     static let systemDict = "systemDict"
     // 変換候補選択中のバックスペースの挙動
