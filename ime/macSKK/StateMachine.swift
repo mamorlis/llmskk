@@ -966,11 +966,13 @@ final class StateMachine {
         case .enter:
             // 未確定ローマ字はn以外は入力されずに削除される. nだけは"ん"として変換する
             state.inputMethod = .normal
-            // ライブ変換を表示しているときは表示どおりに確定する (ユーザー辞書には登録しない)
+            // ライブ変換を表示しているときは表示どおりに確定する。先頭の漢字の部分はユーザー辞書に登録する
             // 送り仮名の入力中は、通常の確定と同じく送り仮名を捨てて読みの部分を確定する
             if let live = liveConversionText(composing: composing) {
                 // 未確定ローマ字は通常の確定と同じく n だけ「ん」にする
-                addFixedText(live + (composing.romaji == "n" ? "ん" : ""))
+                let n = composing.romaji == "n" ? "ん" : ""
+                addLiveConversionToUserDict(text: live + n, yomi: composing.text.joined() + n)
+                addFixedText(live + n)
             } else {
                 addFixedText(composing.string(for: state.inputMode, kanaRule: Global.kanaRule))
             }
@@ -2234,7 +2236,8 @@ extension StateMachine {
      * ライブ変換は読み全体を言語モデルで変換するので、大文字は文節の区切りとしても使う。
      * 送り仮名つきの候補が辞書にあればこれまでどおり変換する。なければ、送り仮名の前までを表示どおりに確定して、
      * 送り仮名のかなを読みとして次の▽を始める (「▽きょうは」で T E と打つと「今日は」を確定して「▽て」)。
-     * 確定のしかたは Enter と同じで、ユーザー辞書には登録しない。ライブ変換の結果が届いていない部分はかなのまま確定する。
+     * 確定のしかたは Enter と同じで、先頭の漢字の部分をユーザー辞書に登録する (``addLiveConversionToUserDict(text:yomi:)``)。
+     * ライブ変換の結果が届いていない部分はかなのまま確定する。
      *
      * ただし、送り仮名の前がライブ変換で漢字かカタカナで終わっているときは、辞書にない送りありの語 (「▽ぐぐ」で R U と打って「ググ*る」)
      * とみなし、ふつうと同じく単語登録に入る (単語登録の案も出る)。送り仮名は最後の漢字のすぐあとから打つので、区切りとして使うのは
@@ -2254,6 +2257,9 @@ extension StateMachine {
             return false
         }
         let shown = live ?? composing.text.joined()
+        if let live {
+            addLiveConversionToUserDict(text: live, yomi: composing.text.joined())
+        }
         liveConversion = nil
         state.inputMethod = .normal
         addFixedText(shown)
@@ -2274,6 +2280,92 @@ extension StateMachine {
         default:
             return false
         }
+    }
+
+    /**
+     * ライブ変換の表示を確定したときに、表示の先頭から漢字だけが続く部分 (``leadingKanjiEntry(text:yomi:)``) を
+     * その読みでユーザー辞書に登録する。変換して確定したときと同じく、次からその読みの変換や動的補完で先頭に出る。
+     *
+     * - Parameters:
+     *   - text: 確定する表示
+     *   - yomi: 表示全体の読み (ひらがな)
+     */
+    @MainActor private func addLiveConversionToUserDict(text: String, yomi: String) {
+        guard let entry = Self.leadingKanjiEntry(text: text, yomi: yomi) else { return }
+        addWordToUserDict(yomi: entry.yomi, okuri: nil, candidate: Candidate(entry.word))
+    }
+
+    /// 漢字として扱う字 (漢字、々・〆、ヵ・ヶ)。ライブ変換の表示からユーザー辞書に登録する部分を切り出すのに使う
+    nonisolated static func isKanji(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        switch scalar.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF, 0x3005, 0x3006, 0x30F5, 0x30F6:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /**
+     * ライブ変換の表示の先頭から漢字 (``isKanji(_:)``) だけが続く部分と、その読み。
+     *
+     * 読みは、表示の残りを読みと突き合わせて決める。漢字の並びは 1 文字以上のどんな読みとも合い、それ以外の字 (かな、句読点など) は
+     * 読みの同じ字 (カタカナはひらがなにして比べる) とだけ合うとみなす。先頭の漢字の部分に当てられる読みが一通りだけのときに返す
+     * (表示「天気予報を見た」、読み「てんきよほうをみた」なら「てんきよほう」と「天気予報」)。
+     *
+     * - Returns: 表示が漢字で始まらないとき、読みが一通りに決まらないとき、その読みがひらがなだけでないときは nil
+     */
+    nonisolated static func leadingKanjiEntry(text: String, yomi: String) -> (yomi: String, word: String)? {
+        let characters = Array(text)
+        let wordLength = characters.prefix(while: isKanji).count
+        guard wordLength > 0 else { return nil }
+        // nil は漢字の並び (1 文字以上の読み)、それ以外は読みのその字
+        var pattern: [Character?] = []
+        var previousIsKanji = false
+        for character in characters {
+            let kanji = isKanji(character)
+            if !kanji {
+                pattern.append(hiragana(of: character))
+            } else if !previousIsKanji {
+                pattern.append(nil)
+            }
+            previousIsKanji = kanji
+        }
+        let reading = Array(yomi.replacing("う゛", with: "ゔ"))
+        // matches(i, j): pattern[i...] が reading[j...] と合うか
+        var memo: [Int: Bool] = [:]
+        func matches(_ i: Int, _ j: Int) -> Bool {
+            if i == pattern.count {
+                return j == reading.count
+            }
+            let key = i * (reading.count + 1) + j
+            if let cached = memo[key] {
+                return cached
+            }
+            let result: Bool
+            if let expected = pattern[i] {
+                result = j < reading.count && reading[j] == expected && matches(i + 1, j + 1)
+            } else {
+                result = ((j + 1)..<(reading.count + 1)).contains { matches(i + 1, $0) }
+            }
+            memo[key] = result
+            return result
+        }
+        let lengths = (1..<(reading.count + 1)).filter { matches(1, $0) }
+        guard lengths.count == 1 else { return nil }
+        let wordYomi = String(reading[..<lengths[0]])
+        guard wordYomi.isHiragana else { return nil }
+        return (yomi: wordYomi, word: String(characters[..<wordLength]))
+    }
+
+    /// カタカナ 1 文字をひらがなにする。カタカナでなければそのまま
+    nonisolated private static func hiragana(of character: Character) -> Character {
+        guard character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first,
+              (0x30A1...0x30F6).contains(scalar.value),
+              let converted = Unicode.Scalar(scalar.value - 0x60) else {
+            return character
+        }
+        return Character(converted)
     }
 
     /// ライブ変換1回に使える秒数。句読点で確定するときに結果を待つ上限にも使う
@@ -2306,7 +2398,8 @@ extension StateMachine {
      * 句読点で確定する設定 (``Global/fixByPunctuation``) のとき、読みの入力中 (▽) に句読点を打ったら、
      * ▽の表示どおりに確定してから句読点を入れる (「▽あめがふった」で「。」を打つと、ライブ変換の表示なら「雨が降った。」を確定)。
      *
-     * 確定のしかたは Enter と同じで、ユーザー辞書には登録しない。未確定ローマ字は捨てる (「n」は句読点を打った時点で「ん」になっている)。
+     * 確定のしかたは Enter と同じで、ライブ変換の表示なら先頭の漢字の部分をユーザー辞書に登録する。
+     * 未確定ローマ字は捨てる (「n」は句読点を打った時点で「ん」になっている)。
      * 送り仮名の入力中、カーソルを動かしているとき、読みが空のときは何もしない (これまでどおり句読点を読みに付ける)。
      *
      * - Parameters:
@@ -2321,6 +2414,9 @@ extension StateMachine {
         }
         // 単語登録中はライブ変換の結果を表示していないので、かなのまま確定する (``displayTextWithPrediction()``)
         let live = specialState == nil ? liveConversionTextForFix(composing: composing) : nil
+        if let live {
+            addLiveConversionToUserDict(text: live, yomi: composing.text.joined())
+        }
         let shown = live ?? composing.string(for: state.inputMode, kanaRule: nil)
         liveConversion = nil
         state.inputMethod = .normal

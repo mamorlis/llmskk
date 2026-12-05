@@ -72,7 +72,7 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 - Hugging Face で配布されている gguf をそのまま使えるように、pre-tokenizer 名は読み込み時に上書きします（gguf は書き換えません）。
 - IME 本体は入力した文字を扱うプロセスなのでネットワークに接続しません。モデルのダウンロードは、次の「辞書とモデルの自動ダウンロード」か、ブラウザで行います。
 - 採点が 50 ms 以内に終わらないときは辞書順で表示します。
-- 前回選んだ候補（ユーザー辞書の先頭の候補）は、標準の SKK と同じく文脈によらず先頭に固定し、2 番目以降だけを並べ替えます。2 番目以降のユーザー辞書の候補には 2.0 を足します。左文脈がないときは、先頭に並ぶユーザー辞書の候補をすべて固定します（`CandidateRanker.protectedCount`）。動的補完も同じ規則（`CandidateRanker.rerankCompletions`）で、今の読みで始まる語のうち最後に選んだ語を先頭に固定します。ライブ変換も、読み全体がユーザー辞書にあるときは zenz に頼まず、その先頭の語を表示します（`StateMachine.learnedLiveConversion`）。
+- 前回選んだ候補（ユーザー辞書の先頭の候補）は、標準の SKK と同じく文脈によらず先頭に固定し、2 番目以降だけを並べ替えます。2 番目以降のユーザー辞書の候補には 2.0 を足します。左文脈がないときは、先頭に並ぶユーザー辞書の候補をすべて固定します（`CandidateRanker.protectedCount`）。動的補完も同じ規則（`CandidateRanker.rerankCompletions`）で、今の読みで始まる語のうち最後に選んだ語を先頭に固定します。ライブ変換も、読み全体がユーザー辞書にあるときは zenz に頼まず、その先頭の語を表示します（`StateMachine.learnedLiveConversion`）。ライブ変換の表示を確定したときは、表示の先頭から漢字だけが続く部分をユーザー辞書に登録します。読みは表示の残りのかなと読みを突き合わせて決め、一通りに決まらないときは登録しません（`StateMachine.leadingKanjiEntry`）。
 
 ### 辞書とモデルの自動ダウンロード
 
