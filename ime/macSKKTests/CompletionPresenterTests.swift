@@ -344,8 +344,10 @@ final class CompletionPresenterTests: XCTestCase {
     }
 
     @MainActor func testSearchReranksCandidatesByContext() async throws {
+        // テストのユーザー辞書は補完を読みの辞書順 (てんき, てんきん, てんさい) で返す。
+        // 先頭の 天気 は最後に選んだ語として固定し、2 番目以降を文脈で並べ替える
         let userDict = try makeUserDict(entries: ["てんさい": [Word("天才")], "てんき": [Word("天気")], "てんきん": [Word("転勤")]])
-        var ranker = CandidateRanker(scorer: CompletionTableScorer(table: ["天気": -2, "転勤": -6, "天才": -9]))
+        var ranker = CandidateRanker(scorer: CompletionTableScorer(table: ["天気": -9, "転勤": -6, "天才": -2]))
         ranker.policy.userDictBonus = 0
         var context = ContextBuffer()
         context.append("今日はいい")
@@ -358,7 +360,7 @@ final class CompletionPresenterTests: XCTestCase {
         guard case .candidates(let candidates) = completion else {
             return XCTFail("showCandidateForCompletionがtrueのときはcandidatesを返す")
         }
-        XCTAssertEqual(candidates.map(\.word), ["天気", "転勤", "天才"])
+        XCTAssertEqual(candidates.map(\.word), ["天気", "天才", "転勤"])
     }
 
     @MainActor func testSearchReturnsYomi() async throws {
