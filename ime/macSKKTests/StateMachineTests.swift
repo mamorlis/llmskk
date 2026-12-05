@@ -4365,6 +4365,31 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(Global.dictionary.refer("かんじ", option: nil).first, Word("漢字"), "辞書にある語は言語モデルの候補でも覚える")
     }
 
+    @MainActor func testRetroConversionOkuri() {
+        Global.retroConversion = true
+        // 2 文字目以降の大文字は送り仮名の始まり (SKK と同じ)。辞書で変換する
+        Global.dictionary.setEntries(["とr": [Word("取"), Word("撮")]])
+        let textInput = MockTextInput(text: "写真を toRu")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "写真を 取る")
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "写真を ▼撮る", "候補には送り仮名を付けて表示する")
+        ctx.step(enterAction)
+        XCTAssertEqual(textInput.text, "写真を 撮る")
+        XCTAssertEqual(ctx.stateMachine.state.inputMode, .direct)
+        XCTAssertEqual(Global.dictionary.refer("とr", option: .okuri("る")).first, Word("撮", okuri: "る"), "送りありで覚える")
+
+        let other = MockTextInput(text: "toRu")
+        let otherCtx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: other)
+        otherCtx.step(hiraganaAction)
+        XCTAssertEqual(other.text, "撮る", "覚えた語が先になる")
+        otherCtx.step(hiraganaAction)
+        otherCtx.step(cancelAction)
+        XCTAssertEqual(other.text, "toRu", "キャンセルすると元のローマ字に戻る")
+        XCTAssertEqual(otherCtx.stateMachine.state.inputMode, .direct, "送りありの候補選択から戻っても英数モードのまま")
+    }
+
     @MainActor func testRetroConversionCancel() {
         Global.retroConversion = true
         let scorer = RetroScorer(["きょうはいいてんき": "今日はいい天気"])

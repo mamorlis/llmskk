@@ -41,6 +41,25 @@ final class RetroConversionTests: XCTestCase {
         XCTAssertEqual(RetroConversion.kana(of: "sou,desu.", kanaRule: kanaRule, punctuation: comma), "そう，です．")
     }
 
+    func testSKKWord() {
+        let kanji = RetroConversion.skkWord("Kanji", kanaRule: kanaRule, punctuation: punctuation)
+        XCTAssertEqual(kanji?.stem, "かんじ", "先頭だけ大文字は送りなし")
+        XCTAssertNil(kanji?.okuri)
+        XCTAssertEqual(kanji?.midashi, "かんじ")
+
+        let kanJi = RetroConversion.skkWord("kanJi", kanaRule: kanaRule, punctuation: punctuation)
+        XCTAssertEqual(kanJi?.stem, "かん", "2 文字目以降の大文字は送り仮名の始まり")
+        XCTAssertEqual(kanJi?.okuriKana, "じ")
+        XCTAssertEqual(kanJi?.midashi, "かんj")
+        XCTAssertEqual(RetroConversion.skkWord("ToRu", kanaRule: kanaRule, punctuation: punctuation)?.midashi, "とr")
+        XCTAssertEqual(RetroConversion.skkWord("kaTta", kanaRule: kanaRule, punctuation: punctuation)?.midashi, "かt", "促音の送り仮名")
+        XCTAssertEqual(RetroConversion.skkWord("kaTta", kanaRule: kanaRule, punctuation: punctuation)?.okuriKana, "った")
+
+        XCTAssertNil(RetroConversion.skkWord("kanji", kanaRule: kanaRule, punctuation: punctuation), "大文字がなければ文として変換する")
+        XCTAssertNil(RetroConversion.skkWord("KanJiTe", kanaRule: kanaRule, punctuation: punctuation), "送り仮名の始まりが 2 つ")
+        XCTAssertNil(RetroConversion.skkWord("Kyou ha", kanaRule: kanaRule, punctuation: punctuation), "1 語だけ")
+    }
+
     func testTarget() {
         XCTAssertEqual(target("kyou ha ii tenki"),
                        RetroConversion.Target(length: 16, romaji: "kyou ha ii tenki", context: ""))

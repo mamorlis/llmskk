@@ -131,10 +131,12 @@ final class StateMachine {
         let text: String
         /// 置き換える前の文字列 (区切りの "/" を含む)
         let original: String
-        /// 読み (ひらがな)
+        /// 読み (ひらがな)。送りありは送り仮名を含む
         let yomi: String
         /// 言語モデルに渡した左文脈
         let context: String
+        /// 送りありの語 ("kanJi") を辞書で変換したときの読み。候補は送り仮名を含まない。それ以外は nil
+        let skkWord: RetroConversion.SKKWord?
         /// 候補。先頭が置き換えた文字列
         let candidates: [Candidate]
     }
@@ -853,23 +855,38 @@ final class StateMachine {
             return false
         }
         let context = String(target.context.suffix(Global.candidateRanker.contextLength))
-        let candidates = retroConversionCandidates(context: context, yomi: yomi, romaji: target.romaji)
+        // 大文字で書いた 1 語 ("Kanji"、"kanJi") は SKK と同じく辞書で変換する (Sekka と同じ)。辞書にないときは文として変換する
+        let skkWord = target.words.count == 1 ? RetroConversion.skkWord(target.romaji, kanaRule: kanaRule, punctuation: Global.punctuation) : nil
+        var okuriWord: RetroConversion.SKKWord?
+        var candidates: [Candidate] = []
+        if let skkWord, skkWord.okuri != nil {
+            candidates = retroConversionOkuriCandidates(skkWord, context: context)
+            okuriWord = candidates.isEmpty ? nil : skkWord
+        }
+        if candidates.isEmpty {
+            candidates = retroConversionCandidates(context: context, yomi: yomi, romaji: target.romaji,
+                                                   dictionaryFirst: skkWord != nil)
+        }
         guard let first = candidates.first else {
             return false
         }
+        let text = first.word + (okuriWord?.okuriKana ?? "")
         let original = (before as NSString).substring(from: (before as NSString).length - target.length)
         let range = NSRange(location: caret - target.length, length: target.length)
-        logger.info("あとから変換: \(target.length) 文字を \(first.word.count) 文字に置き換えます (候補 \(candidates.count) 個)")
-        inputMethodEventSubject.send(.replaceText(first.word, replacementRange: range))
+        logger.info("あとから変換: \(target.length) 文字を \(text.count) 文字に置き換えます (候補 \(candidates.count) 個)")
+        inputMethodEventSubject.send(.replaceText(text, replacementRange: range))
+        // 辞書の候補で置き換えたときは、SKK で確定したときと同じく覚える
+        addWordToUserDict(yomi: okuriWord?.midashi ?? yomi, okuri: okuriWord?.okuriKana, candidate: first)
         lastRetroConversion = LastRetroConversion(location: range.location,
-                                                  text: first.word,
+                                                  text: text,
                                                   original: original,
                                                   yomi: yomi,
                                                   context: context,
+                                                  skkWord: okuriWord,
                                                   candidates: candidates)
         lastFix = nil
         contextBuffer.reset()
-        contextBuffer.append(target.context + first.word)
+        contextBuffer.append(target.context + text)
         return true
     }
 
@@ -890,7 +907,7 @@ final class StateMachine {
             return false
         }
         var candidates = last.candidates
-        if let scorer = Global.candidateRanker.scorer,
+        if last.skkWord == nil, let scorer = Global.candidateRanker.scorer,
            let converted = scorer.convertCandidates(context: last.context,
                                                     yomi: last.yomi,
                                                     count: RetroConversion.candidateCount,
@@ -898,10 +915,15 @@ final class StateMachine {
             let extra = converted.filter { word in !candidates.contains { $0.word == word } }
             candidates.insert(contentsOf: extra.map { Candidate($0, saveToUserDict: false) }, at: min(1, candidates.count))
         }
-        let composing = ComposingState(isShift: true, text: last.yomi.map { String($0) }, romaji: "", reconvertText: last.original)
+        // 送りありは ▽ で打ったときと同じく、候補に送り仮名をひらがなで付けて表示し、選んだら送りありで覚える
+        let composing = if let skkWord = last.skkWord {
+            ComposingState(isShift: true, text: skkWord.stem.map { String($0) }, okuri: skkWord.okuri, romaji: "", reconvertText: last.original)
+        } else {
+            ComposingState(isShift: true, text: last.yomi.map { String($0) }, romaji: "", reconvertText: last.original)
+        }
         let selecting = SelectingState(
-            prev: SelectingState.PrevState(mode: state.inputMode, composing: composing),
-            yomi: last.yomi,
+            prev: SelectingState.PrevState(mode: last.skkWord == nil ? state.inputMode : .hiragana, composing: composing),
+            yomi: last.skkWord?.midashi ?? last.yomi,
             candidates: candidates,
             candidateIndex: candidates.count > 1 ? 1 : 0,
             remain: nil,
@@ -924,8 +946,10 @@ final class StateMachine {
      * 4. ひらがな、カタカナ、置き換える前のローマ字
      *
      * 辞書にない言語モデルの変換と、ひらがな・カタカナ・ローマ字はユーザー辞書に覚えない (文を覚えてしまわないため)。
+     *
+     * - Parameter dictionaryFirst: 大文字で書いた 1 語 ("Kanji") のとき。SKK で変換したときと同じく、言語モデルの変換より辞書の候補を先にする
      */
-    @MainActor private func retroConversionCandidates(context: String, yomi: String, romaji: String) -> [Candidate] {
+    @MainActor private func retroConversionCandidates(context: String, yomi: String, romaji: String, dictionaryFirst: Bool) -> [Candidate] {
         var words: [Candidate] = []
         func append(_ candidate: Candidate) {
             if !candidate.word.isEmpty, !words.contains(where: { $0.word == candidate.word }) {
@@ -943,6 +967,9 @@ final class StateMachine {
         if let previous = userDictWords.first, let candidate = dictionaryCandidates.first(where: { $0.word == previous }) {
             append(candidate)
         }
+        if dictionaryFirst {
+            dictionaryCandidates.forEach(append)
+        }
         if let scorer = ranker.scorer,
            let converted = scorer.convert(context: context, yomi: yomi, deadline: Date(timeIntervalSinceNow: RetroConversion.timeBudget)) {
             // 辞書にある語なら辞書の候補として出す (選べば覚える)
@@ -956,6 +983,22 @@ final class StateMachine {
     }
 
     /**
+     * 送りありの語 ("kanJi") のあとから変換の候補。▽ で打って変換したときと同じく辞書を引いて左文脈で並べ替え、最後に読みのひらがなを足す。
+     * 候補は送り仮名を含まない。辞書に候補がなければ空 (文として変換する)。
+     */
+    @MainActor private func retroConversionOkuriCandidates(_ skkWord: RetroConversion.SKKWord, context: String) -> [Candidate] {
+        guard let okuri = skkWord.okuriKana else { return [] }
+        let option = DictReferringOption.okuri(okuri)
+        let found = candidates(for: skkWord.midashi, option: option)
+        guard !found.isEmpty else { return [] }
+        var buffer = ContextBuffer()
+        buffer.append(context)
+        let userDictWords = Set(Global.dictionary.refer(skkWord.midashi.replacing("う゛", with: "ゔ"), option: option).map(\.word))
+        let ranked = Global.candidateRanker.rerank(found, userDictWords: userDictWords, yomi: skkWord.stem, okuri: okuri, context: buffer)
+        return ranked + (ranked.contains { $0.word == skkWord.stem } ? [] : [Candidate(skkWord.stem, saveToUserDict: false)])
+    }
+
+    /**
      * あとから変換の候補選択を抜けたときの後始末。キー処理のたびに呼ぶ。
      *
      * キャンセルや前候補で ▼ から ▽ に戻ったときは、▽ の読みにはせず置き換える前の文字列に戻す。
@@ -966,7 +1009,9 @@ final class StateMachine {
         case .selecting:
             return
         case .composing:
+            // 候補選択の前のモード (送りありは表示のためにひらがなモードにしている) に戻ったので、英数モードに戻す
             state.inputMethod = .normal
+            state.inputMode = .direct
             retroConversionOriginal = nil
             updateCandidates(selecting: nil)
             addFixedText(original)

@@ -94,6 +94,52 @@ enum RetroConversion {
         character.isASCIILetter || character == "-" || character == "," || character == "." || character == " "
     }
 
+    /// SKK と同じ大文字の規則で書いた 1 語 (Sekka と同じ)
+    struct SKKWord: Equatable {
+        /// 読みのうち送り仮名の前 (ひらがな)
+        let stem: String
+        /// 送り仮名。送りなしは nil
+        let okuri: [Romaji.Moji]?
+        /// 辞書の見出し。送りありは送り仮名の子音を付ける ("かんj")
+        var midashi: String {
+            stem + (okuri?.first?.firstRomaji ?? "")
+        }
+        /// 送り仮名 (ひらがな)。送りなしは nil
+        var okuriKana: String? {
+            okuri.map { $0.map(\.kana).joined() }
+        }
+    }
+
+    /**
+     * 大文字を含む 1 語を、SKK と同じ大文字の規則で読む (Sekka と同じ)。
+     *
+     * 先頭だけが大文字なら送りなし ("Kanji" は かんじ)、2 文字目以降の大文字は送り仮名の始まり ("kanJi"、"KanJi" は かん*じ)。
+     * 大文字がない語、2 文字目以降に大文字が 2 つ以上ある語、句読点を含む語は nil (文として変換する)。
+     */
+    static func skkWord(_ word: String, kanaRule: Romaji, punctuation: Punctuation) -> SKKWord? {
+        let characters = Array(word)
+        guard !characters.isEmpty, !characters.contains(where: { $0 == " " || $0 == "," || $0 == "." }),
+              characters.contains(where: \.isUppercase) else {
+            return nil
+        }
+        let inner = characters.indices.filter { $0 > 0 && characters[$0].isUppercase }
+        switch inner.count {
+        case 0:
+            guard let stem = kana(of: word, kanaRule: kanaRule, punctuation: punctuation) else { return nil }
+            return SKKWord(stem: stem, okuri: nil)
+        case 1:
+            let start = inner[0]
+            guard let stem = kana(of: String(characters[..<start]), kanaRule: kanaRule, punctuation: punctuation),
+                  let okuri = mojis(of: String(characters[start...]), kanaRule: kanaRule, punctuation: punctuation),
+                  !okuri.isEmpty else {
+                return nil
+            }
+            return SKKWord(stem: stem, okuri: okuri)
+        default:
+            return nil
+        }
+    }
+
     /**
      * ローマ字をかなにする (ひらがな)。ローマ字かな変換ルールで変換できない並びがあるとき、子音が余ったときは nil。
      *
@@ -101,12 +147,17 @@ enum RetroConversion {
      * 大文字は小文字にしてから変換する。最後の "n" は「ん」にする。
      */
     static func kana(of romaji: String, kanaRule: Romaji, punctuation: Punctuation) -> String? {
-        var result = ""
+        mojis(of: romaji, kanaRule: kanaRule, punctuation: punctuation).map { $0.map(\.kana).joined() }
+    }
+
+    /// ローマ字をかなの並びにする (``kana(of:kanaRule:punctuation:)`` の、かなごとの変換結果を返す版)
+    static func mojis(of romaji: String, kanaRule: Romaji, punctuation: Punctuation) -> [Romaji.Moji]? {
+        var result: [Romaji.Moji] = []
         var pending = ""
         func flush() -> Bool {
             if pending.isEmpty { return true }
             guard let moji = kanaRule.table[pending], moji.remain == nil else { return false }
-            result += moji.kana
+            result.append(moji)
             pending = ""
             return true
         }
@@ -120,14 +171,14 @@ enum RetroConversion {
                 guard flush() else { return nil }
                 let converted = kanaRule.convert(String(character), punctuation: punctuation)
                 guard let moji = converted.kakutei, converted.input.isEmpty else { return nil }
-                result += moji.kana
+                result.append(moji)
                 continue
             }
             let input = pending + String(character)
             guard isRomajiStep(input, kanaRule: kanaRule) else { return nil }
             let converted = kanaRule.convert(input, punctuation: punctuation)
             if let moji = converted.kakutei {
-                result += moji.kana
+                result.append(moji)
             }
             pending = converted.input
         }
