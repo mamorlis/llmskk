@@ -38,6 +38,45 @@ struct ResourceInstallStatusView: View {
     }
 }
 
+/// 「辞書を追加」や「モデルを追加」の一覧の 1 行。入っていなければ「入れる」ボタンを出す
+struct DownloadableResourceRow: View {
+    let title: String
+    /// ファイルのバイト数
+    let size: Int
+    /// 説明のローカライズのキー
+    let summaryKey: String
+    let isInstalled: Bool
+    let state: ResourceInstallState
+    let install: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                        .font(.body)
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(LocalizedStringKey(summaryKey))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ResourceInstallStatusView(state: state)
+            }
+            Spacer()
+            if isInstalled {
+                Text("ResourceInstalled")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("Install Resource", action: install)
+                    .disabled(state.isInstalling)
+            }
+        }
+    }
+}
+
 #Preview {
     Form {
         ResourceInstallStatusView(state: .installing(0.42))

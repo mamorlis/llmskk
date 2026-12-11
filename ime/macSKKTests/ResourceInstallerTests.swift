@@ -136,14 +136,94 @@ final class ResourceInstallerTests: XCTestCase {
     }
 
     func testResourcesArePinned() {
-        for resource in [DownloadableResource.zenzModel] + DownloadableDictionary.all.map(\.resource) {
+        for resource in DownloadableModel.all.map(\.resource) + DownloadableDictionary.all.map(\.resource) {
             XCTAssertEqual(resource.url.scheme, "https")
             // 中身が変わらないように、URL にコミットのハッシュ (40 桁の 16 進) を入れておく
             XCTAssertNotNil(resource.url.path.range(of: "/[0-9a-f]{40}/", options: .regularExpression), resource.url.absoluteString)
             XCTAssertNotNil(resource.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression), resource.sha256)
             XCTAssertGreaterThan(resource.size, 0)
-            XCTAssertEqual(resource.url.lastPathComponent, resource.filename)
         }
+        for dictionary in DownloadableDictionary.all {
+            XCTAssertEqual(dictionary.resource.url.lastPathComponent, dictionary.filename)
+        }
+    }
+
+    func testDownloadableModels() {
+        let models = DownloadableModel.all
+        XCTAssertEqual(models.first, .zenzV32Small)
+        // Hugging Face ではどれも ggml-model-Q5_K_M.gguf なので、Models フォルダに並べて置けるように名前を変えて入れる
+        XCTAssertEqual(Set(models.map(\.filename)).count, models.count, "同じ名前のモデルが並んでいる")
+        XCTAssertEqual(Set(models.map(\.resource.sha256)).count, models.count, "同じファイルのモデルが並んでいる")
+        XCTAssertEqual(Set(models.map(\.displayName)).count, models.count, "同じ表示名のモデルが並んでいる")
+        for model in models {
+            XCTAssertEqual(model.resource.url.host(), "huggingface.co")
+            XCTAssertTrue(model.resource.url.path.hasPrefix("/Miwa-Keita/zenz-v3"), model.resource.url.absoluteString)
+            XCTAssertEqual(model.resource.url.lastPathComponent, "ggml-model-Q5_K_M.gguf")
+            XCTAssertEqual(model.resource.browserURL.lastPathComponent, "ggml-model-Q5_K_M.gguf")
+            XCTAssertTrue(model.resource.browserURL.path.contains("/resolve/main/"), model.resource.browserURL.absoluteString)
+            XCTAssertTrue(model.filename.hasPrefix("zenz-v3"), model.filename)
+            XCTAssertEqual(URL(filePath: model.filename).pathExtension, "gguf")
+            XCTAssertNotEqual(String(localized: LocalizedStringResource(stringLiteral: model.summaryKey)), model.summaryKey,
+                              "説明 \(model.summaryKey) が Localizable.strings にない")
+        }
+        XCTAssertEqual(DownloadableModel.zenzV32Small.filename, "zenz-v3.2-small-Q5_K_M.gguf")
+    }
+
+    /// 内容が content のファイルを、名前 filename で入れられるモデル
+    private static func model(_ filename: String, content: Data) -> DownloadableModel {
+        let sha256 = SHA256.hash(data: content).map { String(format: "%02x", $0) }.joined()
+        return DownloadableModel(resource: DownloadableResource(filename: filename,
+                                                                url: URL(string: "https://example.com/\(filename)")!,
+                                                                size: content.count,
+                                                                sha256: sha256,
+                                                                browserURL: URL(string: "https://example.com/latest/\(filename)")!),
+                                 displayName: filename.replacingOccurrences(of: ".gguf", with: ""),
+                                 summaryKey: "ModelSummaryZenzV32Small")
+    }
+
+    func testInstalledModels() throws {
+        let directory = try makeDirectory()
+        let abc = Self.model("model-abc.gguf", content: Data("abc".utf8))
+        // 大きさが同じで中身が違う (zenz v3.2 xsmall と v3.1 xsmall のように)
+        let xyz = Self.model("model-xyz.gguf", content: Data("xyz".utf8))
+        let files: [(String, String)] = [
+            ("model-abc.gguf", "abc"),          // 一覧から入れたもの
+            ("ggml-model-Q5_K_M.gguf", "abc"),  // ブラウザで入れたものや、前の版の llmskk が入れたもの
+            ("ggml-model-Q5_K_M (1).GGUF", "xyz"),
+            ("mine.gguf", "abcd"),              // 一覧にないもの
+            ("other.gguf", "def"),              // 大きさは同じだが一覧にないもの
+            ("notes.txt", "abc"),
+            (".hidden.gguf", "abc"),
+        ]
+        for (name, content) in files {
+            try Data(content.utf8).write(to: directory.appending(path: name))
+        }
+        let installed = ModelFiles.installedModels(in: directory, models: [abc, xyz])
+        XCTAssertEqual(installed.map(\.filename), ["ggml-model-Q5_K_M (1).GGUF", "ggml-model-Q5_K_M.gguf", "mine.gguf", "model-abc.gguf", "other.gguf"])
+        XCTAssertEqual(installed.map(\.model), [xyz, abc, nil, abc, nil])
+        XCTAssertEqual(installed[3].displayName, "model-abc")
+        XCTAssertEqual(installed[2].displayName, "mine.gguf")
+        // 一覧のモデルを別の名前で置いたときは、どのファイルかわかるように名前を添える
+        XCTAssertTrue(installed[1].displayName.contains("model-abc"), installed[1].displayName)
+        XCTAssertTrue(installed[1].displayName.contains("ggml-model-Q5_K_M.gguf"), installed[1].displayName)
+
+        // 名前が一覧と同じでも、大きさが違えば一覧のモデルとはみなさない
+        try Data("abcd".utf8).write(to: directory.appending(path: "model-xyz.gguf"))
+        XCTAssertNil(ModelFiles.installedModels(in: directory, models: [abc, xyz]).first { $0.filename == "model-xyz.gguf" }?.model)
+    }
+
+    func testResolveModel() throws {
+        let directory = try makeDirectory()
+        XCTAssertNil(ModelFiles.resolve(in: directory, selected: nil))
+        for name in ["b.gguf", "a.gguf", "c.txt"] {
+            try Data("abc".utf8).write(to: directory.appending(path: name))
+        }
+        XCTAssertEqual(ModelFiles.resolve(in: directory, selected: "b.gguf")?.lastPathComponent, "b.gguf")
+        // 選んでいないときや、選んだファイルがないときは名前順で最初のもの (モデルを選べなかった版と同じ)
+        XCTAssertEqual(ModelFiles.resolve(in: directory, selected: nil)?.lastPathComponent, "a.gguf")
+        XCTAssertEqual(ModelFiles.resolve(in: directory, selected: "")?.lastPathComponent, "a.gguf")
+        XCTAssertEqual(ModelFiles.resolve(in: directory, selected: "deleted.gguf")?.lastPathComponent, "a.gguf")
+        XCTAssertEqual(ModelFiles.resolve(in: directory, selected: "c.txt")?.lastPathComponent, "a.gguf")
     }
 
     func testDownloadableDictionaries() {

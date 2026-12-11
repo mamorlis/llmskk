@@ -237,6 +237,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.fixTyposInConversion: true,
             // 英数モードでの C-j の動きが変わる (英単語のすぐあとに押すと変換される) ので、使う人が設定でオンにする
             UserDefaultsKeys.retroConversion: false,
+            // 選んでいないときは Models フォルダの名前順で最初のモデルを使う (モデルを選べなかった版と同じ)
+            UserDefaultsKeys.zenzModel: "",
             UserDefaultsKeys.keyBindingSets: [],
             UserDefaultsKeys.selectedKeyBindingSetId: KeyBindingSet.defaultKeyBindingSet.id,
             UserDefaultsKeys.enterNewLine: false,

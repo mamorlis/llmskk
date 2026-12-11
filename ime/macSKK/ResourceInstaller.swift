@@ -5,7 +5,7 @@ import CryptoKit
 import Foundation
 
 /**
- * 設定画面のボタンで自動で入れられるファイル (SKK 辞書と zenz のモデル)。
+ * 設定画面の一覧から自動で入れられるファイル (SKK 辞書と zenz のモデル)。
  *
  * 版を固定した URL (コミットを指定したもの) から取得し、ここに書いたサイズと SHA-256 が一致したときだけ入れる。
  * 配布元のファイルが差し替えられたものや、途中で書き換えられたものは入れない。
@@ -45,13 +45,17 @@ struct DownloadableResource: Sendable, Equatable {
             browserURL: URL(string: "https://skk-dev.github.io/dict/\(filename).gz")!)
     }
 
-    /// zenz v3.2 small (CC BY-SA 4.0) の gguf。Hugging Face の 2026-11-07 のコミットのもの
-    static let zenzModel = DownloadableResource(
-        filename: "ggml-model-Q5_K_M.gguf",
-        url: URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/ef3e66e3665fe6a19598e6578e9b88a994b647fd/ggml-model-Q5_K_M.gguf")!,
-        size: 73_871_936,
-        sha256: "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673",
-        browserURL: URL(string: "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/main/ggml-model-Q5_K_M.gguf")!)
+    /// Miwa-Keita さんが Hugging Face で公開している zenz の gguf (Q5_K_M)。自動では commit のファイルを、手動では main のファイルを取得する。
+    /// どのリポジトリもファイル名が ggml-model-Q5_K_M.gguf なので、Models フォルダには並べて置けるようにリポジトリの名前で入れる
+    static func zenzModel(repository: String, commit: String, size: Int, sha256: String) -> DownloadableResource {
+        let modelName = repository.hasSuffix("-gguf") ? String(repository.dropLast("-gguf".count)) : repository
+        return DownloadableResource(
+            filename: "\(modelName)-Q5_K_M.gguf",
+            url: URL(string: "https://huggingface.co/Miwa-Keita/\(repository)/resolve/\(commit)/ggml-model-Q5_K_M.gguf")!,
+            size: size,
+            sha256: sha256,
+            browserURL: URL(string: "https://huggingface.co/Miwa-Keita/\(repository)/resolve/main/ggml-model-Q5_K_M.gguf")!)
+    }
 }
 
 /**
@@ -113,6 +117,70 @@ struct DownloadableDictionary: Sendable, Identifiable {
 
     /// 手動で入れるときにブラウザで開く skk-dev/dict の配布ページ
     static let distributionPageURL = URL(string: "https://skk-dev.github.io/dict/")!
+}
+
+/**
+ * 設定画面の「モデルを追加」の一覧から入れられる zenz のモデル。
+ *
+ * どれも Miwa-Keita さんが Hugging Face で CC BY-SA 4.0 で公開している zenz v3 系の gguf で、プロンプトの形式
+ * (U+EE02 + 左文脈 + U+EE00 + 読み + U+EE01) が同じなので、どれを選んでも同じように使える。
+ * 採点は同時に 1 つのモデルで行い、どれを使うかは設定画面の「使うモデル」で選ぶ。
+ * 一覧に足すときは、ライセンスが再配布できるものであることと、プロンプトの形式が同じであることを確かめる。
+ */
+struct DownloadableModel: Sendable, Identifiable, Equatable {
+    let resource: DownloadableResource
+    /// 一覧と「使うモデル」に出す名前
+    let displayName: String
+    /// 一覧に出す説明のローカライズのキー
+    let summaryKey: String
+
+    var id: String { resource.filename }
+    var filename: String { resource.filename }
+
+    /// 初期のモデル。llmskk で精度と速さを確かめているもの
+    static let zenzV32Small = DownloadableModel(
+        resource: .zenzModel(repository: "zenz-v3.2-small-gguf",
+                             commit: "ef3e66e3665fe6a19598e6578e9b88a994b647fd",
+                             size: 73_871_936,
+                             sha256: "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673"),
+        displayName: "zenz v3.2 small",
+        summaryKey: "ModelSummaryZenzV32Small")
+
+    /// 一覧に出すモデル。新しい版から、同じ版では大きいものから並べる
+    static let all: [DownloadableModel] = [
+        zenzV32Small,
+        DownloadableModel(
+            resource: .zenzModel(repository: "zenz-v3.2-xsmall-gguf",
+                                 commit: "42cab8392a3727d1cf80932cf2275b7d523fbb9f",
+                                 size: 20_970_304,
+                                 sha256: "00c64b3d318045a708d0cad5434faccab10f5481a49e6362864551fd0995fa58"),
+            displayName: "zenz v3.2 xsmall",
+            summaryKey: "ModelSummaryZenzV32XSmall"),
+        DownloadableModel(
+            resource: .zenzModel(repository: "zenz-v3.1-small-gguf",
+                                 commit: "ddf6e44b2e05ab7ea9a3e31559c5e7948761365c",
+                                 size: 73_871_968,
+                                 sha256: "4de930c06bef8c263aa1aa40684af206db4ce1b96375b3b8ed0ea508e0b14f6c"),
+            displayName: "zenz v3.1 small",
+            summaryKey: "ModelSummaryZenzV31Small"),
+        DownloadableModel(
+            resource: .zenzModel(repository: "zenz-v3.1-xsmall-gguf",
+                                 commit: "5c0c4db8c8cc66a6ef01520475bebd56b41f6236",
+                                 size: 20_970_304,
+                                 sha256: "189638370c43292fd54ba5e83854b24887ddd57e8914e19095514e663f60c7f5"),
+            displayName: "zenz v3.1 xsmall",
+            summaryKey: "ModelSummaryZenzV31XSmall"),
+        DownloadableModel(
+            resource: .zenzModel(repository: "zenz-v3-small-gguf",
+                                 commit: "d48369e21adb9f49903eb7c54be1a1d9723eb805",
+                                 size: 72_298_816,
+                                 sha256: "501f605d088f5b988791a00ae19ed46985ed7c48144f364b2f3f1f951c9b2083"),
+            displayName: "zenz v3 small",
+            summaryKey: "ModelSummaryZenzV3Small"),
+    ]
+
+    /// 手動で入れるときにブラウザで開く、Miwa-Keita さんの Hugging Face のページ
+    static let distributionPageURL = URL(string: "https://huggingface.co/Miwa-Keita")!
 }
 
 enum ResourceInstallError: Error, Equatable {
