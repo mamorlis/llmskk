@@ -287,7 +287,8 @@
 "DictSummaryGeo" = "地名の辞書です。郵便番号のデータをもとにしています。";
 "DictSummaryStation" = "駅名・路線名・鉄道会社名など、鉄道の辞書です。";
 "DictSummaryPropernoun" = "芸能・音楽・企業・アニメなど、人名や地名以外の固有名詞の辞書です。";
-"SKKDevDictCredit" = "どの辞書も SKK Development Team が [skk-dev/dict](https://github.com/skk-dev/dict) で管理していて、[GNU GPL バージョン 2 以降](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) で公開されています。著作者は、SKK-JISYO.L が佐藤雅彦さんほか、jinmei が Wnn Consortium ほか、geo が IIDA Yosiaki さん、station と propernoun が MITA Yuusuke さんほかです（詳しくは各辞書の先頭にあります）。llmskk には同梱しておらず、GitHub から取得します。";
+"DictSummaryJIS3_4" = "JIS 第 3・第 4 水準の漢字（「川﨑」の「﨑」など）だけを集めた辞書です。SKK-JISYO.L にない字を補います。";
+"SKKDevDictCredit" = "どの辞書も SKK Development Team が [skk-dev/dict](https://github.com/skk-dev/dict) で管理していて、[GNU GPL バージョン 2 以降](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) で公開されています。著作者は、SKK-JISYO.L が佐藤雅彦さんほか、jinmei と JIS3_4 が Wnn Consortium ほか、geo が IIDA Yosiaki さん、station と propernoun が MITA Yuusuke さんほかです（詳しくは各辞書の先頭にあります）。llmskk には同梱しておらず、GitHub から取得します。";
 "Install Dictionary" = "入れる";
 "DictionaryInstalled" = "入っています";
 "Open Dictionary Distribution Page" = "配布ページを開く";
