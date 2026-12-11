@@ -35,14 +35,21 @@ struct DownloadableResource: Sendable, Equatable {
     /// 辞書を取得する skk-dev/dict のコミット。master の 2026-04-12 のもの
     static let skkDevDictCommit = "0a164e6b990c5eb5b59eb7d8789f08865dc2f644"
 
-    /// skk-dev/dict の辞書。自動では skkDevDictCommit のファイルを、手動では配布ページ (gh-pages) の .gz を取得する
-    static func skkDevDict(filename: String, size: Int, sha256: String) -> DownloadableResource {
-        DownloadableResource(
+    /**
+     * skk-dev/dict の辞書。自動では skkDevDictCommit のファイルを、手動では配布ページ (gh-pages) の .gz を取得する
+     *
+     * - Parameters:
+     *   - directory: リポジトリの中のフォルダ (郵便番号辞書は zipcode/ にある)。nil ならいちばん上
+     *   - archive: 配布ページでのファイル名。nil なら filename に .gz を付けたもの (edict と郵便番号辞書は .tar.gz にまとめてある)
+     */
+    static func skkDevDict(filename: String, size: Int, sha256: String, directory: String? = nil, archive: String? = nil) -> DownloadableResource {
+        let path = directory.map { "\($0)/\(filename)" } ?? filename
+        return DownloadableResource(
             filename: filename,
-            url: URL(string: "https://raw.githubusercontent.com/skk-dev/dict/\(skkDevDictCommit)/\(filename)")!,
+            url: URL(string: "https://raw.githubusercontent.com/skk-dev/dict/\(skkDevDictCommit)/\(path)")!,
             size: size,
             sha256: sha256,
-            browserURL: URL(string: "https://skk-dev.github.io/dict/\(filename).gz")!)
+            browserURL: URL(string: "https://skk-dev.github.io/dict/\(archive ?? "\(filename).gz")")!)
     }
 
     /// Miwa-Keita さんが Hugging Face で公開している zenz の gguf (Q5_K_M)。自動では commit のファイルを、手動では main のファイルを取得する。
@@ -61,58 +68,155 @@ struct DownloadableResource: Sendable, Equatable {
 /**
  * 設定画面の「辞書を追加」の一覧から入れられる SKK 辞書。
  *
- * どれも skk-dev/dict の辞書で、GPL 2 以降で公開されている。入れたあとは ``encoding`` で読み込むように設定して有効にする。
- * 一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、配布ページ (https://skk-dev.github.io/dict/) に
- * .gz があるものにする (手動で入れるときのリンク)。
+ * 配布ページ (https://skk-dev.github.io/dict/) にある skk-dev/dict の辞書のうち、llmskk で使えるもの。次の辞書は入れない。
+ * - 編纂用辞書 (wrong・wrong.annotated・pubdic+)
+ * - SKK-JISYO.L に含まれる基本辞書 (S・M・ML・L.unannotated。L にない候補は M の 35 個、ML と L.unannotated の 1 個だけ。注釈は設定で隠せる)
+ * - 見出しに漢字を含み、▽ で打てない辞書 (itaiji・itaiji.JIS3_4・mazegaki。itaiji もかなの見出しは 8 個だけ)
+ * - 候補が Emacs Lisp の関数で、llmskk では実行できない辞書 (lisp)
+ * 並びと分類は配布ページに合わせた。
+ * どれも EUC-JP (EUC-JIS-2004 を含む) なので .japaneseEUC で読み込むように設定して有効にする。
+ * 一覧に足すときは、ファイルの先頭の coding 指定で文字コードを、先頭の説明でライセンスを確かめる。
  */
 struct DownloadableDictionary: Sendable, Identifiable {
+    /// 配布ページの分類
+    enum Category: CaseIterable, Sendable {
+        /// 基本辞書
+        case basic
+        /// 専門辞書のうち固有名詞系
+        case properNoun
+        /// 専門辞書のうち専門分野系
+        case field
+        /// 専門辞書のうち特殊変換系
+        case specialConversion
+        /// 特殊辞書
+        case special
+
+        /// 見出しのローカライズのキー
+        var titleKey: String {
+            switch self {
+            case .basic: "DictCategoryBasic"
+            case .properNoun: "DictCategoryProperNoun"
+            case .field: "DictCategoryField"
+            case .specialConversion: "DictCategorySpecialConversion"
+            case .special: "DictCategorySpecial"
+            }
+        }
+    }
+
+    /// 辞書のライセンス (辞書の先頭の説明による)
+    enum License: Sendable {
+        case gpl2OrLater
+        case publicDomain
+        case ccBySA30
+
+        /// 一覧に出すときのローカライズのキー
+        var nameKey: String {
+            switch self {
+            case .gpl2OrLater: "DictLicenseGPL2OrLater"
+            case .publicDomain: "DictLicensePublicDomain"
+            case .ccBySA30: "DictLicenseCCBYSA30"
+            }
+        }
+    }
+
     let resource: DownloadableResource
-    /// 辞書の文字コード。EUC-JIS-2004 の辞書も .japaneseEUC (macSKK は EUC-JP を EUC-JIS-2004 として読む)
-    let encoding: String.Encoding
+    let category: Category
+    let license: License
     /// 一覧に出す説明のローカライズのキー
     let summaryKey: String
 
+    /// 辞書の文字コード。EUC-JIS-2004 の辞書も .japaneseEUC (EUC-JIS-2004 として読む)
+    var encoding: String.Encoding { .japaneseEUC }
     var id: String { resource.filename }
     var filename: String { resource.filename }
     var type: FileDictType { .traditional(encoding) }
 
     /// 基本の辞書でいちばん大きなもの
-    static let skkJisyoL = DownloadableDictionary(resource: .skkJisyoL, encoding: .japaneseEUC, summaryKey: "DictSummarySKKJisyoL")
+    static let skkJisyoL = DownloadableDictionary(resource: .skkJisyoL, category: .basic, license: .gpl2OrLater, summaryKey: "DictSummarySKKJisyoL")
 
-    /// 一覧に出す辞書。SKK-JISYO.L と、配布ページが SKK-JISYO.L との併用を勧める固有名詞の辞書、
-    /// SKK-JISYO.L にない JIS 第 3・第 4 水準の漢字 (「川﨑」の「﨑」など) の辞書
+    /// 一覧に出す辞書。並びは配布ページと同じ
     static let all: [DownloadableDictionary] = [
         skkJisyoL,
         DownloadableDictionary(
             resource: .skkDevDict(filename: "SKK-JISYO.jinmei",
                                   size: 627_829,
                                   sha256: "4da9ae6277170f9a3a493cfa1b529442a97585b648dddb0e6c4e4090f32c8224"),
-            encoding: .japaneseEUC,
-            summaryKey: "DictSummaryJinmei"),
+            category: .properNoun, license: .gpl2OrLater, summaryKey: "DictSummaryJinmei"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.fullname",
+                                  size: 1_387_968,
+                                  sha256: "b034502fe69b91aee8e68d93d82558136856ec6a4d8f2e92d153a6284363a8b3"),
+            category: .properNoun, license: .gpl2OrLater, summaryKey: "DictSummaryFullname"),
         DownloadableDictionary(
             resource: .skkDevDict(filename: "SKK-JISYO.geo",
                                   size: 2_857_056,
                                   sha256: "02499290a221703678e0bd07803980b6bcf8481149dc1f982f7ab512b327d078"),
-            encoding: .japaneseEUC,
-            summaryKey: "DictSummaryGeo"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.station",
-                                  size: 536_697,
-                                  sha256: "000708bf1b678c4b5365ebfa0415bfe72d29c0d7cdcca908880d2207fe4c34be"),
-            encoding: .japaneseEUC,
-            summaryKey: "DictSummaryStation"),
+            category: .properNoun, license: .gpl2OrLater, summaryKey: "DictSummaryGeo"),
         DownloadableDictionary(
             resource: .skkDevDict(filename: "SKK-JISYO.propernoun",
                                   size: 497_518,
                                   sha256: "1522693c2c7a009e159aed06c4d1d5ed07c7616903a53a947f505e96cc9db428"),
-            encoding: .japaneseEUC,
-            summaryKey: "DictSummaryPropernoun"),
+            category: .properNoun, license: .gpl2OrLater, summaryKey: "DictSummaryPropernoun"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.station",
+                                  size: 536_697,
+                                  sha256: "000708bf1b678c4b5365ebfa0415bfe72d29c0d7cdcca908880d2207fe4c34be"),
+            category: .properNoun, license: .gpl2OrLater, summaryKey: "DictSummaryStation"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.law",
+                                  size: 397_203,
+                                  sha256: "11c674dfc8b106d12ba216e07fb8762e7d89df15a81fa79cc8e48984a6af03be"),
+            category: .field, license: .gpl2OrLater, summaryKey: "DictSummaryLaw"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.okinawa",
+                                  size: 248_001,
+                                  sha256: "88faa23b60bb2ad56aff6a68b5827f783f27af78f8851ab90b33aca5fc239dfd"),
+            category: .field, license: .publicDomain, summaryKey: "DictSummaryOkinawa"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.china_taiwan",
+                                  size: 7_962,
+                                  sha256: "b1e1df81f0b3292e798dd7442c993c63b243c0dc8b20ce9e300e548c14993c17"),
+            category: .field, license: .gpl2OrLater, summaryKey: "DictSummaryChinaTaiwan"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.assoc",
+                                  size: 327_770,
+                                  sha256: "251b607fcd345f438e112b2ec4f77835f4fbe728864af4dcaf8df3a5ba552b5d"),
+            category: .specialConversion, license: .gpl2OrLater, summaryKey: "DictSummaryAssoc"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.edict",
+                                  size: 694_872,
+                                  sha256: "918635d016c958819a220d29d10440233d6ca3e3c6d225a30dc6cabd01b63cef",
+                                  archive: "SKK-JISYO.edict.tar.gz"),
+            category: .specialConversion, license: .ccBySA30, summaryKey: "DictSummaryEdict"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.zipcode",
+                                  size: 4_130_604,
+                                  sha256: "0bffb758f22e4f0fbaa1f9cdcc0b623991ffae343ade26c0eafe93af958b99c4",
+                                  directory: "zipcode",
+                                  archive: "zipcode.tar.gz"),
+            category: .specialConversion, license: .publicDomain, summaryKey: "DictSummaryZipcode"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.office.zipcode",
+                                  size: 1_649_514,
+                                  sha256: "1d971b00163564565a659ac2335a9da410e8353f5ce3d81f3421d586046a24c1",
+                                  directory: "zipcode",
+                                  archive: "zipcode.tar.gz"),
+            category: .specialConversion, license: .publicDomain, summaryKey: "DictSummaryOfficeZipcode"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.JIS2",
+                                  size: 13_972,
+                                  sha256: "3efd0c7b6fdbd2b8e1102863fff7537995e3982339164f28d7b98f1ffff9fa44"),
+            category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryJIS2"),
         DownloadableDictionary(
             resource: .skkDevDict(filename: "SKK-JISYO.JIS3_4",
                                   size: 226_238,
                                   sha256: "356f6be023a19b8d9e0dc190ea69ba2ff49bbd149521d05db0b125debaa6a183"),
-            encoding: .japaneseEUC,
-            summaryKey: "DictSummaryJIS3_4"),
+            category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryJIS3_4"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.JIS2004",
+                                  size: 2_933,
+                                  sha256: "5c90675fbacfd4046a44ae807cb47b1acaafff61be65c5c3372dadee2790fc13"),
+            category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryJIS2004"),
     ]
 
     /// 手動で入れるときにブラウザで開く skk-dev/dict の配布ページ

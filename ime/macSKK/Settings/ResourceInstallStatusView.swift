@@ -45,6 +45,8 @@ struct DownloadableResourceRow: View {
     let size: Int
     /// 説明のローカライズのキー
     let summaryKey: String
+    /// 大きさの横に出すライセンスのローカライズのキー。nil なら出さない
+    var licenseKey: String? = nil
     let isInstalled: Bool
     let state: ResourceInstallState
     let install: () -> Void
@@ -58,6 +60,11 @@ struct DownloadableResourceRow: View {
                     Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if let licenseKey {
+                        Text(LocalizedStringKey(licenseKey))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Text(LocalizedStringKey(summaryKey))
                     .font(.caption)

@@ -89,15 +89,6 @@ struct DictionariesView: View {
                     Text(settingsViewModel.isInstalled(.skkJisyoL) ? LocalizedStringKey("AddDictionariesDescription") : LocalizedStringKey("AddDictionariesDescriptionWithoutSKKJisyoL"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    ForEach(DownloadableDictionary.all) { dictionary in
-                        DownloadableResourceRow(title: dictionary.filename,
-                                                size: dictionary.resource.size,
-                                                summaryKey: dictionary.summaryKey,
-                                                isInstalled: settingsViewModel.isInstalled(dictionary),
-                                                state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
-                            settingsViewModel.installDictionary(dictionary)
-                        }
-                    }
                     HStack {
                         Button("Open Dictionary Distribution Page") {
                             NSWorkspace.shared.open(DownloadableDictionary.distributionPageURL)
@@ -109,6 +100,23 @@ struct DictionariesView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("AddDictionariesTitle")
+                }
+                // 配布ページの分類ごとに並べる
+                ForEach(DownloadableDictionary.Category.allCases, id: \.self) { category in
+                    Section {
+                        ForEach(DownloadableDictionary.all.filter { $0.category == category }) { dictionary in
+                            DownloadableResourceRow(title: dictionary.filename,
+                                                    size: dictionary.resource.size,
+                                                    summaryKey: dictionary.summaryKey,
+                                                    licenseKey: dictionary.license.nameKey,
+                                                    isInstalled: settingsViewModel.isInstalled(dictionary),
+                                                    state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
+                                settingsViewModel.installDictionary(dictionary)
+                            }
+                        }
+                    } header: {
+                        Text(LocalizedStringKey(category.titleKey))
+                    }
                 }
             }
             .formStyle(.grouped)
