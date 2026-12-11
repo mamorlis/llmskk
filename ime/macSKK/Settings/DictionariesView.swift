@@ -105,9 +105,12 @@ struct DictionariesView: View {
                 ForEach(DownloadableDictionary.Category.allCases, id: \.self) { category in
                     Section {
                         ForEach(DownloadableDictionary.all.filter { $0.category == category }) { dictionary in
-                            DownloadableDictionaryRow(dictionary: dictionary,
-                                                      isInstalled: settingsViewModel.isInstalled(dictionary),
-                                                      state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
+                            DownloadableResourceRow(title: dictionary.filename,
+                                                    size: dictionary.resource.size,
+                                                    summaryKey: dictionary.summaryKey,
+                                                    licenseKey: dictionary.license.nameKey,
+                                                    isInstalled: settingsViewModel.isInstalled(dictionary),
+                                                    state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
                                 settingsViewModel.installDictionary(dictionary)
                             }
                         }
@@ -163,44 +166,6 @@ struct DictionariesView: View {
             return String(localized: "LoadingStatusDisabled")
         case .fail(let error):
             return String(localized: "LoadingStatusError \(error as NSError)")
-        }
-    }
-}
-
-/// 「辞書を追加」の一覧の 1 行。入っていなければ「入れる」ボタンを出す
-private struct DownloadableDictionaryRow: View {
-    let dictionary: DownloadableDictionary
-    let isInstalled: Bool
-    let state: ResourceInstallState
-    let install: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(dictionary.filename)
-                        .font(.body)
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(dictionary.resource.size), countStyle: .file))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(LocalizedStringKey(dictionary.license.nameKey))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Text(LocalizedStringKey(dictionary.summaryKey))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ResourceInstallStatusView(state: state)
-            }
-            Spacer()
-            if isInstalled {
-                Text("DictionaryInstalled")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Button("Install Dictionary", action: install)
-                    .disabled(state.isInstalling)
-            }
         }
     }
 }

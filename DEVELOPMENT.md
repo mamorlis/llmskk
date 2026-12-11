@@ -76,7 +76,7 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 
 ### 辞書とモデルの自動ダウンロード
 
-設定画面の「辞書を追加」の「入れる」と「モデルを自動で入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます (`ime/macSKK/ResourceInstaller.swift`)。
+設定画面の「辞書を追加」と「モデルを追加」の「入れる」は、版を固定した URL からファイルを取得し、サイズと SHA-256 が埋め込んだ値と一致したときだけ入れます (`ime/macSKK/ResourceInstaller.swift`)。
 
 - ダウンロードは、ネットワークに接続できる XPC サービス `FetchUpdateService.xpc`（更新の確認と同じもの）が行います。IME 本体は自分のコンテナの一時フォルダにファイルを作って `FileHandle` を渡し、サービスはそこに書き込むだけです（`maxBytes` を超えたら止めます）。
 - 確かめるのは IME 本体です。一致したときだけ辞書フォルダや Models フォルダに移すので、書きかけや改ざんされたファイルを辞書フォルダの監視やモデルの読み込みが拾うことはありません。
@@ -99,6 +99,13 @@ EUC-JP の辞書は、EUC-JIS-2004（JIS X 0213）として自前の表で読み
 
 辞書の行は、区切りの空白・/・;・[・] を文字（書記素クラスタ）ではなく UTF-8 のバイトで探して分けます（`ime/macSKK/Entry.swift`、上流 macSKK からの変更）。JIS3_4 の「nasalized /̃;(diacritic)/」のように / のすぐ後ろに合成用の記号があると、文字単位では「/̃」が 1 文字になって区切れないためです。skk-dev/dict の辞書 25 個で、JIS3_4 のこの 70 行のほかは前と同じに読めることを確かめています（SKK-JISYO.L の行の解析は約 2 倍速くなりました）。
 
+モデルの一覧は `DownloadableModel.all` です。どれも Miwa-Keita さんが Hugging Face で CC BY-SA 4.0 で公開している zenz v3 系（v3.2・v3.1 の small と xsmall、v3 の small）の gguf（Q5_K_M）で、プロンプトの形式（`U+EE02 + 左文脈 + U+EE00 + 読み + U+EE01`）が同じなので、どれを選んでも同じコードで動きます。一覧に足すときは、再配布できるライセンスであることと、プロンプトの形式が同じであることを確かめます（RWKV-7 の Nagamochi のように形式や仕組みが違うモデルは、そのままでは足せません）。
+
+- Hugging Face ではどのモデルもファイル名が `ggml-model-Q5_K_M.gguf` なので、Models フォルダに並べて置けるように、リポジトリ名から作った名前（`zenz-v3.2-small-Q5_K_M.gguf` など）で入れます（`DownloadableResource.zenzModel`）。
+- 使うモデルは設定の「使うモデル」（キー `zenzModel`、Models フォルダのファイル名）で選びます。空のときやそのファイルがないときは、選べなかった版と同じく名前順で最初の gguf を使います（`ModelFiles.resolve`）。入れたモデルがどれかは Mac ごとに違うので、iCloud では同期しません。
+- 採点サービスが同時に持つモデルは 1 つです。切り替えると、「読み込み直す」と同じく新しい接続で読み込ませ、サービスは前のモデルを捨ててから新しいモデルを読み込みます（`ScorerHost.load`）。
+- Models フォルダのファイルが一覧のどのモデルかは `ModelFiles.installedModels` で調べます。一覧と名前とサイズが同じファイルはそのモデルとし、名前が違ってもサイズが同じものは SHA-256 で確かめます（ファイルごとに覚えておき、求め直しません）。ブラウザで入れたファイルや、前の版が `ggml-model-Q5_K_M.gguf` という名前で入れた zenz v3.2 small も「入っています」になり、「使うモデル」にはモデルの名前とファイル名を出します。
+
 新しい版に上げるときは、`DownloadableResource` の URL のコミット（辞書は `skkDevDictCommit`）、`size`、`sha256` をまとめて書き換えます。
 
 ```sh
@@ -114,9 +121,11 @@ for f in SKK-JISYO.L \
   echo "$f $(wc -c < "$n") $(shasum -a 256 "$n" | cut -d' ' -f1) $(head -1 "$n")"
 done
 
-# zenz: 1 行目の sha がコミット、2 行目の gguf の lfs.oid が SHA-256、lfs.size がサイズ
-curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf | jq .sha
-curl -s https://huggingface.co/api/models/Miwa-Keita/zenz-v3.2-small-gguf/tree/main | jq '.[] | select(.lfs) | {path, lfs}'
+# zenz: リポジトリごとに、コミット (sha) と gguf のサイズ・SHA-256 (lfs.size、lfs.sha256) を出す
+for r in zenz-v3.2-small-gguf zenz-v3.2-xsmall-gguf zenz-v3.1-small-gguf zenz-v3.1-xsmall-gguf zenz-v3-small-gguf; do
+  curl -s "https://huggingface.co/api/models/Miwa-Keita/$r?blobs=true" |
+    jq -c '{repo: .id, sha, files: [.siblings[] | select(.lfs) | {rfilename, size: .lfs.size, sha256: .lfs.sha256}]}'
+done
 ```
 
 ### 動的補完の並べ替え
