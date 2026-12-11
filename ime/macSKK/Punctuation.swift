@@ -5,6 +5,7 @@ import Foundation
 /**
  * カンマとピリオドを入力したときに入力される句読点の設定．
  * ローマ字かな変換ルールを上書きすることが可能。
+ * llmskk では "?" と "!" を全角で入力するか (``fullWidthMarks``) も持つ。
  */
 struct Punctuation {
     enum Comma: Int, CaseIterable, Identifiable {
@@ -79,12 +80,19 @@ struct Punctuation {
 
     let comma: Comma
     let period: Period
+    /**
+     * "?" と "!" を全角の "？" "！" で入力するか (llmskk)。false ならローマ字かな変換ルールに従う (デフォルトのルールでは半角のまま)。
+     *
+     * 設定はカンマ・ピリオドとは別のキー (``UserDefaultsKeys/fullWidthQuestionExclamation``) に保存するので、``rawValue`` には含めない。
+     */
+    let fullWidthMarks: Bool
 
     static let `default`: Self = .init(comma: .default, period: .default)
 
-    init(comma: Punctuation.Comma, period: Punctuation.Period) {
+    init(comma: Punctuation.Comma, period: Punctuation.Period, fullWidthMarks: Bool = false) {
         self.comma = comma
         self.period = period
+        self.fullWidthMarks = fullWidthMarks
     }
 
     init?(rawValue: Int) {
@@ -93,9 +101,18 @@ struct Punctuation {
         }
         self.comma = comma
         self.period = period
+        self.fullWidthMarks = false
     }
 
     var rawValue: Int {
         comma.rawValue | period.rawValue
     }
+
+    /// "?" と "!" を全角で入力するかだけを変えたもの
+    func with(fullWidthMarks: Bool) -> Self {
+        Self(comma: comma, period: period, fullWidthMarks: fullWidthMarks)
+    }
+
+    /// ``fullWidthMarks`` が true のときに全角にする記号
+    static let fullWidthMarkTable: [String: String] = ["?": "？", "!": "！"]
 }

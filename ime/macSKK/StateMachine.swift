@@ -1732,9 +1732,12 @@ final class StateMachine {
                                                                okuri: okuri + [moji],
                                                                romaji: converted.input)
                         } else {
+                            // シフトを押しながら入力した文字がアルファベットじゃないなら送り仮名ではない (記号なので)。
+                            // 「▽なn」のあとに Shift-/ の "?" を打ったときに、送り仮名を始めて変換してしまわない (llmskk)
+                            let startsOkuri = action.shiftIsPressed() && (converted.input.isAlphabet || action.treatAsAlphabet)
                             newComposingState = ComposingState(isShift: true,
                                                                text: composing.subText() + [moji.kana] + (composing.remain() ?? []),
-                                                               okuri: action.shiftIsPressed() ? [] : nil,
+                                                               okuri: startsOkuri ? [] : nil,
                                                                romaji: converted.input,
                                                                cursor: composing.cursor.map { $0 + 1 })
                         }
@@ -1744,6 +1747,12 @@ final class StateMachine {
                                                             action: action,
                                                             composing: newComposingState,
                                                             specialState: specialState)
+                        } else if fixComposingByPunctuation(Romaji.Moji(firstRomaji: converted.input, kana: converted.input),
+                                                            composing: newComposingState.resetRomaji(),
+                                                            specialState: specialState) {
+                            // 句読点で確定する設定で、「▽なn」のあとにローマ字かな変換ルールにない "?" "!" を打ったとき (llmskk)。
+                            // 「ん」まで表示どおりに確定して "?" "!" を入れる
+                            return true
                         } else {
                             state.inputMethod = .composing(newComposingState)
                         }
@@ -1787,6 +1796,12 @@ final class StateMachine {
                 }
                 // 非ローマ字で特殊な記号でない場合。数字が読みとして使われている場合などを想定。
                 if okuri == nil {
+                    // 句読点で確定する設定では、ローマ字かな変換ルールにない "?" "!" (半角のまま入れる) でも
+                    // 表示どおりに確定してから入れる (llmskk)
+                    let typed = action.characters() ?? input
+                    if fixComposingByPunctuation(Romaji.Moji(firstRomaji: typed, kana: typed), composing: composing, specialState: specialState) {
+                        return true
+                    }
                     // ローマ字が残っていた場合は消去してキー入力をそのままくっつける
                     if let characters = action.characters() {
                         state.inputMethod = .composing(composing.resetRomaji().appendText(Romaji.Moji(firstRomaji: "", kana: characters)))
@@ -2661,8 +2676,13 @@ extension StateMachine {
             && composing.isShift && composing.cursor == nil && composing.fixedWorkaroundText == nil
     }
 
-    /// 句読点で確定する設定 (``Global/fixByPunctuation``) で、確定のきっかけにする句読点 (ローマ字かな変換の結果)
-    static let fixingPunctuations: Set<String> = ["、", "。", "，", "．"]
+    /**
+     * 句読点で確定する設定 (``Global/fixByPunctuation``) で、確定のきっかけにする句読点と記号 (ローマ字かな変換の結果)。
+     *
+     * "？" "！" は「？と！を全角で入力する」 (``Punctuation/fullWidthMarks``) がオンのときやローマ字かな変換ルールにあるとき、
+     * "?" "!" はどちらでもなく、打ったまま半角で入れるとき。
+     */
+    static let fixingPunctuations: Set<String> = ["、", "。", "，", "．", "？", "！", "?", "!"]
 
     /// 句読点で確定する設定のとき、未確定ローマ字のあとにこのキーを打つと句読点になるか
     @MainActor private func typesFixingPunctuation(romaji: String, input: String) -> Bool {
@@ -2674,7 +2694,7 @@ extension StateMachine {
     }
 
     /**
-     * 句読点で確定する設定 (``Global/fixByPunctuation``) のとき、読みの入力中 (▽) に句読点を打ったら、
+     * 句読点で確定する設定 (``Global/fixByPunctuation``) のとき、読みの入力中 (▽) に句読点か "?" "!" を打ったら、
      * ▽の表示どおりに確定してから句読点を入れる (「▽あめがふった」で「。」を打つと、ライブ変換の表示なら「雨が降った。」を確定)。
      *
      * 確定のしかたは Enter と同じで、ライブ変換の表示なら先頭の漢字の部分をユーザー辞書に登録する。
@@ -2682,7 +2702,7 @@ extension StateMachine {
      * 送り仮名の入力中、カーソルを動かしているとき、読みが空のときは何もしない (これまでどおり句読点を読みに付ける)。
      *
      * - Parameters:
-     *   - moji: 打ったキーのローマ字かな変換の結果
+     *   - moji: 打ったキーのローマ字かな変換の結果。ルールにない "?" "!" は打った文字そのもの
      *   - composing: 句読点を付ける前の状態
      * - Returns: 確定したら true
      */

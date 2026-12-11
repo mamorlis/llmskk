@@ -99,9 +99,11 @@
 "Behavior of Comma" = "Behavior of Comma";
 "Behavior of Period" = "Behavior of Period";
 "Confirm by punctuation" = "Confirm by punctuation";
+"Enter ? and ! in full width" = "Enter ? and ! in full width";
+"FullWidthQuestionExclamationDescription" = "Typing ? or ! in Hiragana or Katakana inserts the full-width ？ or ！. When off, the Romaji-Kana rule decides (the default rule keeps them half-width).";
 "Show romaji in full width" = "Show romaji in full width";
 "ShowRomajiInFullWidthDescription" = "Shows romaji that has not become kana yet (such as \"k\") in full width (\"ｋ\"), as the macOS Japanese input does. Try this if text jumps up and down on every keystroke in apps whose line height changes with half-width letters, such as the Gemini app.";
-"FixByPunctuationDescription" = "Typing punctuation (、。，．) while entering a reading (▽) commits what is shown and then inserts the punctuation. If the Live Conversion result has not arrived yet, waits briefly for it. While on, this takes precedence over \"Confirm the first completion by period\".";
+"FixByPunctuationDescription" = "Typing punctuation (、。，．) or ? ! (also full-width ？ ！) while entering a reading (▽) commits what is shown and then inserts the punctuation or mark. If the Live Conversion result has not arrived yet, waits briefly for it. While on, this takes precedence over \"Confirm the first completion by period\".";
 "Candidates font size" = "Candidates font size";
 "Annotation font size" = "Annotation font size";
 "FontSizeDefault" = "(Default)";

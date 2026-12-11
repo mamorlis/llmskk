@@ -298,6 +298,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var comma: Punctuation.Comma
     /// 読みの入力中 (▽) に句読点を打ったら、表示どおりに確定してから句読点を入れるか
     @Published var fixByPunctuation: Bool
+    /// かなモードで "?" と "!" を全角 ("？" "！") で入力するか
+    @Published var fullWidthQuestionExclamation: Bool
     /// プライベートモード時に変換候補にユーザー辞書を無視するかどうか
     @Published var ignoreUserDictInPrivateMode: Bool
     /// 入力モードのモーダルを表示するかどうか
@@ -447,6 +449,7 @@ final class SettingsViewModel: ObservableObject {
         comma = Punctuation.Comma(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
         period = Punctuation.Period(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
         fixByPunctuation = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixByPunctuation)
+        fullWidthQuestionExclamation = UserDefaults.app.bool(forKey: UserDefaultsKeys.fullWidthQuestionExclamation)
         ignoreUserDictInPrivateMode = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreUserDictInPrivateMode)
         showInputIconModal = UserDefaults.app.bool(forKey: UserDefaultsKeys.showInputModePanel)
         showMarkedTextMarker = UserDefaults.app.bool(forKey: UserDefaultsKeys.showsMarkedTextMarker)
@@ -484,7 +487,7 @@ final class SettingsViewModel: ObservableObject {
         Global.systemDict = systemDict
         Global.selectingBackspace = selectingBackspace
         Global.selectingSpace = selectingSpace
-        Global.punctuation = Punctuation(comma: comma, period: period)
+        Global.punctuation = Punctuation(comma: comma, period: period, fullWidthMarks: fullWidthQuestionExclamation)
         Global.fixByPunctuation = fixByPunctuation
         Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
         Global.candidateListDirection.send(candidateListDirection)
@@ -928,9 +931,16 @@ final class SettingsViewModel: ObservableObject {
 
         $comma.combineLatest($period).dropFirst().sink { (comma, period) in
             logger.log("句読点の入力が変更されました。 カンマ: \(comma.description, privacy: .public), ピリオド: \(period.description, privacy: .public)")
-            let punctuation = Punctuation(comma: comma, period: period)
+            // "?" と "!" の設定は別のキーなので、今の設定を引き継ぐ
+            let punctuation = Punctuation(comma: comma, period: period, fullWidthMarks: Global.punctuation.fullWidthMarks)
             Global.punctuation = punctuation
             UserDefaults.app.set(punctuation.rawValue, forKey: UserDefaultsKeys.punctuation)
+        }.store(in: &cancellables)
+
+        $fullWidthQuestionExclamation.dropFirst().sink { fullWidthQuestionExclamation in
+            UserDefaults.app.set(fullWidthQuestionExclamation, forKey: UserDefaultsKeys.fullWidthQuestionExclamation)
+            Global.punctuation = Global.punctuation.with(fullWidthMarks: fullWidthQuestionExclamation)
+            logger.log("?と!を全角で入力する設定を\(fullWidthQuestionExclamation ? "有効" : "無効", privacy: .public)に変更しました")
         }.store(in: &cancellables)
 
         $fixByPunctuation.dropFirst().sink { fixByPunctuation in
@@ -1348,6 +1358,8 @@ final class SettingsViewModel: ObservableObject {
             }
         case UserDefaultsKeys.fixByPunctuation:
             fixByPunctuation = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.fullWidthQuestionExclamation:
+            fullWidthQuestionExclamation = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.candidateListDirection:
             if let candidateListDirection = CandidateListDirection(rawValue: UserDefaults.app.integer(forKey: key)) {
                 self.candidateListDirection = candidateListDirection
@@ -1509,6 +1521,7 @@ final class SettingsViewModel: ObservableObject {
         comma = Punctuation.default.comma
         period = Punctuation.default.period
         fixByPunctuation = false
+        fullWidthQuestionExclamation = false
         ignoreUserDictInPrivateMode = false
         showInputIconModal = true
         showMarkedTextMarker = true

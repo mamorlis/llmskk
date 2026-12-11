@@ -34,6 +34,7 @@ final class StateMachineTests: XCTestCase {
             Global.liveConversion = false
             Global.fixTyposInConversion = false
             Global.fixByPunctuation = false
+            Global.punctuation = .default
             Global.showInlinePrediction = false
             Global.showRomajiInFullWidth = false
             Global.retroConversion = false
@@ -2337,6 +2338,104 @@ final class StateMachineTests: XCTestCase {
             ctx.stateMachine.liveConversion = (yomi: "あめ", text: "雨")
             // ライブ変換の表示どおりに確定して句読点を入れる。先頭の漢字の部分はユーザー辞書に登録する
             ctx.step(printableKeyEventAction(character: ","), [.fixedText("雨、")])
+            XCTAssertNil(ctx.stateMachine.liveConversion)
+            XCTAssertEqual(Global.dictionary.refer("あめ"), [Word("雨")])
+        }
+    }
+
+    @MainActor func testFullWidthQuestionExclamation() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthMarks: true)
+        let ctx = StateMachineTestContext()
+        // ▽ でないときは全角で入れる
+        ctx.step(shiftKey("?", "/"), [.fixedText("？")])
+        ctx.step(shiftKey("!", "1"), [.fixedText("！")])
+        ctx.step(printableKeyEventAction(character: "n"), [.markedPlain("n")])
+        ctx.step(shiftKey("!", "1"), [.fixedText("ん"), .fixedText("！")])
+        // ▽ では読みに付ける (句読点で確定する設定がオフのとき)。Shift を押していても記号は送り仮名にしない
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey("?", "/"), [.composing("あ？")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("あ？n")])
+        ctx.step(shiftKey("!", "1"), [.composing("あ？ん！")])
+        ctx.step(enterAction, [.fixedText("あ？ん！")])
+    }
+
+    @MainActor func testFullWidthQuestionExclamationKatakanaAndHankaku() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthMarks: true)
+        let katakana = StateMachineTestContext(inputMode: .katakana)
+        katakana.step(shiftKey("?", "/"), [.fixedText("？")])
+        // 半角カナでは半角のまま
+        let hankaku = StateMachineTestContext(inputMode: .hankaku)
+        hankaku.step(shiftKey("?", "/"), [.fixedText("?")])
+    }
+
+    @MainActor func testFullWidthQuestionExclamationOff() {
+        // 初期値 (オフ) では macSKK と同じく半角のまま (デフォルトのローマ字かな変換ルールに "?" "!" はない)
+        let ctx = StateMachineTestContext()
+        ctx.step(shiftKey("?", "/"), [.fixedText("?")])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey("!", "1"), [.composing("あ!")])
+    }
+
+    @MainActor func testFixByPunctuationQuestionExclamation() {
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        // ▽ で "?" "!" を打つと、表示どおりに確定して半角のまま入れる
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
+        ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
+        ctx.step(shiftKey("?", "/"), [.fixedText("あめ?")])
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+        // 未確定ローマ字の n は「ん」にして確定する
+        ctx.step(printableKeyEventAction(character: "n", withShift: true), [.composing("n")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("な")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("なn")])
+        ctx.step(shiftKey("!", "1"), [.fixedText("なん!")])
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+        // ほかの未確定ローマ字は捨てる
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.composing("k")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("か")])
+        ctx.step(printableKeyEventAction(character: "k"), [.composing("かk")])
+        ctx.step(shiftKey("?", "/"), [.fixedText("か?")])
+        // ▽ だけで読みが空のときは読みに付ける
+        ctx.step(printableKeyEventAction(character: "q", withShift: true), [.composing()])
+        ctx.step(shiftKey("!", "1"), [.composing("!")])
+    }
+
+    @MainActor func testFixByPunctuationFullWidthQuestionExclamation() {
+        Global.fixByPunctuation = true
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthMarks: true)
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
+        ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
+        ctx.step(shiftKey("?", "/"), [.fixedText("あめ？")])
+        ctx.step(printableKeyEventAction(character: "n", withShift: true), [.composing("n")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("な")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("なn")])
+        ctx.step(shiftKey("!", "1"), [.fixedText("なん！")])
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+    }
+
+    @MainActor func testFixByPunctuationQuestionExclamationKeepsInYomi() {
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        // カーソルを動かしているときは、これまでどおりカーソル位置の読みに付ける
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing("あい")])
+        ctx.step(leftKeyAction, [.composingWithCursor(before: "あ", after: "い")])
+        ctx.step(shiftKey("?", "/"), [.composingWithCursor(before: "あ?", after: "い")])
+    }
+
+    @MainActor func testFixByPunctuationQuestionExclamationWithLiveConversion() {
+        Global.fixByPunctuation = true
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+            ctx.step(printableKeyEventAction(character: "m"), [.composing("あm")])
+            ctx.step(printableKeyEventAction(character: "e"), [.composing("あめ")])
+            ctx.stateMachine.liveConversion = (yomi: "あめ", text: "雨")
+            // ライブ変換の表示どおりに確定して "?" を入れる
+            ctx.step(shiftKey("?", "/"), [.fixedText("雨?")])
             XCTAssertNil(ctx.stateMachine.liveConversion)
             XCTAssertEqual(Global.dictionary.refer("あめ"), [Word("雨")])
         }

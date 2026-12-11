@@ -99,9 +99,11 @@
 "Behavior of Comma" = "カンマの挙動";
 "Behavior of Period" = "ピリオドの挙動";
 "Confirm by punctuation" = "句読点で確定する";
+"Enter ? and ! in full width" = "？と！を全角で入力する";
+"FullWidthQuestionExclamationDescription" = "ひらがな・カタカナで ? と ! を打つと、全角の ？ と ！ を入れます。オフのときはローマ字かな変換ルールに従います（デフォルトのルールでは半角のまま）。";
 "Show romaji in full width" = "未確定のローマ字を全角で表示する";
 "ShowRomajiInFullWidthDescription" = "かなになる前のローマ字（k など）を、macOS 標準の日本語入力と同じく全角（ｋ）で表示します。Gemini のアプリなど、半角の英字で行の高さが変わるアプリで、打つたびに文字が上下に揺れるときに使います。";
-"FixByPunctuationDescription" = "読みの入力中（▽）に句読点（、。，．）を打つと、表示どおりに確定してから句読点を入れます。ライブ変換の結果が届く前に打ったときは、届くまで少しだけ待ちます。オンのあいだは「最初の補完候補をピリオドキーで確定する」より優先します。";
+"FixByPunctuationDescription" = "読みの入力中（▽）に句読点（、。，．）や ? !（全角の ？ ！ も）を打つと、表示どおりに確定してから句読点や記号を入れます。ライブ変換の結果が届く前に打ったときは、届くまで少しだけ待ちます。オンのあいだは「最初の補完候補をピリオドキーで確定する」より優先します。";
 "Candidates font size" = "変換候補のフォントサイズ";
 "Annotation font size" = "注釈のフォントサイズ";
 "FontSizeDefault" = "(デフォルト)";
