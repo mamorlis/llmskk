@@ -65,6 +65,7 @@ jobs:
     - name: probe iconv (temporary)
       continue-on-error: true
       run: |
+        set +e +o pipefail
         sw_vers
         for h in a4f7 a5f7 abe5 abc4 8fa1a1 8fa1a2 cff2 a1ef a1b1 a1bd a1c1 a2d6; do
           b=$(echo $h | sed 's/../\\x&/g')
