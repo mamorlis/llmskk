@@ -89,13 +89,6 @@ struct DictionariesView: View {
                     Text(settingsViewModel.isInstalled(.skkJisyoL) ? LocalizedStringKey("AddDictionariesDescription") : LocalizedStringKey("AddDictionariesDescriptionWithoutSKKJisyoL"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    ForEach(DownloadableDictionary.all) { dictionary in
-                        DownloadableDictionaryRow(dictionary: dictionary,
-                                                  isInstalled: settingsViewModel.isInstalled(dictionary),
-                                                  state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
-                            settingsViewModel.installDictionary(dictionary)
-                        }
-                    }
                     HStack {
                         Button("Open Dictionary Distribution Page") {
                             NSWorkspace.shared.open(DownloadableDictionary.distributionPageURL)
@@ -107,6 +100,20 @@ struct DictionariesView: View {
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("AddDictionariesTitle")
+                }
+                // 配布ページの分類ごとに並べる
+                ForEach(DownloadableDictionary.Category.allCases, id: \.self) { category in
+                    Section {
+                        ForEach(DownloadableDictionary.all.filter { $0.category == category }) { dictionary in
+                            DownloadableDictionaryRow(dictionary: dictionary,
+                                                      isInstalled: settingsViewModel.isInstalled(dictionary),
+                                                      state: settingsViewModel.dictionaryInstallStates[dictionary.id] ?? .idle) {
+                                settingsViewModel.installDictionary(dictionary)
+                            }
+                        }
+                    } header: {
+                        Text(LocalizedStringKey(category.titleKey))
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -174,6 +181,9 @@ private struct DownloadableDictionaryRow: View {
                     Text(dictionary.filename)
                         .font(.body)
                     Text(ByteCountFormatter.string(fromByteCount: Int64(dictionary.resource.size), countStyle: .file))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(dictionary.license.nameKey))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

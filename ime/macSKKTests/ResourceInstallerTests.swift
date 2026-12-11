@@ -146,7 +146,7 @@ final class ResourceInstallerTests: XCTestCase {
         }
     }
 
-    func testDownloadableDictionaries() {
+    func testDownloadableDictionaries() throws {
         let dictionaries = DownloadableDictionary.all
         XCTAssertEqual(dictionaries.first?.resource, .skkJisyoL)
         XCTAssertEqual(Set(dictionaries.map(\.id)).count, dictionaries.count, "同じ名前の辞書が並んでいる")
@@ -156,9 +156,23 @@ final class ResourceInstallerTests: XCTestCase {
             XCTAssertEqual(dictionary.type, .traditional(dictionary.encoding))
             XCTAssertEqual(dictionary.resource.url.host(), "raw.githubusercontent.com")
             XCTAssertTrue(dictionary.resource.url.path.hasPrefix("/skk-dev/dict/\(DownloadableResource.skkDevDictCommit)/"), dictionary.resource.url.absoluteString)
-            XCTAssertEqual(dictionary.resource.browserURL.absoluteString, "https://skk-dev.github.io/dict/\(dictionary.filename).gz")
-            XCTAssertNotEqual(String(localized: LocalizedStringResource(stringLiteral: dictionary.summaryKey)), dictionary.summaryKey,
-                              "説明 \(dictionary.summaryKey) が Localizable.strings にない")
+            // 手動では配布ページの .gz (edict と郵便番号の辞書は .tar.gz)
+            XCTAssertTrue(dictionary.resource.browserURL.absoluteString.hasPrefix("https://skk-dev.github.io/dict/"), dictionary.resource.browserURL.absoluteString)
+            XCTAssertEqual(dictionary.resource.browserURL.pathExtension, "gz")
+            for key in [dictionary.summaryKey, dictionary.license.nameKey, dictionary.category.titleKey] {
+                XCTAssertNotEqual(String(localized: LocalizedStringResource(stringLiteral: key)), key, "\(key) が Localizable.strings にない")
+            }
         }
+        // 配布ページの編纂用辞書のほかは全部 (郵便番号辞書は住所と事業所の 2 つ)
+        XCTAssertEqual(dictionaries.count, 24)
+        for category in DownloadableDictionary.Category.allCases {
+            XCTAssertFalse(dictionaries.filter { $0.category == category }.isEmpty, "\(category) の辞書がない")
+        }
+        XCTAssertFalse(dictionaries.contains { $0.filename.hasPrefix("SKK-JISYO.wrong") || $0.filename == "SKK-JISYO.pubdic+" })
+        let zipcode = try XCTUnwrap(dictionaries.first { $0.filename == "SKK-JISYO.zipcode" })
+        XCTAssertEqual(zipcode.resource.url.path, "/skk-dev/dict/\(DownloadableResource.skkDevDictCommit)/zipcode/SKK-JISYO.zipcode")
+        XCTAssertEqual(zipcode.resource.browserURL.absoluteString, "https://skk-dev.github.io/dict/zipcode.tar.gz")
+        XCTAssertEqual(dictionaries.first { $0.filename == "SKK-JISYO.jinmei" }?.resource.browserURL.absoluteString,
+                       "https://skk-dev.github.io/dict/SKK-JISYO.jinmei.gz")
     }
 }
