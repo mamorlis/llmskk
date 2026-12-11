@@ -107,9 +107,10 @@ final class URLEucJis2004Tests: XCTestCase {
         }
         let fileURL = directory.appending(path: "SKK-JISYO.JIS3_4")
         let header = Data(";; -*- mode: fundamental; coding: euc-jis-2004 -*-\n;; okuri-nasi entries.\n".utf8)
-        // 「かか /か゚/」と、第 2 面の字の「しち /丂/」の行
+        // 「かか /か゚/」、第 2 面の字の「しち /丂/」、合成用の記号 (0xABDA U+0301) だけの「acute /́;(diacritic)/」の行
         let lines: [UInt8] = [0xA4, 0xAB, 0xA4, 0xAB, 0x20, 0x2F, 0xA4, 0xF7, 0x2F, 0x0A,
                               0xA4, 0xB7, 0xA4, 0xC1, 0x20, 0x2F, 0x8F, 0xA1, 0xA2, 0x2F, 0x0A]
+            + Array("acute /".utf8) + [0xAB, 0xDA] + Array(";(diacritic)/\n".utf8)
         try (header + Data(Self.kawasakiLine) + Data(lines)).write(to: fileURL)
 
         // 中身から EUC-JP (EUC-JIS-2004 も含む) と判定する
@@ -120,5 +121,7 @@ final class URLEucJis2004Tests: XCTestCase {
         XCTAssertEqual(dict.refer("かわさき", option: nil).map(\.word), ["川﨑"])
         XCTAssertEqual(dict.refer("かか", option: nil).map(\.word), ["か\u{309A}"])
         XCTAssertEqual(dict.refer("しち", option: nil).map(\.word), ["丂"])
+        XCTAssertEqual(dict.refer("acute", option: nil).map(\.word), ["\u{0301}"])
+        XCTAssertEqual(dict.failedEntryCount, 0)
     }
 }

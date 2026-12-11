@@ -90,6 +90,8 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 
 EUC-JP の辞書は、EUC-JIS-2004（JIS X 0213）として自前の表で読みます（`ime/macSKK/Data+EucJis2004.swift`）。EUC-JIS-2004 は EUC-JP の上位互換なので、EUC-JP と EUC-JIS-2004 を分けません。以前は macSKK と同じく iconv の EUC-JISX0213 で読んでいましたが、macOS 14 から iconv が GNU libiconv から別の実装に変わり、「か゚」のように Unicode の 2 つの値で表す字を含む JIS3_4 などを読めなくなったためです。表（`ime/macSKK/EucJis2004Table.swift`）は Project X0213 の対応表から `ime/script/generate-euc-jis-2004-table.py` で作り、GNU libiconv と同じ結果になるように 2 字（‾ と ¥ を全角の ￣ と ￥ に）だけ変えています。skk-dev/dict の辞書 25 個で、glibc の iconv の EUC-JISX0213 と同じ結果になることを確かめています。
 
+辞書の行は、区切りの空白・/・;・[・] を文字（書記素クラスタ）ではなく UTF-8 のバイトで探して分けます（`ime/macSKK/Entry.swift`、上流 macSKK からの変更）。JIS3_4 の「nasalized /̃;(diacritic)/」のように / のすぐ後ろに合成用の記号があると、文字単位では「/̃」が 1 文字になって区切れないためです。skk-dev/dict の辞書 25 個で、JIS3_4 のこの 70 行のほかは前と同じに読めることを確かめています（SKK-JISYO.L の行の解析は約 2 倍速くなりました）。
+
 新しい版に上げるときは、`DownloadableResource` の URL のコミット（辞書は `skkDevDictCommit`）、`size`、`sha256` をまとめて書き換えます。
 
 ```sh
