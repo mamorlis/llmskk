@@ -32,6 +32,20 @@ final class EntryTests: XCTestCase {
         XCTAssertEqual(Entry(line: "ぶろっく /[ぶろっく]/", dictId: "")?.candidates.map { $0.word }, ["[ぶろっく]"])
     }
 
+    func testCombiningMarkAfterDelimiter() throws {
+        // SKK-JISYO.JIS3_4 の発音記号の行。/ のすぐ後ろに合成用の記号があり、文字単位では「/̃」が 1 文字になる
+        let entry = try XCTUnwrap(Entry(line: "nasalized /\u{0303};(diacritic)/", dictId: ""))
+        XCTAssertEqual(entry.yomi, "nasalized")
+        XCTAssertEqual(entry.candidates.map { $0.word }, ["\u{0303}"])
+        XCTAssertEqual(entry.candidates.first?.annotation?.text, "(diacritic)")
+        XCTAssertEqual(Entry(line: "+ /⊕/\u{031F};(diacritic)/", dictId: "")?.candidates.map { $0.word }, ["⊕", "\u{031F}"])
+        XCTAssertEqual(Entry(line: "' /ˑ;半長音/\u{0301};accent aigu/", dictId: "")?.candidates.map { $0.annotation?.text }, ["半長音", "accent aigu"])
+        // 注釈の区切りの ; と送り仮名ブロックの中
+        XCTAssertEqual(Entry(line: "a /x;\u{0301}/", dictId: "")?.candidates.first?.annotation?.text, "\u{0301}")
+        XCTAssertEqual(Entry(line: "あr /[る/\u{0301}/]/", dictId: "")?.candidates.map { $0.word }, ["\u{0301}"])
+        XCTAssertEqual(Entry(line: "あr /[る/\u{0301}/]/", dictId: "")?.candidates.map { $0.okuri }, ["る"])
+    }
+
     func testSpecialCase() {
         var entry = Entry(line: "から //", dictId: "")
         XCTAssertEqual(entry?.yomi, "から")

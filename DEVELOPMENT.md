@@ -84,16 +84,20 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 - URL はコミットを指定しているので、配布元に新しい版が出ても中身は変わらず、ハッシュは合ったままです。新しい版には llmskk の更新で切り替えます。配布元のリポジトリが消えたり履歴が書き換えられたりすると自動では入れられなくなりますが、手動（ブラウザ）ではそのまま入れられます。
 - 手動で入れたファイルは確かめません。新しい版やほかの辞書・モデルを使いたい人は手動で入れます。
 
-辞書の一覧は `DownloadableDictionary.all` です。どれも skk-dev/dict の辞書で、SKK-JISYO.L と、配布ページ（https://skk-dev.github.io/dict/ ）が SKK-JISYO.L との併用を勧める jinmei・geo・station・propernoun を並べています。入れたあとは、辞書ごとの `encoding` で読むように設定してから有効にします（`SettingsViewModel.enableDict(filename:type:)`）。一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、配布ページに .gz があるものにします（「配布ページを開く」で手動で入れられるように）。
+辞書の一覧は `DownloadableDictionary.all` です。どれも skk-dev/dict の辞書で、SKK-JISYO.L と、配布ページ（https://skk-dev.github.io/dict/ ）が SKK-JISYO.L との併用を勧める jinmei・geo・station・propernoun、SKK-JISYO.L にない JIS 第 3・第 4 水準の漢字の JIS3_4 を並べています。入れたあとは、辞書ごとの `encoding` で読むように設定してから有効にします（`SettingsViewModel.enableDict(filename:type:)`）。一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、配布ページに .gz があるものにします（「配布ページを開く」で手動で入れられるように）。
 
 手動で辞書フォルダに置いた辞書は、`FileDictType.detect(fileURL:)` で文字コードを推測して一覧に足します（`ime/macSKK/FileDictType+Detection.swift`）。先頭 64 KB（gzip は展開したもの）を見て、UTF-8 の BOM があれば UTF-8、ASCII 以外のバイトがあれば UTF-8 として正しく読めるかで UTF-8 か EUC-JP を決めます。nkf などで変換すると先頭の coding 指定が元のまま残ることがあるので、指定より中身を優先します。ASCII だけのときは先頭の行の coding 指定、それもなければ名前（utf8 を含むか）で決めます。
+
+EUC-JP の辞書は、EUC-JIS-2004（JIS X 0213）として自前の表で読みます（`ime/macSKK/Data+EucJis2004.swift`）。EUC-JIS-2004 は EUC-JP の上位互換なので、EUC-JP と EUC-JIS-2004 を分けません。以前は macSKK と同じく iconv の EUC-JISX0213 で読んでいましたが、macOS 14 から iconv が GNU libiconv から別の実装に変わり、「か゚」のように Unicode の 2 つの値で表す字を含む JIS3_4 などを読めなくなったためです。表（`ime/macSKK/EucJis2004Table.swift`）は Project X0213 の対応表から `ime/script/generate-euc-jis-2004-table.py` で作り、GNU libiconv と同じ結果になるように 2 字（‾ と ¥ を全角の ￣ と ￥ に）だけ変えています。skk-dev/dict の辞書 25 個で、glibc の iconv の EUC-JISX0213 と同じ結果になることを確かめています。
+
+辞書の行は、区切りの空白・/・;・[・] を文字（書記素クラスタ）ではなく UTF-8 のバイトで探して分けます（`ime/macSKK/Entry.swift`、上流 macSKK からの変更）。JIS3_4 の「nasalized /̃;(diacritic)/」のように / のすぐ後ろに合成用の記号があると、文字単位では「/̃」が 1 文字になって区切れないためです。skk-dev/dict の辞書 25 個で、JIS3_4 のこの 70 行のほかは前と同じに読めることを確かめています（SKK-JISYO.L の行の解析は約 2 倍速くなりました）。
 
 新しい版に上げるときは、`DownloadableResource` の URL のコミット（辞書は `skkDevDictCommit`）、`size`、`sha256` をまとめて書き換えます。
 
 ```sh
 # 辞書: skk-dev/dict の master の最新のコミットを調べて、そのコミットの各辞書のサイズと SHA-256 を求める
 C=$(git ls-remote https://github.com/skk-dev/dict refs/heads/master | cut -f1)
-for f in SKK-JISYO.L SKK-JISYO.jinmei SKK-JISYO.geo SKK-JISYO.station SKK-JISYO.propernoun; do
+for f in SKK-JISYO.L SKK-JISYO.jinmei SKK-JISYO.geo SKK-JISYO.station SKK-JISYO.propernoun SKK-JISYO.JIS3_4; do
   curl -fsL "https://raw.githubusercontent.com/skk-dev/dict/$C/$f" -o "$f"
   echo "$f $(wc -c < "$f") $(shasum -a 256 "$f" | cut -d' ' -f1) $(head -1 "$f")"
 done
