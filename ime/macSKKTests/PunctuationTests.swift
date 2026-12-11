@@ -17,4 +17,16 @@ final class PunctuationTests: XCTestCase {
         XCTAssertEqual(punctuation2?.comma, .comma)
         XCTAssertEqual(punctuation2?.period, .maru)
     }
+
+    func testFullWidthMarks() {
+        let punctuation = Punctuation(comma: .comma, period: .maru)
+        XCTAssertFalse(punctuation.fullWidthMarks)
+        let fullWidth = punctuation.with(fullWidthMarks: true)
+        XCTAssertTrue(fullWidth.fullWidthMarks)
+        XCTAssertEqual(fullWidth.comma, .comma)
+        XCTAssertEqual(fullWidth.period, .maru)
+        // 別のキーに保存するので rawValue は変わらない
+        XCTAssertEqual(fullWidth.rawValue, punctuation.rawValue)
+        XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthMarks, false)
+    }
 }

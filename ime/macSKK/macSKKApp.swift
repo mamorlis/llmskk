@@ -247,6 +247,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.punctuation: Punctuation.default.rawValue,
             // macSKK と同じく、▽ で句読点を打ったときは読みに付ける
             UserDefaultsKeys.fixByPunctuation: false,
+            // macSKK と同じく、"?" と "!" はローマ字かな変換ルールに従う (デフォルトのルールでは半角)
+            UserDefaultsKeys.fullWidthQuestionExclamation: false,
             UserDefaultsKeys.privateMode: false,
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,
             UserDefaultsKeys.showInputModePanel: true,

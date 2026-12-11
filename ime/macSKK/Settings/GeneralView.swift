@@ -78,6 +78,10 @@ struct GeneralView: View {
                         Text(period.description).tag(period)
                     }
                 }
+                Toggle(isOn: $settingsViewModel.fullWidthQuestionExclamation, label: {
+                    Text("Enter ? and ! in full width")
+                    Text("FullWidthQuestionExclamationDescription")
+                })
                 Toggle(isOn: $settingsViewModel.fixByPunctuation, label: {
                     Text("Confirm by punctuation")
                     Text("FixByPunctuationDescription")

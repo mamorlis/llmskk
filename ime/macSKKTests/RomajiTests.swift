@@ -55,6 +55,13 @@ class RomajiTests: XCTestCase {
         // 句点
         XCTAssertEqual(kanaRule.convert(".", punctuation: Punctuation(comma: .default, period: .maru)), Romaji.ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: ".", kana: "。")))
         XCTAssertEqual(kanaRule.convert(".", punctuation: Punctuation(comma: .default, period: .period)), Romaji.ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: ".", kana: "．")))
+        // "?" と "!" を全角で入力する設定
+        let fullWidthMarks = Punctuation(comma: .default, period: .default, fullWidthMarks: true)
+        XCTAssertEqual(kanaRule.convert("?", punctuation: fullWidthMarks), Romaji.ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: "?", kana: "？")))
+        XCTAssertEqual(kanaRule.convert("!", punctuation: fullWidthMarks), Romaji.ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: "!", kana: "！")))
+        XCTAssertEqual(kanaRule.convert("k?", punctuation: fullWidthMarks), Romaji.ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: "?", kana: "？")))
+        XCTAssertEqual(kanaRule.convert("n!", punctuation: fullWidthMarks), Romaji.ConvertedMoji(input: "!", kakutei: Romaji.Moji(firstRomaji: "n", kana: "ん")))
+        XCTAssertEqual(kanaRule.convert("?", punctuation: .default), Romaji.ConvertedMoji(input: "?", kakutei: nil), "設定がオフならルールに従う")
         XCTAssertEqual(kanaRule.lowercaseMap["+"], ";")
         XCTAssertEqual(kanaRule.lowercaseMap[":"], ";")
         XCTAssertEqual(kanaRule.convert("#", punctuation: .default), Romaji.ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: "s", kana: "しゃーぷ")))
