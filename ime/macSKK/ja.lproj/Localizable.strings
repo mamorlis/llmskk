@@ -298,10 +298,6 @@
 "DictLicenseGPL2OrLater" = "GPL 2 以降";
 "DictLicensePublicDomain" = "パブリックドメイン";
 "DictLicenseCCBYSA30" = "CC BY-SA 3.0";
-"DictSummaryML" = "M と L の中間の大きさの基本辞書です。基本辞書はどれか 1 つを選んで使います。";
-"DictSummaryM" = "中くらいの大きさの基本辞書です。";
-"DictSummaryS" = "いちばん小さな基本辞書です。漢字を出しやすいように、使う頻度の低い候補も入っています。";
-"DictSummaryLUnannotated" = "SKK-JISYO.L から注釈を取り除いたものです。SKK-JISYO.L と一緒に入れる必要はありません。";
 "DictSummaryFullname" = "新聞に載った人物のフルネームを、当時の肩書き付きで集めた辞書です。";
 "DictSummaryLaw" = "法律用語の辞書です。SKK-JISYO.L と重なる語は除いてあります。";
 "DictSummaryOkinawa" = "沖縄の人名・地名・食べ物などの辞書です。沖縄辞書プロジェクトの辞書をもとにしています。";
@@ -312,10 +308,6 @@
 "DictSummaryOfficeZipcode" = "大口事業所の個別の郵便番号から、事業所名と住所に変換する辞書です。";
 "DictSummaryJIS2" = "JIS 第 2 水準の漢字を、部首を見出しにして集めた辞書です。";
 "DictSummaryJIS2004" = "JIS X 0213 の 2004 年の改正で加わった 10 字を含む語の辞書です。SKK-JISYO.JIS3_4 と一緒に使います。";
-"DictSummaryItaiji" = "異体字に変換する辞書です（亜→亞 など）。";
-"DictSummaryItaijiJIS3_4" = "SKK-JISYO.itaiji の JIS 第 3・第 4 水準版です。";
-"DictSummaryMazegaki" = "SKK-JISYO.M から作った交ぜ書きの辞書です。TUT-code などで使います。";
-"DictSummaryLisp" = "Emacs の Lisp の関数を候補にした辞書です（日付や単位の換算など）。llmskk では関数を実行できず、関数がそのまま候補に出ます。";
 "SKKDevDictCredit" = "どの辞書も SKK Development Team が [skk-dev/dict](https://github.com/skk-dev/dict) で管理しています。ライセンスは各辞書の名前の横に書いてあり、ほとんどが [GNU GPL バージョン 2 以降](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html) です。edict は EDRDG の EDICT をもとにしていて [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) です。著作者や元にしたデータは各辞書の先頭にあります。llmskk には同梱しておらず、GitHub から取得します。";
 "Install Dictionary" = "入れる";
 "DictionaryInstalled" = "入っています";

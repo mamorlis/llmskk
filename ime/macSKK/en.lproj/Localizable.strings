@@ -298,10 +298,6 @@
 "DictLicenseGPL2OrLater" = "GPL 2 or later";
 "DictLicensePublicDomain" = "Public domain";
 "DictLicenseCCBYSA30" = "CC BY-SA 3.0";
-"DictSummaryML" = "A basic dictionary between M and L in size. Choose one of the basic dictionaries.";
-"DictSummaryM" = "A medium-sized basic dictionary.";
-"DictSummaryS" = "The smallest basic dictionary. It favors easy access to kanji, so it also contains rarely used candidates.";
-"DictSummaryLUnannotated" = "SKK-JISYO.L without annotations. You do not need it together with SKK-JISYO.L.";
 "DictSummaryFullname" = "Full names of people who appeared in newspapers, with their titles at the time.";
 "DictSummaryLaw" = "Legal terms. Words also in SKK-JISYO.L are removed.";
 "DictSummaryOkinawa" = "Names of people and places, food, and other words of Okinawa, based on the Okinawa Dictionary Project.";
@@ -312,10 +308,6 @@
 "DictSummaryOfficeZipcode" = "Converts the individual postal codes of large offices to their names and addresses.";
 "DictSummaryJIS2" = "JIS level 2 kanji, with their radicals as readings.";
 "DictSummaryJIS2004" = "Words containing the 10 characters added in the 2004 revision of JIS X 0213. Use it with SKK-JISYO.JIS3_4.";
-"DictSummaryItaiji" = "Converts kanji to their variant forms (such as 亜 to 亞).";
-"DictSummaryItaijiJIS3_4" = "The JIS level 3 and 4 version of SKK-JISYO.itaiji.";
-"DictSummaryMazegaki" = "A mazegaki dictionary made from SKK-JISYO.M, for TUT-code and similar input methods.";
-"DictSummaryLisp" = "Emacs Lisp functions as candidates (dates, unit conversion, and so on). llmskk cannot run them, so the functions appear as candidates as they are.";
 "SKKDevDictCredit" = "All of these dictionaries are maintained by the SKK Development Team at [skk-dev/dict](https://github.com/skk-dev/dict). The license is shown next to the name of each dictionary, and most are licensed under the [GNU GPL version 2 or later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html). edict is based on EDICT by EDRDG and licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). See the header of each dictionary for its authors and sources. They are not bundled with llmskk and are downloaded from GitHub.";
 "Install Dictionary" = "Install";
 "DictionaryInstalled" = "Installed";

@@ -64,8 +64,12 @@ struct DownloadableResource: Sendable, Equatable {
 /**
  * 設定画面の「辞書を追加」の一覧から入れられる SKK 辞書。
  *
- * 配布ページ (https://skk-dev.github.io/dict/) にある skk-dev/dict の辞書のうち、編纂用辞書 (wrong・wrong.annotated・pubdic+) を除いたもの。
- * 並びと分類は配布ページに合わせ、基本辞書だけはおすすめの SKK-JISYO.L を先頭に、大きい順にした。
+ * 配布ページ (https://skk-dev.github.io/dict/) にある skk-dev/dict の辞書のうち、llmskk で使えるもの。次の辞書は入れない。
+ * - 編纂用辞書 (wrong・wrong.annotated・pubdic+)
+ * - SKK-JISYO.L に含まれる基本辞書 (S・M・ML・L.unannotated。L にない候補は M の 35 個、ML と L.unannotated の 1 個だけ。注釈は設定で隠せる)
+ * - 見出しに漢字を含み、▽ で打てない辞書 (itaiji・itaiji.JIS3_4・mazegaki。itaiji もかなの見出しは 8 個だけ)
+ * - 候補が Emacs Lisp の関数で、llmskk では実行できない辞書 (lisp)
+ * 並びと分類は配布ページに合わせた。
  * どれも EUC-JP (EUC-JIS-2004 を含む) なので .japaneseEUC で読み込むように設定して有効にする。
  * 一覧に足すときは、ファイルの先頭の coding 指定で文字コードを、先頭の説明でライセンスを確かめる。
  */
@@ -126,29 +130,9 @@ struct DownloadableDictionary: Sendable, Identifiable {
     /// 基本の辞書でいちばん大きなもの
     static let skkJisyoL = DownloadableDictionary(resource: .skkJisyoL, category: .basic, license: .gpl2OrLater, summaryKey: "DictSummarySKKJisyoL")
 
-    /// 一覧に出す辞書。並びは配布ページと同じ (基本辞書だけは SKK-JISYO.L から大きい順)
+    /// 一覧に出す辞書。並びは配布ページと同じ
     static let all: [DownloadableDictionary] = [
         skkJisyoL,
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.ML",
-                                  size: 952_884,
-                                  sha256: "c171229dd49c1c48a3be4e245d767b1c6580c16d8406a3652483429e9beaad98"),
-            category: .basic, license: .gpl2OrLater, summaryKey: "DictSummaryML"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.M",
-                                  size: 144_468,
-                                  sha256: "b7758c1d8f89ee3dd98a059542ac5c4db076a818c64cc0bec13ad92a71ba925f"),
-            category: .basic, license: .gpl2OrLater, summaryKey: "DictSummaryM"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.S",
-                                  size: 55_683,
-                                  sha256: "9899d5a204bfd5e84d4bf3d52d52bcea724dadea7f5b416f2712a65411cb9285"),
-            category: .basic, license: .gpl2OrLater, summaryKey: "DictSummaryS"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.L.unannotated",
-                                  size: 4_076_447,
-                                  sha256: "2212c2e95a65ddfa3c167875b8a611bfcbbb8af6de940649165c4cc5fdebddb1"),
-            category: .basic, license: .gpl2OrLater, summaryKey: "DictSummaryLUnannotated"),
         DownloadableDictionary(
             resource: .skkDevDict(filename: "SKK-JISYO.jinmei",
                                   size: 627_829,
@@ -229,26 +213,6 @@ struct DownloadableDictionary: Sendable, Identifiable {
                                   size: 2_933,
                                   sha256: "5c90675fbacfd4046a44ae807cb47b1acaafff61be65c5c3372dadee2790fc13"),
             category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryJIS2004"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.itaiji",
-                                  size: 16_925,
-                                  sha256: "14999937504eac810742bcc6cc1f8f2adfb9fcbe90118f497d680848fd5b0f89"),
-            category: .special, license: .publicDomain, summaryKey: "DictSummaryItaiji"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.itaiji.JIS3_4",
-                                  size: 20_333,
-                                  sha256: "a1a8fa2b4414fdfaa2c8b605a5d9f836b01512cba0b2ffcc09e99bd788340597"),
-            category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryItaijiJIS3_4"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.mazegaki",
-                                  size: 63_718,
-                                  sha256: "dbbb22dcc74cacad16af4301e977127524429c5cb2b17264c9c679f7bec92394"),
-            category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryMazegaki"),
-        DownloadableDictionary(
-            resource: .skkDevDict(filename: "SKK-JISYO.lisp",
-                                  size: 18_326,
-                                  sha256: "2302f15c96e8ee9348c5ace2a39cc15e95bc926b9b37d5c90f90f3ec944ef451"),
-            category: .special, license: .gpl2OrLater, summaryKey: "DictSummaryLisp"),
     ]
 
     /// 手動で入れるときにブラウザで開く skk-dev/dict の配布ページ

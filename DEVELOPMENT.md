@@ -84,7 +84,14 @@ cd ime && xcodebuild -scheme macSKK DEVELOPMENT_TEAM= test
 - URL はコミットを指定しているので、配布元に新しい版が出ても中身は変わらず、ハッシュは合ったままです。新しい版には llmskk の更新で切り替えます。配布元のリポジトリが消えたり履歴が書き換えられたりすると自動では入れられなくなりますが、手動（ブラウザ）ではそのまま入れられます。
 - 手動で入れたファイルは確かめません。新しい版やほかの辞書・モデルを使いたい人は手動で入れます。
 
-辞書の一覧は `DownloadableDictionary.all` です。配布ページ（https://skk-dev.github.io/dict/ ）の辞書のうち、編纂用（wrong、wrong.annotated、pubdic+）を除く 24 個を、配布ページの分け方（`DownloadableDictionary.Category`）で並べています。設定画面では分けたものごとに見出しを付け、辞書ごとにライセンス（`DownloadableDictionary.License`）を出します。ほとんどは GPL 2 以降で、okinawa・itaiji・zipcode・office.zipcode はパブリックドメイン、edict は EDICT（EDRDG）をもとにした CC BY-SA 3.0 です。どれも EUC-JP（JIS3_4 などは EUC-JIS-2004）で、入れたあとは EUC-JP として読むように設定してから有効にします（`SettingsViewModel.enableDict(filename:type:)`）。zipcode と office.zipcode はリポジトリの zipcode/ にあり、配布ページでは zipcode.tar.gz、edict は SKK-JISYO.edict.tar.gz なので、`skkDevDict(filename:size:sha256:directory:archive:)` でリポジトリの場所と手動で入れるときのファイルを指定します。一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、ライセンスを辞書の先頭の注記で確かめます。
+辞書の一覧は `DownloadableDictionary.all` です。配布ページ（https://skk-dev.github.io/dict/ ）の辞書のうち、llmskk で使える 16 個を、配布ページの分け方（`DownloadableDictionary.Category`）で並べています。次のものは入れていません。
+
+- 編纂用（wrong、wrong.annotated、pubdic+）
+- SKK-JISYO.L に含まれる基本辞書（S、M、ML、L.unannotated）。L にない候補は M の 35 個と、ML・L.unannotated の 1 個だけです。注釈は設定で隠せます。
+- 見出しに漢字を含み、▽ で打てない辞書（itaiji、itaiji.JIS3_4、mazegaki）。itaiji でかなの見出しは 1,520 個のうち 8 個だけです。
+- 候補が Emacs Lisp の関数で、llmskk では実行できない辞書（lisp）
+
+設定画面では分けたものごとに見出しを付け、辞書ごとにライセンス（`DownloadableDictionary.License`）を出します。ほとんどは GPL 2 以降で、okinawa・zipcode・office.zipcode はパブリックドメイン、edict は EDICT（EDRDG）をもとにした CC BY-SA 3.0 です。どれも EUC-JP（JIS3_4 などは EUC-JIS-2004）で、入れたあとは EUC-JP として読むように設定してから有効にします（`SettingsViewModel.enableDict(filename:type:)`）。zipcode と office.zipcode はリポジトリの zipcode/ にあり、配布ページでは zipcode.tar.gz、edict は SKK-JISYO.edict.tar.gz なので、`skkDevDict(filename:size:sha256:directory:archive:)` でリポジトリの場所と手動で入れるときのファイルを指定します。一覧に足すときは、ファイルの先頭の coding 指定で文字コードを確かめ、ライセンスを辞書の先頭の注記で確かめます。
 
 手動で辞書フォルダに置いた辞書は、`FileDictType.detect(fileURL:)` で文字コードを推測して一覧に足します（`ime/macSKK/FileDictType+Detection.swift`）。先頭 64 KB（gzip は展開したもの）を見て、UTF-8 の BOM があれば UTF-8、ASCII 以外のバイトがあれば UTF-8 として正しく読めるかで UTF-8 か EUC-JP を決めます。nkf などで変換すると先頭の coding 指定が元のまま残ることがあるので、指定より中身を優先します。ASCII だけのときは先頭の行の coding 指定、それもなければ名前（utf8 を含むか）で決めます。
 
@@ -97,12 +104,11 @@ EUC-JP の辞書は、EUC-JIS-2004（JIS X 0213）として自前の表で読み
 ```sh
 # 辞書: skk-dev/dict の master の最新のコミットを調べて、そのコミットの各辞書のサイズと SHA-256 を求める
 C=$(git ls-remote https://github.com/skk-dev/dict refs/heads/master | cut -f1)
-for f in SKK-JISYO.L SKK-JISYO.ML SKK-JISYO.M SKK-JISYO.S SKK-JISYO.L.unannotated \
+for f in SKK-JISYO.L \
          SKK-JISYO.jinmei SKK-JISYO.fullname SKK-JISYO.geo SKK-JISYO.propernoun SKK-JISYO.station \
          SKK-JISYO.law SKK-JISYO.okinawa SKK-JISYO.china_taiwan \
          SKK-JISYO.assoc SKK-JISYO.edict zipcode/SKK-JISYO.zipcode zipcode/SKK-JISYO.office.zipcode \
-         SKK-JISYO.JIS2 SKK-JISYO.JIS3_4 SKK-JISYO.JIS2004 SKK-JISYO.itaiji SKK-JISYO.itaiji.JIS3_4 \
-         SKK-JISYO.mazegaki SKK-JISYO.lisp; do
+         SKK-JISYO.JIS2 SKK-JISYO.JIS3_4 SKK-JISYO.JIS2004; do
   n=$(basename "$f")
   curl -fsL "https://raw.githubusercontent.com/skk-dev/dict/$C/$f" -o "$n"
   echo "$f $(wc -c < "$n") $(shasum -a 256 "$n" | cut -d' ' -f1) $(head -1 "$n")"
