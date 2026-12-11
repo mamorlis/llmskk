@@ -47,6 +47,9 @@ struct UserDefaultsKeys {
     static let fixTyposInConversion = "fixTyposInConversion"
     // 英数モードで C-j を押したとき、直前のローマ字を変換するか (あとから変換)
     static let retroConversion = "retroConversion"
+    // 文脈変換に使うモデルのファイル名 (Models フォルダの gguf)。空なら名前順で最初のもの。
+    // Macごとに入れたモデルが違うので、iCloudでは同期しない
+    static let zenzModel = "zenzModel"
     // 選択中のキーバインド設定ID
     static let selectedKeyBindingSetId = "selectedKeyBindingSetId"
     // キーバインド設定の配列

@@ -170,20 +170,16 @@ struct GeneralView: View {
                     candidateScorerStatusText
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    // 自動: ダウンロードして公開時のファイルと一致したときだけ入れる
-                    HStack {
-                        Button("Install Model Automatically") {
-                            settingsViewModel.installModel()
+                    if !settingsViewModel.installedModels.isEmpty {
+                        Picker("Model to use", selection: zenzModelSelection) {
+                            ForEach(settingsViewModel.installedModels) { model in
+                                Text(model.displayName).tag(model.filename)
+                            }
                         }
-                        .disabled(!canInstallModel)
-                        Spacer()
+                        .disabled(!settingsViewModel.rerankCandidates)
                     }
-                    ResourceInstallStatusView(state: settingsViewModel.modelInstallState)
-                    // 手動: ブラウザでダウンロードして Models フォルダに置き、読み込み直す
+                    // 手動: 「モデルを追加」の配布ページでダウンロードして Models フォルダに置き、読み込み直す
                     HStack {
-                        Button("Download Model") {
-                            openURL(DownloadableResource.zenzModel.browserURL)
-                        }
                         Button("Open Models Folder") {
                             // SwiftUI の openURL ではフォルダが開かないので、「辞書フォルダをFinderで表示」と同じく NSWorkspace で開く
                             if let url = CandidateScorerLoader.prepareModelsDirectory() {
@@ -196,26 +192,52 @@ struct GeneralView: View {
                         }
                         .disabled(!settingsViewModel.rerankCandidates)
                     }
+                }
+                Section {
+                    // 自動: ダウンロードして公開時のファイルと一致したときだけ Models フォルダに入れ、そのモデルに切り替える
+                    Text("AddModelsDescription")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(DownloadableModel.all) { model in
+                        DownloadableResourceRow(title: model.displayName,
+                                                size: model.resource.size,
+                                                summaryKey: model.summaryKey,
+                                                isInstalled: settingsViewModel.isInstalled(model),
+                                                state: settingsViewModel.modelInstallStates[model.id] ?? .idle) {
+                            settingsViewModel.installModel(model)
+                        }
+                    }
+                    HStack {
+                        Button("Open Model Distribution Page") {
+                            openURL(DownloadableModel.distributionPageURL)
+                        }
+                        Spacer()
+                    }
                     Text("ZenzModelCredit")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } header: {
+                    Text("AddModelsTitle")
                 }
             }
             .formStyle(.grouped)
         }.onAppear {
             settingsViewModel.loadInputSources()
+            settingsViewModel.refreshInstalledModels()
         }
     }
 }
 
 extension GeneralView {
-    /// モデルを読み込めているときや、入れている途中は自動で入れるボタンを押せないようにする
-    private var canInstallModel: Bool {
-        switch settingsViewModel.candidateScorerStatus {
-        case .ready, .loading:
-            false
-        case .disabled, .modelNotFound, .modelUnreadable, .failed:
-            !settingsViewModel.modelInstallState.isInstalling
+    /// 「使うモデル」の選択。選んでいないときやファイルがないときは、実際に使っている名前順で最初のものを選んだことにする
+    private var zenzModelSelection: Binding<String> {
+        Binding {
+            settingsViewModel.effectiveZenzModel ?? ""
+        } set: { newValue in
+            // すでに使っているモデルを選び直しただけなら読み込み直さない
+            if newValue != settingsViewModel.effectiveZenzModel {
+                settingsViewModel.zenzModel = newValue
+            }
         }
     }
 
@@ -226,7 +248,7 @@ extension GeneralView {
         case .loading:
             Text("CandidateScorerStatusLoading")
         case .ready(let name):
-            Text("CandidateScorerStatusReady \(name)")
+            Text("CandidateScorerStatusReady \(settingsViewModel.installedModels.first { $0.filename == name }?.displayName ?? name)")
         case .modelNotFound:
             Text("CandidateScorerStatusModelNotFound")
         case .modelUnreadable:

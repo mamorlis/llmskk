@@ -202,33 +202,58 @@ final class SettingsViewModel: ObservableObject {
     @Published var fixTyposInConversion: Bool
     /// 英数モードの C-j で直前のローマ字を変換するか？ (あとから変換)
     @Published var retroConversion: Bool
+    /// 文脈変換に使うモデルのファイル名 (Models フォルダの gguf)。空のときやそのファイルがないときは名前順で最初のもの
+    @Published var zenzModel: String
     /// 変換候補を並べ替えるモデルの状態
     @Published var candidateScorerStatus: CandidateScorerStatus = .disabled
+    /// Models フォルダにあるモデル。設定画面を開いたときやモデルを入れたときに調べ直す
+    @Published var installedModels: [InstalledModel] = []
     /// 設定画面の「辞書を追加」で自動で入れている辞書の状態。キーはファイル名で、ないものは .idle
     @Published var dictionaryInstallStates: [DownloadableDictionary.ID: ResourceInstallState] = [:]
-    /// 設定画面のボタンで自動で入れている zenz のモデルの状態
-    @Published var modelInstallState: ResourceInstallState = .idle
+    /// 設定画面の「モデルを追加」で自動で入れているモデルの状態。キーはファイル名で、ないものは .idle
+    @Published var modelInstallStates: [DownloadableModel.ID: ResourceInstallState] = [:]
+
+    /// 使っている (読み込み中も含む) モデルのファイル名。zenzModel が Models フォルダになければ名前順で最初のもの
+    var effectiveZenzModel: String? {
+        installedModels.first { $0.filename == zenzModel }?.filename ?? installedModels.first?.filename
+    }
 
     /// Models フォルダに置いたモデルを読み込み直す
     func reloadCandidateScorer() {
-        CandidateScorerLoader.update(enabled: rerankCandidates)
+        CandidateScorerLoader.update(enabled: rerankCandidates, model: zenzModel)
+        refreshInstalledModels()
     }
 
-    /// zenz のモデルをダウンロードし、公開時のファイルと一致したときだけ Models フォルダに入れて読み込む
-    func installModel() {
-        guard !modelInstallState.isInstalling, let directory = CandidateScorerLoader.prepareModelsDirectory() else { return }
-        modelInstallState = .installing(0)
+    /// Models フォルダにあるモデルを調べ直す
+    func refreshInstalledModels() {
+        guard let directory = CandidateScorerLoader.prepareModelsDirectory() else { return }
+        Task {
+            // 一覧のモデルと同じファイルか確かめるのに、ファイルの SHA-256 を求めることがある
+            installedModels = await Task.detached { ModelFiles.installedModels(in: directory) }.value
+        }
+    }
+
+    /// Models フォルダに model があるか (手動で入れたものも含む)
+    func isInstalled(_ model: DownloadableModel) -> Bool {
+        installedModels.contains { $0.model == model }
+    }
+
+    /// モデルをダウンロードし、公開時のファイルと一致したときだけ Models フォルダに入れて、そのモデルに切り替える
+    func installModel(_ model: DownloadableModel) {
+        guard modelInstallStates[model.id]?.isInstalling != true, let directory = CandidateScorerLoader.prepareModelsDirectory() else { return }
+        modelInstallStates[model.id] = .installing(0)
         Task {
             do {
-                _ = try await ResourceInstaller.install(.zenzModel, into: directory, progress: { [weak self] fraction in
-                    self?.modelInstallState = .installing(fraction)
+                _ = try await ResourceInstaller.install(model.resource, into: directory, progress: { [weak self] fraction in
+                    self?.modelInstallStates[model.id] = .installing(fraction)
                 })
-                logger.log("モデル \(DownloadableResource.zenzModel.filename, privacy: .public) を入れました")
-                modelInstallState = .idle
-                reloadCandidateScorer()
+                logger.log("モデル \(model.filename, privacy: .public) を入れました")
+                modelInstallStates[model.id] = nil
+                // 入れたモデルを使う。同じ名前のファイルを入れ直したときも、zenzModel を代入すれば読み込み直す
+                zenzModel = model.filename
             } catch {
-                logger.error("モデルを入れられませんでした: \(String(describing: error), privacy: .public)")
-                modelInstallState = .failed(ResourceInstallError(error))
+                logger.error("モデル \(model.filename, privacy: .public) を入れられませんでした: \(String(describing: error), privacy: .public)")
+                modelInstallStates[model.id] = .failed(ResourceInstallError(error))
             }
         }
     }
@@ -416,6 +441,7 @@ final class SettingsViewModel: ObservableObject {
         suggestUnknownWords = UserDefaults.app.bool(forKey: UserDefaultsKeys.suggestUnknownWords)
         fixTyposInConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixTyposInConversion)
         retroConversion = UserDefaults.app.bool(forKey: UserDefaultsKeys.retroConversion)
+        zenzModel = UserDefaults.app.string(forKey: UserDefaultsKeys.zenzModel) ?? ""
         workaroundApplications = Self.loadWorkaroundApplications()
         guard let skkservDictSettingDict = UserDefaults.app.dictionary(forKey: UserDefaultsKeys.skkservClient),
         let skkservDictSetting = SKKServDictSetting(skkservDictSettingDict) else {
@@ -492,7 +518,7 @@ final class SettingsViewModel: ObservableObject {
         Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
         Global.candidateListDirection.send(candidateListDirection)
         Global.findCompletionFromAllDicts = findCompletionFromAllDicts
-        CandidateScorerLoader.update(enabled: rerankCandidates)
+        CandidateScorerLoader.update(enabled: rerankCandidates, model: zenzModel)
         Global.liveConversion = liveConversion
         Global.predictNextWords = predictNextWords
         Global.suggestUnknownWords = suggestUnknownWords
@@ -825,10 +851,19 @@ final class SettingsViewModel: ObservableObject {
             logger.log("一般の辞書を使って補完するかを\(findCompletionFromAllDicts)に変更しました")
         }.store(in: &cancellables)
 
-        $rerankCandidates.dropFirst().sink { rerankCandidates in
+        $rerankCandidates.dropFirst().sink { [weak self] rerankCandidates in
             UserDefaults.app.set(rerankCandidates, forKey: UserDefaultsKeys.rerankCandidates)
-            CandidateScorerLoader.update(enabled: rerankCandidates)
+            CandidateScorerLoader.update(enabled: rerankCandidates, model: self?.zenzModel)
             logger.log("文脈変換を使うかを\(rerankCandidates)に変更しました")
+        }.store(in: &cancellables)
+        $zenzModel.dropFirst().sink { [weak self] zenzModel in
+            // Macごとに入れたモデルが違うので、iCloudでは同期しない
+            UserDefaults.app.set(zenzModel, forKey: UserDefaultsKeys.zenzModel)
+            guard let self else { return }
+            // sink は代入の前に呼ばれるので、self.zenzModel ではなく新しい値で読み込む
+            CandidateScorerLoader.update(enabled: rerankCandidates, model: zenzModel)
+            refreshInstalledModels()
+            logger.log("文脈変換に使うモデルを\(zenzModel, privacy: .public)に変更しました")
         }.store(in: &cancellables)
         $liveConversion.dropFirst().sink { liveConversion in
             UserDefaults.app.set(liveConversion, forKey: UserDefaultsKeys.liveConversion)
@@ -1503,6 +1538,7 @@ final class SettingsViewModel: ObservableObject {
         suggestUnknownWords = false
         fixTyposInConversion = false
         retroConversion = false
+        zenzModel = ""
         keyBindingSets = [KeyBindingSet.defaultKeyBindingSet]
         selectedKeyBindingSet = KeyBindingSet.defaultKeyBindingSet
         enterNewLine = false
