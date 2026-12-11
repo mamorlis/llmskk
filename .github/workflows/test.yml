@@ -62,6 +62,18 @@ jobs:
         key: spm-${{ hashFiles('ime/LlamaFramework/Package.swift', 'ime/macSKK.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
     # 署名の Team は CI にないので空にする (Team.xcconfig は git 管理外)。
     # テスト用の環境変数 MACSKK_IS_TEST はスキームのテストプランで設定される。
+    - name: probe iconv (temporary)
+      continue-on-error: true
+      run: |
+        sw_vers
+        for h in a4f7 a5f7 abe5 abc4 8fa1a1 8fa1a2 cff2 a1ef a1b1 a1bd a1c1 a2d6; do
+          b=$(echo $h | sed 's/../\\x&/g')
+          out=$(printf "$b" | iconv -f EUC-JISX0213 -t UTF-8 2>&1 | xxd -p)
+          echo "PROBE $h -> $out status=${PIPESTATUS[1]}"
+        done
+        curl -fsSL -o /tmp/J https://raw.githubusercontent.com/skk-dev/dict/0a164e6b990c5eb5b59eb7d8789f08865dc2f644/SKK-JISYO.JIS3_4
+        iconv -f EUC-JISX0213 -t UTF-8 /tmp/J > /tmp/J.utf8 2>/tmp/J.err; echo "PROBE whole JIS3_4 exit=$? bytes=$(wc -c < /tmp/J.utf8) lines=$(grep -c '' /tmp/J.utf8)"; head -c 300 /tmp/J.err
+        tail -c 200 /tmp/J.utf8 | xxd | tail -3
     - name: test
       run: |
         set -o pipefail
