@@ -18,6 +18,7 @@
 		CE00C0DE0000000000000001 /* CompletionPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE00C0DE0000000000000002 /* CompletionPresenter.swift */; };
 		CE00C0DE0000000000000003 /* CompletionPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE00C0DE0000000000000004 /* CompletionPresenterTests.swift */; };
 		CE00C0DE0000000000000005 /* Data+EucJis2004.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED987402BB953E7001B40F9 /* Data+EucJis2004.swift */; };
+		E0C21500000000000000A004 /* EucJis2004Table.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C21500000000000000A001 /* EucJis2004Table.swift */; };
 		CE00C0DE0000000000000007 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE00C0DE0000000000000006 /* Logger.swift */; };
 		CE00C0DE0000000000000008 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE00C0DE0000000000000006 /* Logger.swift */; };
 		CE00C0DE0000000000000009 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CE496C972B440CCA001C623C /* libiconv.tbd */; };
@@ -141,6 +142,7 @@
 		CE637EF82F30D702001E1998 /* InputModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE637EF72F30D702001E1998 /* InputModeView.swift */; };
 		CE6599DC2ADBF2630052F8C0 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6599DB2ADBF2630052F8C0 /* SettingsWindow.swift */; };
 		CE6BBCC02BCB6B57003BB47F /* Data+EucJis2004.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED987402BB953E7001B40F9 /* Data+EucJis2004.swift */; };
+		E0C21500000000000000A003 /* EucJis2004Table.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C21500000000000000A001 /* EucJis2004Table.swift */; };
 		CE6BBCC12BCD6721003BB47F /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CE496C972B440CCA001C623C /* libiconv.tbd */; };
 		CE6DBA8D2A845CE400F5A227 /* Release.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6DBA8C2A845CE400F5A227 /* Release.swift */; };
 		CE6DBA8F2A845E8B00F5A227 /* ReleaseVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6DBA8E2A845E8B00F5A227 /* ReleaseVersion.swift */; };
@@ -221,6 +223,7 @@
 		CED7CA5B2A83DE7F004EF988 /* SettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED7CA5A2A83DE7F004EF988 /* SettingsViewModel.swift */; };
 		CED7F51F2AB5F4A7007FC6BD /* Character+Additions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED7F51E2AB5F4A7007FC6BD /* Character+Additions.swift */; };
 		CED987412BB953E7001B40F9 /* Data+EucJis2004.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED987402BB953E7001B40F9 /* Data+EucJis2004.swift */; };
+		E0C21500000000000000A002 /* EucJis2004Table.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C21500000000000000A001 /* EucJis2004Table.swift */; };
 		CEE2D9772A99FE1B00A4CD76 /* Word.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE2D9762A99FE1B00A4CD76 /* Word.swift */; };
 		CEE2D9792A99FEC700A4CD76 /* CandidateTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEE2D9782A99FEC700A4CD76 /* CandidateTest.swift */; };
 		A1B2C3D4E5F6071829304A04 /* CandidateRankerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829304A03 /* CandidateRankerTests.swift */; };
@@ -513,6 +516,7 @@
 		CED7CA5A2A83DE7F004EF988 /* SettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModel.swift; sourceTree = "<group>"; };
 		CED7F51E2AB5F4A7007FC6BD /* Character+Additions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Character+Additions.swift"; sourceTree = "<group>"; };
 		CED987402BB953E7001B40F9 /* Data+EucJis2004.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Data+EucJis2004.swift"; sourceTree = "<group>"; };
+		E0C21500000000000000A001 /* EucJis2004Table.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EucJis2004Table.swift; sourceTree = "<group>"; };
 		CEE2D9762A99FE1B00A4CD76 /* Word.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Word.swift; sourceTree = "<group>"; };
 		CEE2D9782A99FEC700A4CD76 /* CandidateTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateTest.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829304A03 /* CandidateRankerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandidateRankerTests.swift; sourceTree = "<group>"; };
@@ -740,6 +744,7 @@
 				CED7F51E2AB5F4A7007FC6BD /* Character+Additions.swift */,
 				CE496C902B440892001C623C /* URL+Additions.swift */,
 				CED987402BB953E7001B40F9 /* Data+EucJis2004.swift */,
+				E0C21500000000000000A001 /* EucJis2004Table.swift */,
 				CE2573CE2F9E547C00533A05 /* Data+Gzip.swift */,
 				CE485A892A8FA5C6008271EF /* UserNotificationDelegate.swift */,
 				CEBEE7862D97D25800C73B6D /* NSEvent+CoreService.swift */,
@@ -1269,6 +1274,7 @@
 				CE04E8C33018C7B000310428 /* PooledConnectionTests.swift in Sources */,
 				CE04E8C43018C7B000310428 /* SKKServConnectionPoolTests.swift in Sources */,
 				CE00C0DE0000000000000005 /* Data+EucJis2004.swift in Sources */,
+				E0C21500000000000000A004 /* EucJis2004Table.swift in Sources */,
 				CE00C0DE0000000000000008 /* Logger.swift in Sources */,
 				CE00C0DE000000000000000C /* AsyncTimeout.swift in Sources */,
 				CE00C0DE000000000000000F /* PooledConnection.swift in Sources */,
@@ -1347,6 +1353,7 @@
 				CE84A3DE29571797009394C4 /* Action.swift in Sources */,
 				4B8E87D62CE05D0C004E7461 /* Key.swift in Sources */,
 				CED987412BB953E7001B40F9 /* Data+EucJis2004.swift in Sources */,
+				E0C21500000000000000A002 /* EucJis2004Table.swift in Sources */,
 				CE485A882A8FA195008271EF /* Release+UNNotification.swift in Sources */,
 				CED7CA3A2A839505004EF988 /* FetchUpdateServiceProtocol.swift in Sources */,
 				CEAC95572CF34E7700CD6D55 /* Punctuation.swift in Sources */,
@@ -1491,6 +1498,7 @@
 				CE1B00682BA428AE00C830FD /* NWParameters+SKKServ.swift in Sources */,
 				CEF3D8782B9EF0C000BD1D3A /* main.swift in Sources */,
 				CE6BBCC02BCB6B57003BB47F /* Data+EucJis2004.swift in Sources */,
+				E0C21500000000000000A003 /* EucJis2004Table.swift in Sources */,
 				CE1B00662BA4288F00C830FD /* SKKServProtocol.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

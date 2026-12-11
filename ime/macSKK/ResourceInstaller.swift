@@ -79,7 +79,8 @@ struct DownloadableDictionary: Sendable, Identifiable {
     /// 基本の辞書でいちばん大きなもの
     static let skkJisyoL = DownloadableDictionary(resource: .skkJisyoL, encoding: .japaneseEUC, summaryKey: "DictSummarySKKJisyoL")
 
-    /// 一覧に出す辞書。SKK-JISYO.L と、配布ページが SKK-JISYO.L との併用を勧める固有名詞の辞書
+    /// 一覧に出す辞書。SKK-JISYO.L と、配布ページが SKK-JISYO.L との併用を勧める固有名詞の辞書、
+    /// SKK-JISYO.L にない JIS 第 3・第 4 水準の漢字 (「川﨑」の「﨑」など) の辞書
     static let all: [DownloadableDictionary] = [
         skkJisyoL,
         DownloadableDictionary(
@@ -106,6 +107,12 @@ struct DownloadableDictionary: Sendable, Identifiable {
                                   sha256: "1522693c2c7a009e159aed06c4d1d5ed07c7616903a53a947f505e96cc9db428"),
             encoding: .japaneseEUC,
             summaryKey: "DictSummaryPropernoun"),
+        DownloadableDictionary(
+            resource: .skkDevDict(filename: "SKK-JISYO.JIS3_4",
+                                  size: 226_238,
+                                  sha256: "356f6be023a19b8d9e0dc190ea69ba2ff49bbd149521d05db0b125debaa6a183"),
+            encoding: .japaneseEUC,
+            summaryKey: "DictSummaryJIS3_4"),
     ]
 
     /// 手動で入れるときにブラウザで開く skk-dev/dict の配布ページ
