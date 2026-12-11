@@ -282,11 +282,11 @@
 "ZenzModelCredit" = "どのモデルも Miwa-Keita さんの zenz で、[Hugging Face](https://huggingface.co/Miwa-Keita) で [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja) で公開されています。llmskk には同梱しておらず、Hugging Face から取得します。";
 "AddModelsTitle" = "モデルを追加";
 "AddModelsDescription" = "「入れる」を押すと、ダウンロードして公開時のファイルと同じか確かめてから Models フォルダに入れ、そのモデルに切り替えます。入れたモデルは上の「使うモデル」で切り替えられます（同時に使えるのは 1 つです）。手動で入れるときは、「配布ページを開く」でダウンロードした gguf ファイルを「Models フォルダを開く」で開いたフォルダに置き、「読み込み直す」を押してください。一覧にないモデルも、同じように置けば選べます。";
-"ModelSummaryZenzV32Small" = "おすすめ。llmskk の初期のモデルで、精度と速さを確かめています。";
-"ModelSummaryZenzV32XSmall" = "small の 3 分の 1 ほどの大きさで、計算が速いモデルです。精度は small より少し下がります。";
-"ModelSummaryZenzV31Small" = "v3.2 small の一つ前の版です。";
-"ModelSummaryZenzV31XSmall" = "v3.2 xsmall の一つ前の版です。";
-"ModelSummaryZenzV3Small" = "zenz v3 の最初の版です。";
+"ModelSummaryZenzV32Small" = "おすすめ。llmskk の初期のモデルで、文脈変換とライブ変換の精度と速さを確かめています。";
+"ModelSummaryZenzV32XSmall" = "small の 4 分の 1 ほどの大きさで、計算が 3〜4 倍速いモデルです。候補の並べ替えの精度は small に近いですが、ライブ変換で文を変換すると間違いが増えます。";
+"ModelSummaryZenzV31Small" = "v3.2 small の一つ前の版です。精度と速さは v3.2 small とほとんど変わりません。";
+"ModelSummaryZenzV31XSmall" = "v3.2 xsmall の一つ前の版です。精度は v3.2 xsmall より少し低めです。";
+"ModelSummaryZenzV3Small" = "zenz v3 の最初の版です。精度は v3.1・v3.2 の small より少し低めです。";
 "Open Model Distribution Page" = "配布ページを開く";
 /* SKK辞書とモデルのダウンロード */
 "AddDictionariesTitle" = "辞書を追加";

@@ -282,11 +282,11 @@
 "ZenzModelCredit" = "All of these models are zenz by Miwa-Keita, published on [Hugging Face](https://huggingface.co/Miwa-Keita) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They are not bundled with llmskk and are downloaded from Hugging Face.";
 "AddModelsTitle" = "Add Models";
 "AddModelsDescription" = "Install downloads the model, checks that it matches the published file, puts it into the Models folder, and switches to it. Switch between installed models with Model to Use above (only one is used at a time). To install one manually, download a gguf file from the page opened by Open Distribution Page, put it into the folder opened by Open Models Folder, and click Reload Model. Models not in this list can be chosen the same way.";
-"ModelSummaryZenzV32Small" = "Recommended. The default model of llmskk, tested for accuracy and speed.";
-"ModelSummaryZenzV32XSmall" = "About a third the size of small and faster to compute, with slightly lower accuracy.";
-"ModelSummaryZenzV31Small" = "The version before v3.2 small.";
-"ModelSummaryZenzV31XSmall" = "The version before v3.2 xsmall.";
-"ModelSummaryZenzV3Small" = "The first version of zenz v3.";
+"ModelSummaryZenzV32Small" = "Recommended. The default model of llmskk, tested for the accuracy and speed of Contextual Conversion and Live Conversion.";
+"ModelSummaryZenzV32XSmall" = "About a quarter the size of small and 3 to 4 times faster. It reranks candidates almost as well as small, but makes more mistakes when converting whole sentences in Live Conversion.";
+"ModelSummaryZenzV31Small" = "The version before v3.2 small. Its accuracy and speed are almost the same as v3.2 small.";
+"ModelSummaryZenzV31XSmall" = "The version before v3.2 xsmall. Slightly less accurate than v3.2 xsmall.";
+"ModelSummaryZenzV3Small" = "The first version of zenz v3. Slightly less accurate than small of v3.1 and v3.2.";
 "Open Model Distribution Page" = "Open Distribution Page";
 /* Downloading the SKK dictionary and the model */
 "AddDictionariesTitle" = "Add Dictionaries";
