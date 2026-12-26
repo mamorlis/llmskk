@@ -2519,10 +2519,37 @@ final class StateMachine {
               let candidateIndex = selecting.candidates.firstIndex(of: candidate) else {
             return
         }
-        // キー処理 (``handle(_:)``) を通らないので、確定の前後の処理をここでも行う
+        fixClickedCandidate(selecting: selecting.addCandidateIndex(diff: candidateIndex - selecting.candidateIndex), textInput: textInput)
+    }
+
+    /**
+     * 補完候補パネルの候補がマウスでクリックされたときに通知される。その候補で確定する。
+     *
+     * Tabキーで選び始めてから確定したときと同じように確定する。予測入力の候補も補完候補パネルに出している。
+     */
+    @MainActor func didClickCompletionCandidate(_ candidate: Candidate, textInput: (any IMKTextInput)? = nil) {
+        if !nextWords.isEmpty {
+            if nextWords.contains(candidate.word) {
+                nextWordGeneration += 1
+                fixNextWord(candidate.word)
+            }
+            return
+        }
+        // パネルは全てのクライアントで共有しているので、自分が出している補完候補でなければ無視する
+        guard case .composing(let composing) = state.inputMethod, case .candidates(let candidateWords) = completion,
+              let index = candidateWords.firstIndex(of: candidate) else {
+            return
+        }
+        let selecting = completionSelectingState(candidateWords, index: index, composing: composing)
+        completion = nil
+        fixClickedCandidate(selecting: selecting, textInput: textInput)
+    }
+
+    /// クリックされた変換候補で確定する。キー処理 (``handle(_:)``) を通らないので、確定の前後の処理もここで行う
+    @MainActor private func fixClickedCandidate(selecting: SelectingState, textInput: (any IMKTextInput)?) {
         nextWordGeneration += 1
         let fixedTextCountBefore = fixedTextCount
-        fixSelecting(selecting.addCandidateIndex(diff: candidateIndex - selecting.candidateIndex), textInput: textInput)
+        fixSelecting(selecting, textInput: textInput)
         finishRetroConversionSelecting()
         composingKeys = currentComposingKeys ?? ""
         if fixedTextCount != fixedTextCountBefore {
@@ -3018,11 +3045,11 @@ extension StateMachine {
 }
 
 extension StateMachine {
-    /// 動的補完 (変換候補の補完) の候補から選ぶ状態に移る
-    @MainActor func selectCompletionCandidate(_ candidateWords: [Candidate], index: Int, composing: ComposingState) {
+    /// 動的補完 (変換候補の補完) の候補を選んだ状態を返す
+    @MainActor private func completionSelectingState(_ candidateWords: [Candidate], index: Int, composing: ComposingState) -> SelectingState {
         let trimmedComposing = composing.trim(kanaRule: Global.kanaRule)
         let yomiText = trimmedComposing.yomi(for: state.inputMode, kanaRule: Global.kanaRule)
-        let selectingState = SelectingState(
+        return SelectingState(
             prev: SelectingState.PrevState(mode: state.inputMode, composing: trimmedComposing),
             yomi: yomiText,
             candidates: candidateWords,
@@ -3030,6 +3057,11 @@ extension StateMachine {
             remain: composing.remain(),
             completion: true,
         )
+    }
+
+    /// 動的補完 (変換候補の補完) の候補から選ぶ状態に移る
+    @MainActor func selectCompletionCandidate(_ candidateWords: [Candidate], index: Int, composing: ComposingState) {
+        let selectingState = completionSelectingState(candidateWords, index: index, composing: composing)
         updateCandidates(selecting: selectingState)
         state.inputMethod = .selecting(selectingState)
         updateMarkedText()

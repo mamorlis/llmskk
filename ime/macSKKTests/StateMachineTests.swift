@@ -4825,6 +4825,42 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(textInput.text, "写真を 取る▽あ")
     }
 
+    @MainActor func testClickCompletionCandidate() {
+        let textInput = MockTextInput()
+        let ctx = StateMachineTestContext(verifying: [], textInput: textInput)
+        ctx.step(printableKeyEventAction(character: "a", withShift: true))
+        ctx.stateMachine.completion = .candidates([
+            Candidate("朝", original: Candidate.Original(midashi: "あさ", word: "朝")),
+            Candidate("麻", original: Candidate.Original(midashi: "あさ", word: "麻")),
+        ])
+        // 自分が出している補完候補でなければ無視する
+        ctx.stateMachine.didClickCompletionCandidate(Candidate("亜"), textInput: textInput)
+        XCTAssertEqual(textInput.text, "▽あ")
+        ctx.stateMachine.didClickCompletionCandidate(Candidate("麻", original: Candidate.Original(midashi: "あさ", word: "麻")), textInput: textInput)
+        XCTAssertEqual(textInput.text, "麻")
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+        XCTAssertNil(ctx.stateMachine.completion)
+        XCTAssertEqual(Global.dictionary.refer("あさ", option: nil).first, Word("麻"), "補完した読みで覚える")
+        ctx.step(kakuteiUndoAction)
+        XCTAssertEqual(textInput.text, "▼麻")
+    }
+
+    /// 予測入力の候補は、Tabで選び始めるまで補完候補パネルに出している
+    @MainActor func testClickNextWordInCompletionPanel() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        ctx.stateMachine.didClickCompletionCandidate(Candidate("ます。"))
+        ctx.expect([.fixedText("ます。")])
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あます。")
+    }
+
     /// 予測入力の候補を選んでいるときも変換候補パネルに出しているので、クリックで確定する
     @MainActor func testClickNextWord() async {
         let scorer = NextWordScorer(words: ["おります。", "ます。"])

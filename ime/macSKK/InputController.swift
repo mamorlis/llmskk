@@ -205,6 +205,9 @@ class InputController: IMKInputController {
         Global.candidatesPanel.viewModel.clicked.sink { [weak self] clicked in
             self?.stateMachine.didClickCandidate(clicked, textInput: textInput)
         }.store(in: &cancellables)
+        Global.completionPanel.viewModel.candidatesViewModel.clicked.sink { [weak self] clicked in
+            self?.stateMachine.didClickCompletionCandidate(clicked, textInput: textInput)
+        }.store(in: &cancellables)
         selectedWord.removeDuplicates().compactMap({ $0 }).sink { [weak self] word in
             if UserDefaults.app.bool(forKey: UserDefaultsKeys.showAnnotation) {
                 if let self, let systemAnnotation = SystemDict.lookup(word, for: Global.systemDict), !systemAnnotation.isEmpty {
