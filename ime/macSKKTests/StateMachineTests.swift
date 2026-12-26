@@ -4678,7 +4678,7 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(textInput.text, "▼麻", "選択用のキーで補完候補から確定した文字列も未確定文字列に戻る")
     }
 
-    @MainActor func testKakuteiUndoFromDoubleSelectCandidate() {
+    @MainActor func testKakuteiUndoFromClickCandidate() {
         Global.dictionary.setEntries(["と": [Word("戸"), Word("都"), Word("徒")]])
 
         let textInput = MockTextInput()
@@ -4686,10 +4686,164 @@ final class StateMachineTests: XCTestCase {
         ctx.step(printableKeyEventAction(character: "t", withShift: true))
         ctx.step(printableKeyEventAction(character: "o"))
         ctx.step(printableKeyEventAction(character: " "))
-        ctx.stateMachine.didDoubleSelectCandidate(Candidate("都"), textInput: textInput)
+        ctx.stateMachine.didClickCandidate(Candidate("都"), textInput: textInput)
         XCTAssertEqual(textInput.text, "都")
         ctx.step(kakuteiUndoAction)
-        XCTAssertEqual(textInput.text, "▼都", "変換候補パネルのダブルクリックで確定した文字列も未確定文字列に戻る")
+        XCTAssertEqual(textInput.text, "▼都", "変換候補パネルのクリックで確定した文字列も未確定文字列に戻る")
+    }
+
+    @MainActor func testClickCandidate() {
+        Global.dictionary.setEntries(["と": [Word("戸"), Word("都"), Word("徒")]])
+
+        let ctx = StateMachineTestContext(verifying: [.inputMethod, .candidate])
+        ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("t")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("と")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("戸")], candidate: [{ XCTAssertEqual($0?.selected.word, "戸") }])
+        ctx.stateMachine.didClickCandidate(Candidate("徒"))
+        ctx.expect([.fixedText("徒")], candidate: [{ XCTAssertNil($0, "変換候補パネルを閉じる") }])
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "徒")
+        XCTAssertEqual(Global.dictionary.refer("と", option: nil).first, Word("徒"), "クリックで確定した語も覚える")
+    }
+
+    /// 変換候補パネルを出した時点で先頭の変換候補は選択中なので、選択中の変換候補をクリックしたときも確定する
+    @MainActor func testClickSelectedCandidate() {
+        Global.dictionary.setEntries(["と": [Word("戸"), Word("都")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("t")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("と")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("戸")])
+        ctx.stateMachine.didClickCandidate(Candidate("戸"))
+        ctx.expect([.fixedText("戸")])
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+    }
+
+    /// マウスボタンを押したときに選択、離したときにクリックが通知される
+    @MainActor func testClickCandidateAfterSelect() {
+        Global.dictionary.setEntries(["と": [Word("戸"), Word("都")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("t")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("と")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("戸")])
+        ctx.stateMachine.didSelectCandidate(Candidate("都"))
+        ctx.expect([.selecting("都")])
+        ctx.stateMachine.didClickCandidate(Candidate("都"))
+        ctx.expect([.fixedText("都")])
+    }
+
+    /// 改行も行う設定でも、クリックでは選択用のキーと同じく確定だけする
+    @MainActor func testClickCandidateOkuriari() {
+        Global.dictionary.setEntries(["とr": [Word("取"), Word("撮")]])
+        Global.enterNewLine = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("t")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("と")])
+        ctx.step(printableKeyEventAction(character: "r", withShift: true), [.composing("と*r")])
+        ctx.step(printableKeyEventAction(character: "u"), [.selecting("取る")])
+        ctx.stateMachine.didClickCandidate(Candidate("撮"))
+        ctx.expect([.fixedText("撮る")])
+        XCTAssertEqual(Global.dictionary.refer("とr", option: .okuri("る")).first, Word("撮", okuri: "る"), "送りありで覚える")
+    }
+
+    @MainActor func testClickCandidateRemain() {
+        Global.dictionary.setEntries(["あい": [Word("愛"), Word("藍")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing("あい")])
+        ctx.step(printableKeyEventAction(character: "u"), [.composing("あいう")])
+        ctx.step(leftKeyAction, [.composingWithCursor(before: "あい", after: "う")])
+        ctx.step(printableKeyEventAction(character: " "), [.selectingWithCursor("愛", after: "う")])
+        ctx.stateMachine.didClickCandidate(Candidate("藍"))
+        ctx.expect([.fixedText("藍"), .composing("う")])
+    }
+
+    /// Abbrevモードで変換したときは、クリックで確定したあとも元の入力モードに戻る
+    @MainActor func testClickCandidateAbbrev() {
+        Global.dictionary.setEntries(["n": [Word("美"), Word("実")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "/"), [.modeChanged(.direct), .composing()])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("n")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("美")])
+        ctx.stateMachine.didClickCandidate(Candidate("実"))
+        ctx.expect([.fixedText("実"), .modeChanged(.hiragana)])
+        XCTAssertEqual(ctx.stateMachine.state.inputMode, .hiragana)
+    }
+
+    @MainActor func testClickCandidateRegistering() {
+        Global.dictionary.setEntries(["い": [Word("胃"), Word("意")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "), [.modeChanged(.hiragana), .markedPlain("[登録：あ]")])
+        ctx.step(printableKeyEventAction(character: "i", withShift: true),
+                 [.markedText(MarkedText([.plain("[登録：あ]"), .markerCompose, .plain("い")]))])
+        ctx.step(printableKeyEventAction(character: " "),
+                 [.markedText(MarkedText([.plain("[登録：あ]"), .markerSelect, .emphasized("胃")]))])
+        // 単語登録中は登録する語に足す
+        ctx.stateMachine.didClickCandidate(Candidate("意"))
+        ctx.expect([.markedText(MarkedText([.plain("[登録：あ]"), .plain("意")]))])
+    }
+
+    /// 変換候補パネルは全てのクライアントで共有しているので、自分の変換候補でないクリックは無視する
+    @MainActor func testClickCandidateIgnored() {
+        Global.dictionary.setEntries(["と": [Word("戸"), Word("都")]])
+
+        let ctx = StateMachineTestContext()
+        ctx.stateMachine.didClickCandidate(Candidate("戸"))
+        ctx.expect([])
+        ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("t")])
+        ctx.step(printableKeyEventAction(character: "o"), [.composing("と")])
+        ctx.stateMachine.didClickCandidate(Candidate("戸"))
+        ctx.expect([])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("戸")])
+        ctx.stateMachine.didClickCandidate(Candidate("亜"))
+        ctx.expect([])
+        ctx.step(enterAction, [.fixedText("戸")])
+    }
+
+    /// あとから変換の候補をクリックで確定したあと、次の▽で置き換える前の文字列に戻らない
+    @MainActor func testClickCandidateRetroConversion() {
+        Global.retroConversion = true
+        Global.dictionary.setEntries(["とr": [Word("取"), Word("撮")]])
+        let textInput = MockTextInput(text: "写真を toRu")
+        let ctx = StateMachineTestContext(inputMode: .direct, verifying: [], textInput: textInput)
+        ctx.step(hiraganaAction)
+        ctx.step(hiraganaAction)
+        XCTAssertEqual(textInput.text, "写真を ▼撮る")
+        ctx.stateMachine.didClickCandidate(Candidate("取"), textInput: textInput)
+        XCTAssertEqual(textInput.text, "写真を 取る")
+        ctx.stateMachine.setMode(.hiragana)
+        ctx.step(printableKeyEventAction(character: "a", withShift: true))
+        if case .composing = ctx.stateMachine.state.inputMethod {} else {
+            XCTFail("▽のままになること")
+        }
+        XCTAssertEqual(textInput.text, "写真を 取る▽あ")
+    }
+
+    /// 予測入力の候補を選んでいるときも変換候補パネルに出しているので、クリックで確定する
+    @MainActor func testClickNextWord() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        ctx.step(tabAction, [.selecting("おります。")])
+        ctx.stateMachine.didClickCandidate(Candidate("ます。"))
+        ctx.expect([.fixedText("ます。")])
+        XCTAssertNil(ctx.stateMachine.nextWordIndex)
+        XCTAssertEqual(ctx.stateMachine.contextBuffer.text, "あます。")
+        // 確定したらその続きをまた予測する
+        await waitForNextWords(ctx)
+        XCTAssertEqual(scorer.contexts.last, "あます。")
     }
 
     /// 範囲指定を無視するクライアントではキャレット位置に未確定文字列が置かれる。

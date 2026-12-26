@@ -25,8 +25,9 @@ enum CurrentCandidates {
 final class CandidatesViewModel: ObservableObject {
     @Published var candidates: CurrentCandidates
     @Published var selected: Candidate?
-    /// 二回連続で同じ値がセットされた (マウスで選択されたとき)
-    @Published var doubleSelected: Candidate?
+    /// マウスでクリックされた変換候補を流すストリーム。
+    /// すでに選択中の変換候補をクリックしたときも通知したいので、selectedの変化とは別に流す
+    let clicked = PassthroughSubject<Candidate, Never>()
     /// 選択中の変換候補のシステム辞書での注釈。キーは変換候補
     @Published var systemAnnotations = Dictionary<Word.Word, String>()
     @Published var popoverIsPresented: Bool = false

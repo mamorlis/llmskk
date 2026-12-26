@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import Combine
 import SwiftUI
 
 struct VerticalCandidatesView: View {
@@ -47,6 +48,10 @@ struct VerticalCandidatesView: View {
                     .frame(height: candidates.candidatesLineHeight)
                     // .border(Color.red) // Listの謎のInsetのデバッグ時に使用する
                     .contentShape(Rectangle())
+                    // Listの選択の処理を妨げないように、onTapGestureではなくsimultaneousGestureを使う
+                    .simultaneousGesture(TapGesture().onEnded {
+                        candidates.clicked.send(candidate)
+                    })
                 }
                 .listStyle(.plain)
                 // Listの行の上下の余白を削除

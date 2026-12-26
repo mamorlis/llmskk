@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import Combine
 import SwiftUI
 
 struct HorizontalCandidatesView: View {
@@ -48,6 +49,10 @@ struct HorizontalCandidatesView: View {
                     }
                     .frame(height: candidates.candidatesLineHeight)
                     .background(candidates.selected == candidate ? Color.accentColor : Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        candidates.clicked.send(candidate)
+                    }
                 }
                 if candidates.showPage {
                     Text("\(currentPage + 1) / \(totalPageCount)")
