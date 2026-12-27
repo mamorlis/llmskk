@@ -265,7 +265,7 @@ final class ZenzScorer: @unchecked Sendable {
      *   - leftContext: 左文脈
      *   - kana: 読み (カタカナ)
      *   - deadline: この時刻までに終わらなければ nil を返す
-     * - Returns: 変換結果。生成に失敗したとき、読みと合わない結果になったときは nil
+     * - Returns: 変換結果。生成に失敗したとき、読みと合わない結果や読めない文字を含む結果になったときは nil
      */
     func convert(context leftContext: String, kana: String, deadline: Date) -> String? {
         guard !kana.isEmpty else { return nil }
@@ -293,6 +293,8 @@ final class ZenzScorer: @unchecked Sendable {
         guard result == 0 else { return fail("プロンプトの計算 \(result)") }
 
         var output: [llama_token] = []
+        // 文末記号の代わりに区切り文字が出たときの、その手前まで
+        var beforeTag: String?
         while output.count < maxTokens {
             guard let logits = llama_get_logits_ith(context, -1) else { return fail("出力の取得") }
             var best: llama_token = 0
@@ -305,6 +307,10 @@ final class ZenzScorer: @unchecked Sendable {
                 break
             }
             output.append(best)
+            beforeTag = GeneratedText.beforeTag(detokenize(output))
+            if beforeTag != nil {
+                break
+            }
             llama_batch_ext_clear(batch)
             guard add(best, pos: Int32(prompt.count + output.count - 1), seq: 0, output: true) != nil else {
                 return fail("バッチに入らない")
@@ -312,9 +318,10 @@ final class ZenzScorer: @unchecked Sendable {
             result = decode()
             guard result == 0 else { return fail("生成 \(result)") }
         }
-        guard output.count < maxTokens else { return fail("長すぎる") }
-        let text = detokenize(output)
+        guard beforeTag != nil || output.count < maxTokens else { return fail("長すぎる") }
+        let text = beforeTag ?? detokenize(output)
         guard Self.isConsistent(text, kana: kana) else { return fail("読みと合わない") }
+        guard GeneratedText.isReadable(text) else { return fail("読めない文字がある") }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         logger.info("読み \(kana.count) 文字を変換しました (文脈 \(leftContext.count) 文字, \(output.count) トークン, \(ms) ms)")
         return text
