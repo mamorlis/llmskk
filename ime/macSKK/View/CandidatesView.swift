@@ -27,6 +27,7 @@ struct CandidatesView: View {
             .frame(width: 300, height: 200)
             .optionalBackground(candidates.annotationBackgroundColor)
             .background()
+            .fixesSelectedOnClick(candidates)
         case let .panel(words, currentPage, totalPageCount):
             switch Global.candidateListDirection.value {
             case .vertical:

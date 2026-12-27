@@ -27,6 +27,7 @@ struct HorizontalCandidatesView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                     .opacity(0.9)
+                    .fixesSelectedOnClick(candidates)
                 } else {
                     Spacer(minLength: Self.annotationPopupHeight)
                 }
@@ -48,6 +49,10 @@ struct HorizontalCandidatesView: View {
                     }
                     .frame(height: candidates.candidatesLineHeight)
                     .background(candidates.selected == candidate ? Color.accentColor : Color.clear)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        candidates.click(candidate)
+                    }
                 }
                 if candidates.showPage {
                     Text("\(currentPage + 1) / \(totalPageCount)")
@@ -69,6 +74,7 @@ struct HorizontalCandidatesView: View {
                 .fixedSize(horizontal: false, vertical: /*@START_MENU_TOKEN@*/true/*@END_MENU_TOKEN@*/)
                 .optionalBackground(candidates.annotationBackgroundColor, cornerRadius: 10)
                 .opacity(0.9)
+                .fixesSelectedOnClick(candidates)
             }
         }
         .background(Color.clear)

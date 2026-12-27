@@ -1949,42 +1949,54 @@ final class StateMachine {
         return true
     }
 
+    /**
+     * 変換候補選択状態で選択中の変換候補で確定する。
+     *
+     * - Parameters:
+     *   - selecting: 確定する変換候補を選択した状態
+     *   - dropLast: 末尾の一文字を削って確定するかどうか
+     *   - textInput: 確定アンドゥのために確定した位置を求めるクライアント
+     */
+    @MainActor private func fixSelecting(_ selecting: SelectingState, dropLast: Bool = false, textInput: (any IMKTextInput)?) {
+        // 一文字の変換でバックスペースで確定した場合など、利用者が変換をキャンセルする意図と思われるときは辞書登録しない
+        // 二文字以上の変換でバックスペースで確定した場合などは、削除された一文字を含む変換候補として辞書登録する
+        // (ddskkと同様)
+        let fixedText = selecting.fixedText(dropLast: dropLast)
+        if !fixedText.isEmpty {
+            addWordToUserDict(yomi: selecting.yomi, okuri: selecting.okuri, candidate: selecting.candidates[selecting.candidateIndex])
+        }
+        func rememberFix() {
+            // バックスペースで末尾を削って確定した場合は変換候補と確定文字列が一致しないので確定アンドゥの対象外
+            if dropLast {
+                lastFix = nil
+            } else {
+                rememberLastFix(selecting: selecting, textInput: textInput)
+            }
+        }
+        updateCandidates(selecting: nil)
+        if let remain = selecting.remain {
+            addFixedText(fixedText)
+            // 残りの読みを未確定文字列として書き込むとキャレットがその後ろに移るので、先に確定した位置を覚える
+            rememberFix()
+            state.inputMethod = .composing(ComposingState(isShift: true, text: remain, romaji: ""))
+            updateMarkedText()
+        } else {
+            state.inputMethod = .normal
+            addFixedText(fixedText)
+            rememberFix()
+            if let prevMode = selecting.prev.composing.prevMode {
+                state.inputMode = prevMode
+                inputMethodEventSubject.send(.modeChanged(prevMode))
+            }
+        }
+    }
+
     @MainActor func handleSelecting(_ action: Action, selecting: SelectingState, specialState: SpecialState?) -> Bool {
         /**
          * 選択中の変換候補で確定
          */
-        func fixCurrentSelect(yomi: String = selecting.yomi, okuri: String? = selecting.okuri, selecting: SelectingState = selecting, dropLast: Bool = false) {
-            // 一文字の変換でバックスペースで確定した場合など、利用者が変換をキャンセルする意図と思われるときは辞書登録しない
-            // 二文字以上の変換でバックスペースで確定した場合などは、削除された一文字を含む変換候補として辞書登録する
-            // (ddskkと同様)
-            let fixedText = selecting.fixedText(dropLast: dropLast)
-            if !fixedText.isEmpty {
-                addWordToUserDict(yomi: yomi, okuri: okuri, candidate: selecting.candidates[selecting.candidateIndex])
-            }
-            func rememberFix() {
-                // バックスペースで末尾を削って確定した場合は変換候補と確定文字列が一致しないので確定アンドゥの対象外
-                if dropLast {
-                    lastFix = nil
-                } else {
-                    rememberLastFix(selecting: selecting, textInput: action.textInput)
-                }
-            }
-            updateCandidates(selecting: nil)
-            if let remain = selecting.remain {
-                addFixedText(fixedText)
-                // 残りの読みを未確定文字列として書き込むとキャレットがその後ろに移るので、先に確定した位置を覚える
-                rememberFix()
-                state.inputMethod = .composing(ComposingState(isShift: true, text: remain, romaji: ""))
-                updateMarkedText()
-            } else {
-                state.inputMethod = .normal
-                addFixedText(fixedText)
-                rememberFix()
-                if let prevMode = selecting.prev.composing.prevMode {
-                    state.inputMode = prevMode
-                    inputMethodEventSubject.send(.modeChanged(prevMode))
-                }
-            }
+        func fixCurrentSelect(selecting: SelectingState = selecting, dropLast: Bool = false) {
+            fixSelecting(selecting, dropLast: dropLast, textInput: action.textInput)
         }
 
         switch action.keyBind {
@@ -2496,6 +2508,14 @@ final class StateMachine {
 
     /// StateMachine外で選択されている変換候補が更新されたときに通知される
     func didSelectCandidate(_ candidate: Candidate) {
+        if let nextWordIndex {
+            // 予測入力の候補を選んでいるときは、変換候補パネルに予測入力の候補を出している
+            if let index = nextWords.firstIndex(of: candidate.word), index != nextWordIndex {
+                self.nextWordIndex = index
+                inputMethodEventSubject.send(.markedText(MarkedText([.markerSelect, .emphasized(nextWords[index])])))
+            }
+            return
+        }
         if case .selecting(var selecting) = state.inputMethod {
             // 自分で変換候補パネルに反映したときも通知されるので、選択中の変換候補と同じときはなにもしない。
             // ChromiumのWebコンテンツはキー処理中に受けたsetMarkedTextのうち最後の1回しか反映しないため、
@@ -2509,20 +2529,61 @@ final class StateMachine {
         }
     }
 
-    /// StateMachine外で選択されている変換候補が二回選択されたときに通知される
-    @MainActor func didDoubleSelectCandidate(_ candidate: Candidate, textInput: (any IMKTextInput)? = nil) {
-        if case .selecting(let selecting) = state.inputMethod {
-            addWordToUserDict(yomi: selecting.yomi, okuri: selecting.okuri, candidate: candidate)
-            updateCandidates(selecting: nil)
-            state.inputMethod = .normal
-            addFixedText(candidate.word)
-            if let candidateIndex = selecting.candidates.firstIndex(of: candidate) {
-                var selecting = selecting
-                selecting.candidateIndex = candidateIndex
-                rememberLastFix(selecting: selecting, textInput: textInput)
-            } else {
-                lastFix = nil
+    /**
+     * 変換候補パネルの変換候補がマウスでクリックされたときに通知される。その変換候補で確定する。
+     *
+     * 選択用のキー (``Global/selectCandidateKeys``) で選んだときと同じように確定する。
+     * 変換候補の選択中でなければ (予測入力の候補を選んでいるときを除いて) なにもしない。
+     */
+    @MainActor func didClickCandidate(_ candidate: Candidate, textInput: (any IMKTextInput)? = nil) {
+        if nextWordIndex != nil {
+            // 予測入力の候補を選んでいるときは、変換候補パネルに予測入力の候補を出している
+            if nextWords.contains(candidate.word) {
+                nextWordGeneration += 1
+                fixNextWord(candidate.word)
             }
+            return
+        }
+        // パネルは全てのクライアントで共有しているので、自分が出している変換候補でなければ無視する
+        guard case .selecting(let selecting) = state.inputMethod,
+              let candidateIndex = selecting.candidates.firstIndex(of: candidate) else {
+            return
+        }
+        fixClickedCandidate(selecting: selecting.addCandidateIndex(diff: candidateIndex - selecting.candidateIndex), textInput: textInput)
+    }
+
+    /**
+     * 補完候補パネルの候補がマウスでクリックされたときに通知される。その候補で確定する。
+     *
+     * Tabキーで選び始めてから確定したときと同じように確定する。予測入力の候補も補完候補パネルに出している。
+     */
+    @MainActor func didClickCompletionCandidate(_ candidate: Candidate, textInput: (any IMKTextInput)? = nil) {
+        if !nextWords.isEmpty {
+            if nextWords.contains(candidate.word) {
+                nextWordGeneration += 1
+                fixNextWord(candidate.word)
+            }
+            return
+        }
+        // パネルは全てのクライアントで共有しているので、自分が出している補完候補でなければ無視する
+        guard case .composing(let composing) = state.inputMethod, case .candidates(let candidateWords) = completion,
+              let index = candidateWords.firstIndex(of: candidate) else {
+            return
+        }
+        let selecting = completionSelectingState(candidateWords, index: index, composing: composing)
+        completion = nil
+        fixClickedCandidate(selecting: selecting, textInput: textInput)
+    }
+
+    /// クリックされた変換候補で確定する。キー処理 (``handle(_:)``) を通らないので、確定の前後の処理もここで行う
+    @MainActor private func fixClickedCandidate(selecting: SelectingState, textInput: (any IMKTextInput)?) {
+        nextWordGeneration += 1
+        let fixedTextCountBefore = fixedTextCount
+        fixSelecting(selecting, textInput: textInput)
+        finishRetroConversionSelecting()
+        composingKeys = currentComposingKeys ?? ""
+        if fixedTextCount != fixedTextCountBefore {
+            requestNextWords()
         }
     }
 }
@@ -3053,11 +3114,11 @@ extension StateMachine {
 }
 
 extension StateMachine {
-    /// 動的補完 (変換候補の補完) の候補から選ぶ状態に移る
-    @MainActor func selectCompletionCandidate(_ candidateWords: [Candidate], index: Int, composing: ComposingState) {
+    /// 動的補完 (変換候補の補完) の候補を選んだ状態を返す
+    @MainActor private func completionSelectingState(_ candidateWords: [Candidate], index: Int, composing: ComposingState) -> SelectingState {
         let trimmedComposing = composing.trim(kanaRule: Global.kanaRule)
         let yomiText = trimmedComposing.yomi(for: state.inputMode, kanaRule: Global.kanaRule)
-        let selectingState = SelectingState(
+        return SelectingState(
             prev: SelectingState.PrevState(mode: state.inputMode, composing: trimmedComposing),
             yomi: yomiText,
             candidates: candidateWords,
@@ -3065,6 +3126,11 @@ extension StateMachine {
             remain: composing.remain(),
             completion: true,
         )
+    }
+
+    /// 動的補完 (変換候補の補完) の候補から選ぶ状態に移る
+    @MainActor func selectCompletionCandidate(_ candidateWords: [Candidate], index: Int, composing: ComposingState) {
+        let selectingState = completionSelectingState(candidateWords, index: index, composing: composing)
         updateCandidates(selecting: selectingState)
         state.inputMethod = .selecting(selectingState)
         updateMarkedText()

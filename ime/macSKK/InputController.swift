@@ -202,8 +202,11 @@ class InputController: IMKInputController {
             // TODO: 一度引いた単語を二度引かないようにしたい
             self?.selectedWord.send(selected.word)
         }.store(in: &cancellables)
-        Global.candidatesPanel.viewModel.$doubleSelected.compactMap { $0 }.sink { [weak self] doubleSelected in
-            self?.stateMachine.didDoubleSelectCandidate(doubleSelected, textInput: textInput)
+        Global.candidatesPanel.viewModel.clicked.sink { [weak self] clicked in
+            self?.stateMachine.didClickCandidate(clicked, textInput: textInput)
+        }.store(in: &cancellables)
+        Global.completionPanel.viewModel.candidatesViewModel.clicked.sink { [weak self] clicked in
+            self?.stateMachine.didClickCompletionCandidate(clicked, textInput: textInput)
         }.store(in: &cancellables)
         selectedWord.removeDuplicates().compactMap({ $0 }).sink { [weak self] word in
             if UserDefaults.app.bool(forKey: UserDefaultsKeys.showAnnotation) {

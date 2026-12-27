@@ -9,6 +9,13 @@ struct VerticalCandidatesView: View {
     let currentPage: Int
     let totalPageCount: Int
 
+    /// クリックしたときの選択は``CandidatesViewModel/click(_:)``で行うので、Listからの書き込みは無視する。
+    /// Listはクリックを通知したあとに選択を書き込むので、確定してパネルを閉じたあとに選択が変わり、
+    /// 注釈を表示し直すためにパネルがもう一度開いてしまう
+    private var selection: Binding<Candidate?> {
+        Binding(get: { candidates.selected }, set: { _ in })
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: CandidatesView.annotationMarginLeftRight) {
             if candidates.displayPopoverInLeftOrTop {
@@ -24,12 +31,13 @@ struct VerticalCandidatesView: View {
                     .fixedSize(horizontal: false, vertical: /*@START_MENU_TOKEN@*/true/*@END_MENU_TOKEN@*/)
                     .optionalBackground(candidates.annotationBackgroundColor, cornerRadius: 10)
                     .opacity(0.9)
+                    .fixesSelectedOnClick(candidates)
                 } else {
                     Spacer(minLength: CandidatesView.annotationPopupWidth)
                 }
             }
             VStack(spacing: 0) {
-                List(Array(words.enumerated()), id: \.element, selection: $candidates.selected) { index, candidate in
+                List(Array(words.enumerated()), id: \.element, selection: selection) { index, candidate in
                     HStack(alignment: .firstTextBaseline) {
                         Text(String(Global.selectCandidateKeys[index]).uppercased())
                             .font(candidates.candidatesMarkerFont)
@@ -47,6 +55,10 @@ struct VerticalCandidatesView: View {
                     .frame(height: candidates.candidatesLineHeight)
                     // .border(Color.red) // Listの謎のInsetのデバッグ時に使用する
                     .contentShape(Rectangle())
+                    // Listの選択の処理を妨げないように、onTapGestureではなくsimultaneousGestureを使う
+                    .simultaneousGesture(TapGesture().onEnded {
+                        candidates.click(candidate)
+                    })
                 }
                 .listStyle(.plain)
                 // Listの行の上下の余白を削除
@@ -79,6 +91,7 @@ struct VerticalCandidatesView: View {
                 .fixedSize(horizontal: false, vertical: /*@START_MENU_TOKEN@*/true/*@END_MENU_TOKEN@*/)
                 .optionalBackground(candidates.annotationBackgroundColor, cornerRadius: 10)
                 .opacity(0.9)
+                .fixesSelectedOnClick(candidates)
             }
         }
         .frame(maxHeight: 300, alignment: .topLeading)
