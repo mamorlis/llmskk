@@ -70,6 +70,14 @@ final class StateMachine {
     private var liveConversionGeneration = 0
     /// 裏で頼んでいる最新のライブ変換。句読点で確定するとき (``Global/fixByPunctuation``) に結果を待つのに使う
     private var pendingLiveConversion: LiveConversionRequest?
+    /// ライブ変換で▽の表示が変わったときの、変わる前の表示。すぐ次のキーがバックスペースなら、1文字消さずにこれに戻す
+    /// (``revertLiveConversion(_:)``)。次のキーを打ったら捨てる
+    private var liveConversionUndo: LiveConversionUndo?
+    /// バックスペースでライブ変換を取り消した読み。読みが変わるまで、同じ読みをもう一度ライブ変換しない
+    private var revertedLiveConversionYomi: String?
+    /// 直前のキーが読みを消すキー (バックスペース、delete) だったか。
+    /// 消したあとの読みをライブ変換し直しても ``liveConversionUndo`` は残さない (続けて押したら 1 文字ずつ消えるように)
+    private var lastKeyDeletes = false
     /// 単語登録の案 (``UnknownWordSuggestion``) の問い合わせの番号。新しく単語登録に入ったら古い結果を捨てる
     private var registerSuggestionGeneration = 0
     /// ▽で読みを打った打鍵 (小文字)。打ち間違いの補完 (``FuzzyCompletion``) と変換で打ち間違いを直す (``TypoCorrection``) のに使う。
@@ -141,6 +149,14 @@ final class StateMachine {
         let candidates: [Candidate]
     }
 
+    /// ライブ変換で▽の表示が変わる前の状態
+    private struct LiveConversionUndo {
+        /// 変換した読み。未確定文字列の読みは表示が変わっても同じ
+        let yomi: String
+        /// 変わる前に表示に使っていたライブ変換の結果。かなで表示していたときは nil
+        let previous: (yomi: String, text: String)?
+    }
+
     /// 直前に変換候補選択から確定した内容
     private struct LastFix {
         /// 確定したときの変換候補選択状態
@@ -166,6 +182,12 @@ final class StateMachine {
     @MainActor func handle(_ action: Action) -> Bool {
         nextWordGeneration += 1
         romajiInFullWidth = Global.showRomajiInFullWidth
+        let undo = liveConversionUndo
+        liveConversionUndo = nil
+        lastKeyDeletes = action.keyBind == .backspace || action.keyBind == .delete
+        if action.keyBind == .backspace, let undo, revertLiveConversion(undo) {
+            return true
+        }
         if Global.predictNextWords {
             logger.info("キー: \(String(describing: action.keyBind), privacy: .public) 予測入力の候補 \(self.nextWords.count) 個")
         }
@@ -2730,12 +2752,13 @@ extension StateMachine {
      * かなのまま (前の読みの結果 + 続きのかな) になってしまうので、裏で頼んでいる変換の結果を待つ。
      * 今の読みでまだ頼んでいなければ (「n」が句読点で「ん」になったときなど) その場で変換する。
      * どちらも ``liveConversionTimeLimit`` までに届かなければ、今の表示 (``liveConversionText(composing:)``) のまま確定する。
+     * バックスペースでライブ変換を取り消した読みなら、待たずに今の表示のまま確定する。
      */
     @MainActor private func liveConversionTextForFix(composing: ComposingState) -> String? {
         let shown = liveConversionText(composing: composing)
         let yomi = composing.text.joined()
         guard Global.liveConversion, state.inputMode == .hiragana, composing.isShift, composing.cursor == nil,
-              composing.fixedWorkaroundText == nil, liveConversion?.yomi != yomi,
+              composing.fixedWorkaroundText == nil, liveConversion?.yomi != yomi, revertedLiveConversionYomi != yomi,
               let scorer = Global.candidateRanker.scorer else {
             return shown
         }
@@ -2768,6 +2791,13 @@ extension StateMachine {
         if yomi.isEmpty, case .composing(let composing) = state.inputMethod, composing.okuri != nil {
             return
         }
+        // バックスペースで前の表示に戻したあとは、読みが変わるまで変換し直さない (送り仮名の入力をやめて同じ読みに戻ったときなど)
+        if let reverted = revertedLiveConversionYomi {
+            if reverted == yomi {
+                return
+            }
+            revertedLiveConversionYomi = nil
+        }
         liveConversionGeneration += 1
         let generation = liveConversionGeneration
         guard Global.liveConversion, !yomi.isEmpty, state.inputMode == .hiragana,
@@ -2780,8 +2810,7 @@ extension StateMachine {
             return
         }
         if let learned = learnedLiveConversion(yomi: yomi) {
-            liveConversion = (yomi: yomi, text: learned)
-            inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
+            showLiveConversion(yomi: yomi, text: learned)
             return
         }
         let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
@@ -2793,9 +2822,41 @@ extension StateMachine {
             let text = await request.value()
             guard let self, generation == self.liveConversionGeneration, let text else { return }
             guard case .composing(let composing) = self.state.inputMethod, composing.text.joined() == yomi else { return }
-            self.liveConversion = (yomi: yomi, text: text)
-            self.inputMethodEventSubject.send(.markedText(self.displayTextWithPrediction()))
+            self.showLiveConversion(yomi: yomi, text: text)
         }
+    }
+
+    /// 今の読みのライブ変換の結果で▽の表示を置き換える。表示が変わったら、バックスペースで戻せるように前の表示を覚える
+    @MainActor private func showLiveConversion(yomi: String, text: String) {
+        if !lastKeyDeletes, state.specialState == nil, case .composing(let composing) = state.inputMethod,
+           composing.cursor == nil, composing.text.joined() == yomi {
+            let shown = liveConversionText(composing: composing)
+            if (shown ?? yomi) != text {
+                liveConversionUndo = LiveConversionUndo(yomi: yomi, previous: shown == nil ? nil : liveConversion)
+            }
+        }
+        liveConversion = (yomi: yomi, text: text)
+        inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
+    }
+
+    /**
+     * ライブ変換で▽の表示が変わった直後のバックスペースで、1 文字消さずに、変わる前の表示に戻す。
+     *
+     * 「▽今日は」に続けて「い」を打って「▽今日は胃」になったら、「▽今日はい」に戻す。読みと未確定ローマ字は変えない。
+     * もう一度押すと、ふつうのバックスペースとして 1 文字消す。
+     *
+     * - Returns: 戻したら true。読みが変わっているなど、戻せないときは何もせず false
+     */
+    @MainActor private func revertLiveConversion(_ undo: LiveConversionUndo) -> Bool {
+        guard state.specialState == nil, case .composing(let composing) = state.inputMethod,
+              liveConversionText(composing: composing) != nil,
+              composing.text.joined() == undo.yomi, liveConversion?.yomi == undo.yomi else {
+            return false
+        }
+        liveConversion = undo.previous
+        revertedLiveConversionYomi = undo.yomi
+        inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
+        return true
     }
 
     /**

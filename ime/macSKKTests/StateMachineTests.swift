@@ -2228,6 +2228,149 @@ final class StateMachineTests: XCTestCase {
         }
     }
 
+    /// ▽の表示がライブ変換の結果になっているイベント
+    private func live(_ text: String) -> InputMethodEvent {
+        .markedText(MarkedText([.markerCompose, .plain(text)]))
+    }
+
+    /// InputController と同じく、読みが変わるたびにライブ変換を頼む。
+    /// ユーザー辞書にある読みはその場で表示が変わるので、結果を待たずに確かめられる
+    @MainActor private func requestLiveConversionOnYomiChange(_ ctx: StateMachineTestContext) -> AnyCancellable {
+        ctx.stateMachine.yomiEvent.sink { [weak stateMachine = ctx.stateMachine] event in
+            if case .other(let yomi) = event {
+                stateMachine?.requestLiveConversion(yomi: yomi)
+            }
+        }
+    }
+
+    @MainActor func testLiveConversionBackspaceRevertsToPreviousText() {
+        Global.dictionary.setEntries(["い": [Word("胃")], "いま": [Word("今")]])
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            let cancellable = requestLiveConversionOnYomiChange(ctx)
+            defer { cancellable.cancel() }
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い"), live("胃")])
+            ctx.step(printableKeyEventAction(character: "m"), [live("胃m")])
+            ctx.step(printableKeyEventAction(character: "a"), [live("胃ま"), live("今")])
+            // 表示が変わった直後のバックスペースは、1文字消さずに変わる前の表示に戻す
+            ctx.step(backspaceAction, [live("胃ま")])
+            // もう一度押すと1文字消す
+            ctx.step(backspaceAction, [live("胃")])
+            ctx.step(backspaceAction, [.composing()])
+        }
+    }
+
+    @MainActor func testLiveConversionBackspaceRevertsToKana() {
+        Global.dictionary.setEntries(["い": [Word("胃")]])
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            let cancellable = requestLiveConversionOnYomiChange(ctx)
+            defer { cancellable.cancel() }
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い"), live("胃")])
+            // かなから変わったときは、かなに戻す
+            ctx.step(backspaceAction, [.composing("い")])
+            // 戻した表示のまま確定し、取り消した語はユーザー辞書に登録しない
+            Global.dictionary.setEntries([:])
+            ctx.step(enterAction, [.fixedText("い")])
+            XCTAssertEqual(Global.dictionary.refer("い"), [])
+            // 確定したあとに同じ読みを打ったときは、またライブ変換する
+            Global.dictionary.setEntries(["い": [Word("胃")]])
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い"), live("胃")])
+        }
+    }
+
+    @MainActor func testLiveConversionBackspaceDeletesRepeatedly() {
+        Global.dictionary.setEntries(["い": [Word("胃")], "いま": [Word("今")], "いまは": [Word("居間は")]])
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            let cancellable = requestLiveConversionOnYomiChange(ctx)
+            defer { cancellable.cancel() }
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い"), live("胃")])
+            ctx.step(printableKeyEventAction(character: "m"), [live("胃m")])
+            ctx.step(printableKeyEventAction(character: "a"), [live("胃ま"), live("今")])
+            ctx.step(printableKeyEventAction(character: "h"), [live("今h")])
+            ctx.step(printableKeyEventAction(character: "a"), [live("今は"), live("居間は")])
+            ctx.step(backspaceAction, [live("今は")])
+            ctx.step(backspaceAction, [live("今")])
+            // 消したあとの読みがライブ変換されて表示が変わっても、続けて押したときは戻さずに消す
+            ctx.step(backspaceAction, [.composing("い"), live("胃")])
+            ctx.step(backspaceAction, [.composing()])
+        }
+    }
+
+    @MainActor func testLiveConversionBackspaceAfterAnotherKeyDeletes() {
+        Global.dictionary.setEntries(["い": [Word("胃")], "いま": [Word("胃ま")]])
+        withLiveConversion {
+            let ctx = StateMachineTestContext()
+            let cancellable = requestLiveConversionOnYomiChange(ctx)
+            defer { cancellable.cancel() }
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い"), live("胃")])
+            // 表示が変わったあとに別のキーを打っていたら、これまでどおり 1 文字消す
+            ctx.step(printableKeyEventAction(character: "m"), [live("胃m")])
+            ctx.step(backspaceAction, [live("胃")])
+            ctx.step(printableKeyEventAction(character: "m"), [live("胃m")])
+            // ライブ変換しても表示が変わらなければ、これまでどおり 1 文字消す
+            ctx.step(printableKeyEventAction(character: "a"), [live("胃ま"), live("胃ま")])
+            ctx.step(backspaceAction, [.composing("い"), live("胃")])
+        }
+    }
+
+    @MainActor func testLiveConversionRevertedYomiIsNotConvertedAgain() {
+        Global.dictionary.setEntries(["い": [Word("胃")]])
+        withLiveConversion {
+            Global.fixByPunctuation = true
+            let ctx = StateMachineTestContext()
+            let cancellable = requestLiveConversionOnYomiChange(ctx)
+            defer { cancellable.cancel() }
+            ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い"), live("胃")])
+            ctx.step(backspaceAction, [.composing("い")])
+            // 送り仮名の入力を始めてやめても、取り消したライブ変換は出さない
+            ctx.step(printableKeyEventAction(character: "t", withShift: true), [.composing("い*t")])
+            ctx.step(backspaceAction, [.composing("い*")])
+            ctx.step(backspaceAction, [.composing("い")])
+            // 句読点で確定するときも、戻した表示のまま確定する
+            ctx.step(printableKeyEventAction(character: "."), [.fixedText("い。")])
+        }
+    }
+
+    @MainActor func testLiveConversionBackspaceRevertsResultFromModel() async {
+        // 言語モデルの結果が裏で届いて表示が変わったときも、変わる前の表示に戻す
+        let scorer = ConvertScorer(["い": "胃", "いま": "今"])
+        let originalRanker = Global.candidateRanker
+        let originalLiveConversion = Global.liveConversion
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.liveConversion = originalLiveConversion
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.liveConversion = true
+
+        func waitForDisplay(_ ctx: StateMachineTestContext, _ text: String) async {
+            let expected = live(text)
+            let expectation = expectation(description: "liveConversion")
+            let cancellable = ctx.stateMachine.inputMethodEvent.sink { event in
+                if event == expected {
+                    expectation.fulfill()
+                }
+            }
+            await fulfillment(of: [expectation], timeout: 2)
+            cancellable.cancel()
+            ctx.expect([expected])
+        }
+
+        let ctx = StateMachineTestContext()
+        let cancellable = requestLiveConversionOnYomiChange(ctx)
+        defer { cancellable.cancel() }
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        await waitForDisplay(ctx, "胃")
+        ctx.step(printableKeyEventAction(character: "m"), [live("胃m")])
+        ctx.step(printableKeyEventAction(character: "a"), [live("胃ま")])
+        await waitForDisplay(ctx, "今")
+        ctx.step(backspaceAction, [live("胃ま")])
+        ctx.step(backspaceAction, [live("胃")])
+        XCTAssertEqual(scorer.yomis, ["い", "いま"], "戻したあとに同じ読みを頼み直さない")
+    }
+
     @MainActor func testFixByPunctuationOff() {
         // 初期値 (オフ) では macSKK と同じく、▽ で打った句読点は読みに付ける
         let ctx = StateMachineTestContext()
