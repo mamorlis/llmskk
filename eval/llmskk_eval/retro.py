@@ -4,7 +4,7 @@ IME では読み(ローマ字をかなにしたもの)を採点サービスの `
 `convert` はライブ変換と同じもので、zenz に「U+EE02 左文脈 U+EE00 読み(カタカナ) U+EE01」の続きを貪欲に生成させ、
 読みのかなと合わない結果(`is_consistent`)は捨てる。ここではそれをなぞるほか、比べるためのやり方を足す。
 
-- `greedy`: IME の `ZenzScorer.convert` と同じ(制約なしの貪欲、生成は読みの文字数 + 8 トークンまで)
+- `greedy`: IME の `ZenzScorer.convert` と同じ(制約なしの貪欲、生成は読みの文字数 + 8 トークンまで。区切り文字が出たらその手前まで)
 - `constrained`: 貪欲だが、各手で読みのかなと合わなくなるトークン(と使えない文字)を飛ばす(生成し直しても読みと合わない結果が出にくい)
 - `beam`: `constrained` と同じ制約のビームサーチで、よい順に何通りか返す(もう一度 C-j で出す候補)
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import codecs
 import time
+import unicodedata
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -27,6 +28,19 @@ PUNCTUATION = set("、。，．！？「」『』（）・")
 def is_sentence_char(ch: str) -> bool:
     """文の変換結果に使ってよい文字。単語登録の案の文字に句読点とかっこを足したもの"""
     return is_suggestion_char(ch) or ch in PUNCTUATION
+
+
+def before_tag(text: str) -> str | None:
+    """zenz の区切り文字(U+EE00〜U+EE0F)が出てきたら、その手前まで。IME の GeneratedText.beforeTag と同じ"""
+    for i, ch in enumerate(text):
+        if 0xEE00 <= ord(ch) <= 0xEE0F:
+            return text[:i]
+    return None
+
+
+def is_readable(text: str) -> bool:
+    """画面に出してよい文字だけでできているか。IME の GeneratedText.isReadable と同じ"""
+    return all(ch not in "\ufffc\ufffd〓" and unicodedata.category(ch) not in ("Co", "Cc", "Cn", "Cs") for ch in text)
 
 
 def prefix_ok(text: str, kana: str) -> bool:
@@ -90,16 +104,20 @@ class SentenceConverter:
         self._start(context, yomi)
         max_tokens = len(kana) + 8
         out: tuple[int, ...] = ()
+        tagged: str | None = None
         while len(out) < max_tokens:
             best = int(np.argmax(self._logits(out)))
             if best in self.eog:
                 break
             out += (best,)
+            tagged = before_tag(self._detok(out, final=True))
+            if tagged is not None:
+                break
         seconds = time.perf_counter() - t0
-        if len(out) >= max_tokens:
+        if tagged is None and len(out) >= max_tokens:
             return Conversion([], seconds, len(out))
-        text = self._detok(out, final=True)
-        return Conversion([text] if is_consistent(text, kana) else [], seconds, len(out))
+        text = self._detok(out, final=True) if tagged is None else tagged
+        return Conversion([text] if is_consistent(text, kana) and is_readable(text) else [], seconds, len(out))
 
     def constrained(self, context: str, yomi: str, top_k: int = 32) -> Conversion:
         """各手で読みと合わなくなるトークンを飛ばす貪欲"""
