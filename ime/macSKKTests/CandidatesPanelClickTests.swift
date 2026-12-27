@@ -75,9 +75,69 @@ final class CandidatesPanelClickTests: XCTestCase {
         }
     }
 
+    /// 確定してパネルを閉じたあとに選択が変わると、注釈を引いてパネルをもう一度表示してしまう
+    @MainActor func testPanelStaysClosedAfterClick() throws {
+        for row in 0..<3 {
+            let panel = try showPanel(showAnnotation: true)
+            defer { panel.orderOut(nil) }
+            var cancellables: Set<AnyCancellable> = []
+            // InputControllerと同じく、クリックされたら確定してパネルを閉じ、選択が変わったら注釈を設定して表示し直す
+            panel.viewModel.clicked.sink { _ in panel.orderOut(nil) }.store(in: &cancellables)
+            panel.viewModel.$selected.dropFirst().compactMap { $0 }.sink { selected in
+                panel.setSystemAnnotation("システム辞書の注釈", for: selected.word)
+                panel.show(windowLevel: .floating)
+            }.store(in: &cancellables)
+            let (_, point) = try location(row: row, in: panel)
+            press(panel, at: point)
+            XCTAssertFalse(panel.isVisible, "row=\(row)")
+        }
+    }
 
-    /// ボタンを押しただけでは選択を変えない。
-    /// 選択を変えると注釈を引いてパネルを表示し直すので、離すまでの間にパネルが変わってしまう
+    /// 注釈をクリックしたら選択中の変換候補のクリックとして扱う
+    @MainActor func testClickAnnotation() throws {
+        for left in [false, true] {
+            for (dy, name) in [(CGFloat(24), "辞書の名前"), (45, "注釈の文"), (120, "余白")] {
+                let panel = try showPanel(showAnnotation: true, annotationInLeft: left)
+                defer { panel.orderOut(nil) }
+                panel.setSystemAnnotation(String(repeating: "注釈", count: 10), for: "戸")
+                panel.show(windowLevel: .floating)
+                pumpEvents(for: 0.3)
+                let recorder = Recorder()
+                var cancellables: Set<AnyCancellable> = []
+                panel.viewModel.clicked.sink { recorder.clicked.append($0.word) }.store(in: &cancellables)
+                let x = left ? panel.frame.minX + 60 : panel.frame.maxX - 240
+                press(panel, at: NSPoint(x: x, y: panel.frame.maxY - dy))
+                XCTAssertEqual(recorder.clicked, ["戸"], "\(name) left=\(left) frame=\(panel.frame)")
+            }
+        }
+    }
+
+    /// 変換候補をインラインで表示しているときは注釈だけを表示する
+    @MainActor func testClickInlineAnnotation() throws {
+        let panel = try showPanel(showAnnotation: true)
+        defer { panel.orderOut(nil) }
+        let candidate = Candidate("都", annotations: [Annotation(dictId: "SKK-JISYO.L", text: "みやこ")])
+        panel.setCandidates(.inline, selected: candidate)
+        panel.show(windowLevel: .floating)
+        pumpEvents(for: 0.3)
+        let recorder = Recorder()
+        var cancellables: Set<AnyCancellable> = []
+        panel.viewModel.clicked.sink { recorder.clicked.append($0.word) }.store(in: &cancellables)
+        press(panel, at: NSPoint(x: panel.frame.midX, y: panel.frame.midY))
+        XCTAssertEqual(recorder.clicked, ["都"], "frame=\(panel.frame)")
+    }
+
+    /// マウスのボタンを押して、少しあとに同じところで離す
+    @MainActor private func press(_ panel: CandidatesPanel, at point: NSPoint) {
+        Self.post(.leftMouseDown, to: panel, at: point)
+        // ボタンを押している間のイベントの処理 (トラッキング) のなかでも動くように.commonで登録する
+        let releaser = Releaser(panel: panel, point: point)
+        let timer = Timer(timeInterval: 0.15, target: releaser, selector: #selector(Releaser.releaseButton), userInfo: nil, repeats: false)
+        RunLoop.main.add(timer, forMode: .common)
+        pumpEvents(for: 0.8)
+    }
+
+    /// ボタンを押して変換候補の外で離したときは選択を変えない
     @MainActor func testMouseDownDoesNotChangeSelection() throws {
         let panel = try showPanel(showAnnotation: true)
         defer { panel.orderOut(nil) }
@@ -134,12 +194,7 @@ final class CandidatesPanelClickTests: XCTestCase {
 
         // マウスカーソルは画面の同じ位置にとどまる
         let (_, point) = try location(row: row, in: panel)
-        Self.post(.leftMouseDown, to: panel, at: point)
-        // ボタンを押している間のイベントの処理 (トラッキング) のなかでも動くように.commonで登録する
-        let releaser = Releaser(panel: panel, point: point)
-        let timer = Timer(timeInterval: 0.15, target: releaser, selector: #selector(Releaser.releaseButton), userInfo: nil, repeats: false)
-        RunLoop.main.add(timer, forMode: .common)
-        pumpEvents(for: 0.8)
+        press(panel, at: point)
         return recorder.clicked
     }
 
