@@ -2486,6 +2486,14 @@ final class StateMachine {
 
     /// StateMachine外で選択されている変換候補が更新されたときに通知される
     func didSelectCandidate(_ candidate: Candidate) {
+        if let nextWordIndex {
+            // 予測入力の候補を選んでいるときは、変換候補パネルに予測入力の候補を出している
+            if let index = nextWords.firstIndex(of: candidate.word), index != nextWordIndex {
+                self.nextWordIndex = index
+                inputMethodEventSubject.send(.markedText(MarkedText([.markerSelect, .emphasized(nextWords[index])])))
+            }
+            return
+        }
         if case .selecting(var selecting) = state.inputMethod {
             // 自分で変換候補パネルに反映したときも通知されるので、選択中の変換候補と同じときはなにもしない。
             // ChromiumのWebコンテンツはキー処理中に受けたsetMarkedTextのうち最後の1回しか反映しないため、

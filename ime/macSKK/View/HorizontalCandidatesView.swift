@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import Combine
 import SwiftUI
 
 struct HorizontalCandidatesView: View {
@@ -28,6 +27,7 @@ struct HorizontalCandidatesView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                     .opacity(0.9)
+                    .fixesSelectedOnClick(candidates)
                 } else {
                     Spacer(minLength: Self.annotationPopupHeight)
                 }
@@ -51,7 +51,7 @@ struct HorizontalCandidatesView: View {
                     .background(candidates.selected == candidate ? Color.accentColor : Color.clear)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        candidates.clicked.send(candidate)
+                        candidates.click(candidate)
                     }
                 }
                 if candidates.showPage {
@@ -74,6 +74,7 @@ struct HorizontalCandidatesView: View {
                 .fixedSize(horizontal: false, vertical: /*@START_MENU_TOKEN@*/true/*@END_MENU_TOKEN@*/)
                 .optionalBackground(candidates.annotationBackgroundColor, cornerRadius: 10)
                 .opacity(0.9)
+                .fixesSelectedOnClick(candidates)
             }
         }
         .background(Color.clear)

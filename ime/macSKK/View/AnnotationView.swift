@@ -52,6 +52,19 @@ struct AnnotationView: View {
     }
 }
 
+extension View {
+    /// 注釈をクリックしたとき、選択中の変換候補をクリックしたときと同じように確定する。
+    /// 注釈の文をドラッグして選択できるように、simultaneousGestureを使う
+    func fixesSelectedOnClick(_ candidates: CandidatesViewModel) -> some View {
+        contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded {
+                if let selected = candidates.selected {
+                    candidates.click(selected)
+                }
+            })
+    }
+}
+
 struct AnnotationView_Previews: PreviewProvider {
     static let annotationFont: Font = .system(size: CGFloat(13))
     static var previews: some View {

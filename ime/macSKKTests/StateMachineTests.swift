@@ -4882,6 +4882,24 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(scorer.contexts.last, "あます。")
     }
 
+    /// 注釈を表示するときは1回目のクリックで選択だけする。そのあとキーで確定したときは、選択した候補で確定する
+    @MainActor func testSelectNextWordByClick() async {
+        let scorer = NextWordScorer(words: ["おります。", "ます。"])
+        let originalRanker = Global.candidateRanker
+        defer { Global.candidateRanker = originalRanker }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.predictNextWords = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("あ")])
+        await waitForNextWords(ctx)
+        ctx.step(tabAction, [.selecting("おります。")])
+        ctx.stateMachine.didSelectCandidate(Candidate("ます。"))
+        ctx.expect([.selecting("ます。")])
+        XCTAssertEqual(ctx.stateMachine.nextWordIndex, 1)
+        ctx.step(enterAction, [.fixedText("ます。")])
+    }
+
     /// 範囲指定を無視するクライアントではキャレット位置に未確定文字列が置かれる。
     /// ChromiumのWebコンテンツは書き込みをキー処理が終わるまで読み取りに反映しないので、置けたかどうかは判定しない
     @MainActor func testKakuteiUndoWhenReplacementRangeIgnored() {

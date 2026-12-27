@@ -25,7 +25,7 @@ enum CurrentCandidates {
 final class CandidatesViewModel: ObservableObject {
     @Published var candidates: CurrentCandidates
     @Published var selected: Candidate?
-    /// マウスでクリックされた変換候補を流すストリーム。
+    /// マウスのクリックで確定する変換候補を流すストリーム。``click(_:)``を参照。
     /// すでに選択中の変換候補をクリックしたときも通知したいので、selectedの変化とは別に流す
     let clicked = PassthroughSubject<Candidate, Never>()
     /// 選択中の変換候補のシステム辞書での注釈。キーは変換候補
@@ -64,6 +64,18 @@ final class CandidatesViewModel: ObservableObject {
     }
 
     private var cancellables: Set<AnyCancellable> = []
+
+    /// 変換候補がマウスでクリックされたときに呼ぶ。
+    ///
+    /// 注釈を表示しないときは1回のクリックで確定する。
+    /// 注釈を表示するときは、確定する前に注釈を読めるように、1回目のクリックで選択して2回目のクリックで確定する
+    func click(_ candidate: Candidate) {
+        if showAnnotationPopover && selected != candidate {
+            selected = candidate
+        } else {
+            clicked.send(candidate)
+        }
+    }
 
     init(
         candidates: [Candidate],
