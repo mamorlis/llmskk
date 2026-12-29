@@ -150,9 +150,12 @@ final class UpdateInstallerTests: XCTestCase {
         let connection = NSXPCConnection(serviceName: UpdateInstallerClient.serviceName)
         connection.remoteObjectInterface = NSXPCInterface(with: (any UpdateInstallerServiceProtocol).self)
         connection.resume()
+        let url = FileManager.default.temporaryDirectory.appending(path: "probe-\(UUID().uuidString)")
+        try Data("x".utf8).write(to: url)
+        let fileHandle = try FileHandle(forReadingFrom: url)
         let result = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
             let proxy = connection.remoteObjectProxyWithErrorHandler { continuation.resume(returning: "error \($0)") } as! any UpdateInstallerServiceProtocol
-            proxy.install(package: .nullDevice, version: "probe", prompt: "") { continuation.resume(returning: "\($0 ?? "") \($1 ?? "")") }
+            proxy.install(package: fileHandle, version: "probe", prompt: "") { continuation.resume(returning: "\($0 ?? "") \($1 ?? "")") }
         }
         connection.invalidate()
         XCTFail("PROBE \(result)")
