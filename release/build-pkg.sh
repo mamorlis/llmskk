@@ -14,6 +14,8 @@
 #     NOTARY_KEYCHAIN_PROFILE     `xcrun notarytool store-credentials` で保存したプロファイル名（Mac で実行するとき）
 #     APPLE_ID と APPLE_APP_SPECIFIC_PASSWORD
 #                               Apple ID と App 用パスワード（GitHub Actions はこちら）
+# 開発版を作るときの環境変数:
+#   LLMSKK_DEV_BUILD              開発版の通し番号。バージョンが X.Y.Z.<番号> になる（.github/workflows/dev.yml が付ける）
 # 証明書 "Developer ID Application" と "Developer ID Installer" はキーチェーンに入れておく。
 #
 # 成果物は build/release/out/ に置く。
@@ -57,6 +59,12 @@ versions=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \(.*\);$/\1/p' "$IME/macSK
 [[ $(wc -l <<<"$versions") -eq 1 ]] || fail "MARKETING_VERSION が 1 つに決まりません: $(tr '\n' ' ' <<<"$versions")"
 VERSION=$versions
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "MARKETING_VERSION が X.Y.Z の形ではありません: $VERSION"
+version_settings=()
+if [[ -n "${LLMSKK_DEV_BUILD:-}" ]]; then
+  [[ $LLMSKK_DEV_BUILD =~ ^[1-9][0-9]*$ ]] || fail "LLMSKK_DEV_BUILD が番号ではありません: $LLMSKK_DEV_BUILD"
+  VERSION="$VERSION.$LLMSKK_DEV_BUILD"
+  version_settings=(MARKETING_VERSION="$VERSION")
+fi
 echo "llmskk $VERSION のインストーラを作ります（署名: $([[ $SIGN -eq 1 ]] && echo あり || echo なし)）"
 
 if [[ $SIGN -eq 1 ]]; then
@@ -122,6 +130,8 @@ else
     DEVELOPMENT_TEAM=
   )
 fi
+# macOS の bash 3.2 では、空の配列をそのまま展開すると set -u で止まる
+build_settings+=(${version_settings[@]+"${version_settings[@]}"})
 (
   cd "$IME"
   xcodebuild -project macSKK.xcodeproj -scheme macSKK -configuration Release \
@@ -141,6 +151,8 @@ mkdir -p "$(dirname "$APP")"
 ditto "$APP_SRC" "$APP"
 
 codesign --verify --deep --strict --verbose=2 "$APP"
+app_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+[[ $app_version == "$VERSION" ]] || fail "アプリのバージョンが $VERSION ではありません: $app_version"
 echo "アーキテクチャ: $(lipo -archs "$APP/Contents/MacOS/$APP_NAME")"
 if [[ $SIGN -eq 1 ]]; then
   # 実行ファイル（アプリと XPC サービス）は Hardened Runtime が必要。フレームワークは署名とタイムスタンプだけ確かめる

@@ -12,9 +12,12 @@ class FetchUpdateService: NSObject, FetchUpdateServiceProtocol {
      * GitHub APIで最新のリリースを取得する。
      * APIドキュメントにもあるようにパブリックリソースのみの場合は認証不要で取得できる。
      * https://docs.github.com/ja/rest/releases/releases?apiVersion=2022-11-28#get-the-latest-release
+     *
+     * 開発版はプレリリースなので latest には出てこない。決まったタグ dev のリリースを取得する。
      */
-    @objc func fetch() async throws -> Data {
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/mamorlis/llmskk/releases/latest")!)
+    @objc func fetch(development: Bool) async throws -> Data {
+        let path = development ? "tags/dev" : "latest"
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/mamorlis/llmskk/releases/\(path)")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         do {

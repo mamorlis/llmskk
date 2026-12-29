@@ -38,19 +38,22 @@ struct Release: Sendable, Decodable {
 }
 
 extension Release {
+    /// 開発版を置くプレリリースのタグ。1 つのリリースを新しい開発版で書き換えていく (.github/workflows/dev.yml)
+    private static let developmentTag = "dev"
     /// インストーラの大きさの上限。想定より大きなファイルはダウンロードしない
     private static let maxPackageSize = 200 << 20
 
     /**
      * アプリの中から更新するときにダウンロードするインストーラ (pkg)。
      *
-     * release ワークフローが添付する名前と場所のもので、GitHub がハッシュを付けているものだけを使う。なければ nil。
+     * release と dev のワークフローが添付する名前と場所のもので、GitHub がハッシュを付けているものだけを使う。なければ nil。
      * ハッシュは壊れたファイルを見つけるためのもので、配布元の確認は UpdateInstallerService が pkg の署名と公証で行う。
      */
     var package: DownloadableResource? {
         let filename = "llmskk-\(version).pkg"
+        let tag = version.isDevelopment ? Self.developmentTag : version.description
         guard let asset = assets.first(where: { $0.name == filename }),
-              asset.url.absoluteString == "https://github.com/mamorlis/llmskk/releases/download/\(version)/\(filename)",
+              asset.url.absoluteString == "https://github.com/mamorlis/llmskk/releases/download/\(tag)/\(filename)",
               (1...Self.maxPackageSize).contains(asset.size),
               let match = asset.digest?.wholeMatch(of: /sha256:([0-9a-f]{64})/) else {
             return nil

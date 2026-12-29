@@ -80,6 +80,11 @@
 "Check For Update" = "Check For Update…";
 "Open Release Page" = "Open Release Page";
 "Update To %@" = "Update to %@";
+"Update To Development %@" = "Update To %@ (Development)";
+"Back To Stable %@" = "Go Back To %@ (Stable)";
+"DevelopmentVersion" = "(Development)";
+"UseDevelopmentReleases" = "Use development versions";
+"UseDevelopmentReleasesDescription" = "Try changes on the main branch right away. These versions are built automatically, so something may not work. Uncheck this to go back to the stable version with the same number.";
 "UpdateInstallDescription" = "Downloads the new version, checks its developer signature and Apple notarization, and replaces the current one. If llmskk is installed for all users, you will be asked for an administrator password. llmskk then quits, and the new version starts the next time you type.";
 "UpdateInstalling" = "Checking and installing…";
 "UpdateAuthorizationPrompt" = "llmskk will be updated to %@.";

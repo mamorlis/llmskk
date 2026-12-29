@@ -146,6 +146,8 @@ final class SettingsViewModel: ObservableObject {
     }()
     /// CheckUpdaterで取得した最新のリリース。取得前はnil
     @Published var latestRelease: Release? = nil
+    /// 更新で開発版 (main から自動で作った版) も使うか
+    @Published var usesDevelopmentReleases: Bool = UserDefaults.app.bool(forKey: UserDefaultsKeys.usesDevelopmentReleases)
     /// 設定画面からの更新の状態
     @Published var updateInstallState: UpdateInstallState = .idle
     /// 設定画面で次に見せる項目。設定画面が切り替えたら nil に戻す
@@ -853,6 +855,14 @@ final class SettingsViewModel: ObservableObject {
             UserDefaults.app.set(findCompletionFromAllDicts, forKey: UserDefaultsKeys.findCompletionFromAllDicts)
             Global.findCompletionFromAllDicts = findCompletionFromAllDicts
             logger.log("一般の辞書を使って補完するかを\(findCompletionFromAllDicts)に変更しました")
+        }.store(in: &cancellables)
+
+        $usesDevelopmentReleases.dropFirst().sink { [weak self] usesDevelopmentReleases in
+            UserDefaults.app.set(usesDevelopmentReleases, forKey: UserDefaultsKeys.usesDevelopmentReleases)
+            // 切り替える前に見つけた版は出さない
+            self?.latestRelease = nil
+            self?.updateInstallState = .idle
+            logger.log("更新で開発版も使うかを\(usesDevelopmentReleases)に変更しました")
         }.store(in: &cancellables)
 
         $rerankCandidates.dropFirst().sink { [weak self] rerankCandidates in
@@ -1710,20 +1720,27 @@ final class SettingsViewModel: ObservableObject {
         defer {
             fetchingRelease = false
         }
-        let release = try await LatestReleaseFetcher.shared.fetch()
+        let release = try await LatestReleaseFetcher.shared.fetch(development: usesDevelopmentReleases)
         latestRelease = release
         return release
     }
 
-    /// 使っている版より新しい版
+    /// 使っている版
+    static var currentVersion: ReleaseVersion? {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { try? ReleaseVersion(string: $0) }
+    }
+
+    /// 入れ替えられる版。使っている版より新しい版か、開発版をやめたときに戻せる安定版
     var availableUpdate: Release? {
-        guard let latestRelease,
-              let currentString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-              let currentVersion = try? ReleaseVersion(string: currentString),
-              latestRelease.version > currentVersion else {
+        guard let latestRelease, let currentVersion = Self.currentVersion,
+              Self.canUpdate(from: currentVersion, to: latestRelease.version, usesDevelopmentReleases: usesDevelopmentReleases) else {
             return nil
         }
         return latestRelease
+    }
+
+    static func canUpdate(from current: ReleaseVersion, to version: ReleaseVersion, usesDevelopmentReleases: Bool) -> Bool {
+        version > current || (!usesDevelopmentReleases && version.isStableRelease(of: current))
     }
 
     /// 新しい版をダウンロードして入れ、終わったら llmskk を終了する。次に入力するときに macOS が新しい版を起動する

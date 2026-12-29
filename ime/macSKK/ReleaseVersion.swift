@@ -9,13 +9,18 @@ struct ReleaseVersion: Comparable, CustomStringConvertible, Sendable, Decodable 
         case invalidFormat
     }
 
-    // 将来その下にベータとかアルファの情報を追加するかも
     let major: Int
     let minor: Int
     let patch: Int
+    /// 開発版の通し番号。0.2.0.57 は、0.2.0 のあとに main から作った開発版。安定版は nil
+    let build: Int?
+
+    /// main から自動で作った開発版か
+    var isDevelopment: Bool { build != nil }
 
     var description: String {
-        return "\(major).\(minor).\(patch)"
+        let stable = "\(major).\(minor).\(patch)"
+        return build.map { "\(stable).\($0)" } ?? stable
     }
 
     // Comparable
@@ -24,27 +29,41 @@ struct ReleaseVersion: Comparable, CustomStringConvertible, Sendable, Decodable 
             return lhs.major < rhs.major
         } else if lhs.minor != rhs.minor {
             return lhs.minor < rhs.minor
-        } else {
+        } else if lhs.patch != rhs.patch {
             return lhs.patch < rhs.patch
+        } else {
+            // 開発版は、同じ番号の安定版より新しく、次の番号の安定版より古い
+            return (lhs.build ?? 0) < (rhs.build ?? 0)
         }
     }
 
-    init(major: Int, minor: Int, patch: Int) {
+    /// 開発版 other をやめて戻せる安定版か。設定や辞書の形が変わっているかもしれないので、同じ番号の安定版にだけ戻せる
+    func isStableRelease(of other: Self) -> Bool {
+        !isDevelopment && other.isDevelopment && (major, minor, patch) == (other.major, other.minor, other.patch)
+    }
+
+    init(major: Int, minor: Int, patch: Int, build: Int? = nil) {
         self.major = major
         self.minor = minor
         self.patch = patch
+        self.build = build
     }
 
     init(string: String) throws {
-        guard let match = string.wholeMatch(of: /([0-9]+)\.([0-9]+)\.([0-9]+)/),
+        guard let match = string.wholeMatch(of: /([0-9]+)\.([0-9]+)\.([0-9]+)(?:\.([1-9][0-9]*))?/),
               let major = Int(match.1),
               let minor = Int(match.2),
               let patch = Int(match.3) else {
             throw ReleaseVersionError.invalidFormat
         }
-        self.major = major
-        self.minor = minor
-        self.patch = patch
+        var build: Int?
+        if let string = match.4 {
+            guard let number = Int(string) else {
+                throw ReleaseVersionError.invalidFormat
+            }
+            build = number
+        }
+        self.init(major: major, minor: minor, patch: patch, build: build)
     }
 
     init(from decoder: any Decoder) throws {

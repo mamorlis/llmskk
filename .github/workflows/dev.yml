@@ -1,0 +1,76 @@
+name: dev
+
+# main が変わるたびに開発版のインストーラ (pkg) を作り、GitHub のプレリリース「dev」に置く。
+# 設定画面で「開発版も使う」にチェックした llmskk が、ここから更新する。手順や仕組みは RELEASING.md を参照。
+#
+# バージョンは MARKETING_VERSION の後ろにこのワークフローの実行番号を付けたもの (0.2.0.57 など)。
+# 実行番号は増えるだけなので、新しい開発版ほど大きくなる。ワークフローのファイル名を変えると 1 に戻るので変えない。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ime/**'
+      - 'release/**'
+      - '.github/workflows/dev.yml'
+      - '!**.md'
+  workflow_dispatch:
+
+# 続けてマージされたら、最後のものだけ作る
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pkg:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    permissions:
+      # プレリリースを書き換えるため
+      contents: write
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - name: Select Xcode version
+      run: sudo xcode-select -s '/Applications/Xcode_27.2.app/Contents/Developer'
+    # test.yml と同じキーで llama.cpp の xcframework のダウンロードを共有する
+    - uses: actions/cache@v5
+      with:
+        path: ime/.spm
+        key: spm-${{ hashFiles('ime/LlamaFramework/Package.swift', 'ime/macSKK.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+    - name: Import signing certificates
+      env:
+        DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+        DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      run: release/import-certificates.sh
+    - name: Build pkg
+      id: build
+      env:
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        APPLE_ID: ${{ secrets.APPLE_ID }}
+        APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        LLMSKK_DEV_BUILD: ${{ github.run_number }}
+      run: release/build-pkg.sh
+    # クラッシュログを読むためのシンボルも入っている
+    - uses: actions/upload-artifact@v7
+      with:
+        name: llmskk-${{ steps.build.outputs.version }}
+        path: build/release/out/
+        retention-days: 30
+    - name: Publish development release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ steps.build.outputs.version }}
+        PKG: ${{ steps.build.outputs.pkg }}
+        SHA256: ${{ steps.build.outputs.sha256 }}
+      run: release/publish-dev.sh
+    - name: Delete signing keychain
+      if: ${{ always() && env.LLMSKK_SIGNING_KEYCHAIN != '' }}
+      run: security delete-keychain "$LLMSKK_SIGNING_KEYCHAIN"

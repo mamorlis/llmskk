@@ -129,4 +129,6 @@ struct UserDefaultsKeys {
     static let userDictSyncCompletedFetch = "userDictSyncCompletedFetch"
     // 定期的な更新確認を最後に行った日時 (Date)。初期値はなし (初めて起動したときにその日時を入れる)。
     static let lastScheduledUpdateCheck = "lastScheduledUpdateCheck"
+    // 更新で開発版も使うか。Macごとに選べるよう同期しない。
+    static let usesDevelopmentReleases = "usesDevelopmentReleases"
 }

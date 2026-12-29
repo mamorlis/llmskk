@@ -65,6 +65,14 @@ IME が新しい版を確かめるのは毎月 1 日です。月末までに公�
 
 リリースの名前は数字だけにしてください（ワークフローが自動で付けます）。IME の更新確認は名前からバージョンを読み取るので、`v0.2.0` や `llmskk 0.2.0` にすると読めません。また「Set as a pre-release」にすると更新確認には出てきません。
 
+## 開発版
+
+main の `ime/` か `release/` が変わるたびに、ワークフロー `dev` ([.github/workflows/dev.yml](.github/workflows/dev.yml)) が、リリースと同じ署名と公証をした pkg を作り、プレリリース [dev](https://github.com/mamorlis/llmskk/releases/tag/dev) に置きます。手で公開する手順はなく、**マージするとそのまま公開されます**。更新の候補に出るのは、設定画面で「開発版も使う」にチェックした人だけです。
+
+- バージョンは、MARKETING_VERSION の後ろに `dev` ワークフローの実行番号を付けたもの（`0.2.0.57` など）です。安定版を公開したあとに MARKETING_VERSION を変える必要はありません。
+- リリースは 1 つを書き換えて使い、pkg は新しいものから 3 つだけ残します（[release/publish-dev.sh](release/publish-dev.sh)）。
+- いったん止めたいときは、Actions → dev の「…」→「Disable workflow」を選びます。
+
 ## うまくいかないとき
 
 - **「Secrets に次が設定されていません」**: 手順 5 を確かめてください。

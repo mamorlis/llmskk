@@ -53,11 +53,11 @@ final class UpdateInstallerService: NSObject, UpdateInstallerServiceProtocol {
         guard let team = teamIdentifier() else {
             throw Failure(reason: .unsupported, detail: "not signed by a team")
         }
-        // 署名が正しくても、古い版に戻す pkg は入れない
+        // 署名が正しくても、古い版に戻す pkg は入れない。開発版から同じ番号の安定版に戻すときだけは入れる
         guard let newVersion = try? ReleaseVersion(string: version),
               let currentString = Bundle(url: appURL)?.infoDictionary?["CFBundleShortVersionString"] as? String,
               let currentVersion = try? ReleaseVersion(string: currentString),
-              newVersion > currentVersion else {
+              newVersion > currentVersion || newVersion.isStableRelease(of: currentVersion) else {
             throw Failure(reason: .verification, detail: "not newer: \(version)")
         }
 
