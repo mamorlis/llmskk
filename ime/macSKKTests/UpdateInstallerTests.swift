@@ -123,4 +123,26 @@ final class UpdateInstallerTests: XCTestCase {
         let other = await error(try release(), download: none, install: none)
         XCTAssertEqual(other, .install(.installer))
     }
+
+    /// 同じセッションで動かさないと、管理者の認証の画面を出せない (-60007)
+    func testServiceJoinsExistingSession() throws {
+        let url = Bundle.main.bundleURL.appending(path: "Contents/XPCServices/UpdateInstallerService.xpc")
+        let service = try XCTUnwrap(Bundle(url: url)?.infoDictionary?["XPCService"] as? [String: Any])
+        XCTAssertEqual(service["JoinExistingSession"] as? Bool, true)
+    }
+
+    /// 実際のサービスにつながり、Input Methods にない版 (テストのビルド) は更新しない
+    func testServiceRejectsAppInOtherLocation() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "UpdateInstallerTests-\(UUID().uuidString)")
+        try Self.content.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let fileHandle = try FileHandle(forReadingFrom: url)
+        defer { try? fileHandle.close() }
+        do {
+            try await UpdateInstallerClient.install(package: fileHandle, version: ReleaseVersion(major: 99, minor: 0, patch: 0))
+            XCTFail("入れてはいけない")
+        } catch {
+            XCTAssertEqual(error as? UpdateInstallError, .install(.unsupported))
+        }
+    }
 }
