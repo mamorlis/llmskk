@@ -264,6 +264,9 @@
 		A1B2C3D4E5F6071829306023 /* UpdateInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306007 /* UpdateInstaller.swift */; };
 		A1B2C3D4E5F6071829306024 /* UpdateInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */; };
 		A1B2C3D4E5F6071829306025 /* UpdateInstallScriptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */; };
+		A1B2C3D4E5F607182930601A /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930600A /* ReleaseNotes.swift */; };
+		A1B2C3D4E5F607182930601B /* ReleaseNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930600B /* ReleaseNotesView.swift */; };
+		A1B2C3D4E5F607182930601C /* ReleaseNotesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930600C /* ReleaseNotesTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -574,6 +577,9 @@
 		A1B2C3D4E5F6071829306007 /* UpdateInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstaller.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallerTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallScriptTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F607182930600A /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F607182930600B /* ReleaseNotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotesView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F607182930600C /* ReleaseNotesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -782,6 +788,7 @@
 				CE6DBAAF2A85AA1200F5A227 /* LatestReleaseFetcher.swift */,
 				CED7CA3B2A839603004EF988 /* UpdateChecker.swift */,
 				A1B2C3D4E5F6071829306007 /* UpdateInstaller.swift */,
+				A1B2C3D4E5F607182930600A /* ReleaseNotes.swift */,
 				CE1B006B2BA54D9800C830FD /* SKKServService.swift */,
 				CED0984C2B779E4700F2E844 /* UNNotifier.swift */,
 				CEB52CC72E0974AF0025542F /* DateConversion.swift */,
@@ -868,6 +875,7 @@
 				CED7CA3D2A8397E4004EF988 /* UpdateCheckerTests.swift */,
 				A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */,
 				A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */,
+				A1B2C3D4E5F607182930600C /* ReleaseNotesTests.swift */,
 				CE6DBA902A846C1700F5A227 /* ReleaseVersionTests.swift */,
 				F65BF39CED3AABCF59AA6C58 /* DateConversionTests.swift */,
 				073E79CEC2123C051D8BB83B /* DateConversionYomiTests.swift */,
@@ -961,6 +969,7 @@
 				CEC376E72965199500D9C432 /* SettingsView.swift */,
 				CEADA44E2B1357090026E2BD /* GeneralView.swift */,
 				A1B2C3D4E5F6071829304E03 /* ResourceInstallStatusView.swift */,
+				A1B2C3D4E5F607182930600B /* ReleaseNotesView.swift */,
 				CECC65112F3F4357002B07F4 /* InputModeSettingsView.swift */,
 				CECC65132F3F4357002B07F4 /* InputModeColorSet.swift */,
 				CE6DBACC2A864A3B00F5A227 /* DictionariesView.swift */,
@@ -1439,6 +1448,8 @@
 				A1B2C3D4E5F6071829306021 /* UpdateInstallerServiceProtocol.swift in Sources */,
 				A1B2C3D4E5F6071829306022 /* UpdateInstallScript.swift in Sources */,
 				A1B2C3D4E5F6071829306023 /* UpdateInstaller.swift in Sources */,
+				A1B2C3D4E5F607182930601A /* ReleaseNotes.swift in Sources */,
+				A1B2C3D4E5F607182930601B /* ReleaseNotesView.swift in Sources */,
 				CE5ECF362957034B00E7BE7D /* macSKKApp.swift in Sources */,
 				CEC061C82ABB0A0100A11614 /* CompletionPanel.swift in Sources */,
 				CE4CB5CC2AD557D90046FA34 /* NumberEntry.swift in Sources */,
@@ -1553,6 +1564,7 @@
 				CED7CA3E2A8397E4004EF988 /* UpdateCheckerTests.swift in Sources */,
 				A1B2C3D4E5F6071829306024 /* UpdateInstallerTests.swift in Sources */,
 				A1B2C3D4E5F6071829306025 /* UpdateInstallScriptTests.swift in Sources */,
+				A1B2C3D4E5F607182930601C /* ReleaseNotesTests.swift in Sources */,
 				CE8DFE092CBEAA2900A24230 /* Character+AdditionsTests.swift in Sources */,
 				CE2F3B132C030C9A00CE342B /* KeyBindingTests.swift in Sources */,
 				CEA78FB229646CA100B67E25 /* UserDictTests.swift in Sources */,

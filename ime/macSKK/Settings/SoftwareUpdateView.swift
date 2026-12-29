@@ -18,10 +18,8 @@ struct SoftwareUpdateView: View {
                                 .padding(.leading)
                         }
                     }
-                    if let latestRelease = settingsViewModel.latestRelease,
-                       let markdown = try? AttributedString(markdown: latestRelease.content,
-                                                            options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-                        Text(markdown).textSelection(.enabled)
+                    if let latestRelease = settingsViewModel.latestRelease, !latestRelease.content.isEmpty {
+                        ReleaseNotesView(markdown: latestRelease.content)
                     }
                     if let release = settingsViewModel.availableUpdate {
                         updateRow(release)
@@ -125,7 +123,7 @@ struct SoftwareUpdateView_Previews: PreviewProvider {
         viewModel.latestRelease = Release(version: ReleaseVersion(major: 1, minor: 0, patch: 0),
                                           updated: Date(),
                                           url: URL(string: "https://example.com")!,
-                                          content: "- すばらしい**機能**を実装しました (#9999)\n- バグを修正しました (#10000)",
+                                          content: "## 変更点\n- すばらしい**機能**を実装しました (#9999)\n- バグを修正しました (#10000)",
                                           assets: [])
         return SoftwareUpdateView(settingsViewModel: viewModel)
     }

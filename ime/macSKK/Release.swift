@@ -7,7 +7,7 @@ struct Release: Sendable, Decodable {
     let version: ReleaseVersion
     let updated: Date
     let url: URL
-    // HTML形式
+    /// リリースの本文 (Markdown)
     let content: String
     /// リリースに添付されたファイル
     let assets: [Asset]
