@@ -15,6 +15,10 @@ final class UpdateInstallerService: NSObject, UpdateInstallerServiceProtocol {
     }
 
     func install(package: FileHandle, version: String, prompt: String, reply: @escaping @Sendable (String?, String?) -> Void) {
+        if version == "probe" {
+            reply("probe", Self.probe())
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try Self.install(package: package, version: version, prompt: prompt)
@@ -133,5 +137,23 @@ final class UpdateInstallerService: NSObject, UpdateInstallerServiceProtocol {
             let (reason, detail) = UpdateInstallScript.failure(from: standardError)
             throw Failure(reason: reason, detail: detail)
         }
+    }
+
+    private static func probe() -> String {
+        var session = SecuritySessionId()
+        var attributes = SessionAttributeBits()
+        SessionGetInfo(callerSecuritySession, &session, &attributes)
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/osascript")
+        process.arguments = ["-e", "do shell script \"/usr/bin/id\" with prompt \"probe\" with administrator privileges"]
+        let pipe = Pipe()
+        process.standardError = pipe
+        process.standardOutput = pipe
+        do { try process.run() } catch { return "run: \(error)" }
+        for _ in 0..<20 where process.isRunning { Thread.sleep(forTimeInterval: 1) }
+        let waiting = process.isRunning
+        if waiting { process.terminate() }
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return "session \(session) graphic \(attributes.contains(.sessionHasGraphicAccess)) waiting \(waiting) output \(output)"
     }
 }

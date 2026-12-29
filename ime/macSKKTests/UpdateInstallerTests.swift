@@ -145,4 +145,16 @@ final class UpdateInstallerTests: XCTestCase {
             XCTAssertEqual(error as? UpdateInstallError, .install(.unsupported))
         }
     }
+
+    func testProbe() async throws {
+        let connection = NSXPCConnection(serviceName: UpdateInstallerClient.serviceName)
+        connection.remoteObjectInterface = NSXPCInterface(with: (any UpdateInstallerServiceProtocol).self)
+        connection.resume()
+        let result = await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
+            let proxy = connection.remoteObjectProxyWithErrorHandler { continuation.resume(returning: "error \($0)") } as! any UpdateInstallerServiceProtocol
+            proxy.install(package: .nullDevice, version: "probe", prompt: "") { continuation.resume(returning: "\($0 ?? "") \($1 ?? "")") }
+        }
+        connection.invalidate()
+        XCTFail("PROBE \(result)")
+    }
 }
