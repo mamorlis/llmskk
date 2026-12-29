@@ -1,4 +1,8 @@
 #!/bin/bash -eu
+# 設定画面からの更新のときは、入れ終わってから llmskk が自分で終了する（ここで終了させると、更新を進めているサービスも止まってしまう）
+if /usr/bin/pgrep -f 'llmskk\.app/Contents/XPCServices/UpdateInstallerService\.xpc/' > /dev/null; then
+  exit 0
+fi
 asns=$(/usr/bin/lsappinfo find bundleID=io.github.mamorlis.inputmethod.llmskk)
 if [[ "$asns" = ASN* ]]; then
   /usr/bin/osascript -e 'tell application id "io.github.mamorlis.inputmethod.llmskk" to quit'

@@ -120,6 +120,13 @@ struct SettingsView: View {
             #endif
             }
         }
+        .onReceive(settingsViewModel.$requestedSection) { requestedSection in
+            // 通知などから、見せたい項目を指定して開いたとき
+            if let requestedSection {
+                selectedSection = requestedSection
+                Task { settingsViewModel.requestedSection = nil }
+            }
+        }
         .onChange(of: selectedSection) { newSection in
             if newSection != histories[historyIndex] {
                 histories.removeLast(histories.count - historyIndex - 1)

@@ -175,6 +175,25 @@ llmskk のバージョンは macSKK とは別に 0.1.0 から数えます（Xcod
 
 定期的な確認は毎月 1 日（その Mac のタイムゾーンの 0 時）に 1 回です（上流の macSKK は 12 時間ごと）。最後に確認した日時を UserDefaults の `lastScheduledUpdateCheck` に残し、その翌月の 1 日を過ぎていたら確認するので、1 日に電源が切れていたりスリープしていたりしても、次に起動したときかスリープから戻ったときに確認します。初めて起動したときは確認せず次の 1 日を待ち、通信に失敗したときは 3 時間後にもう一度試します。計算は `ScheduledUpdateCheck`（`ime/macSKK/UpdateChecker.swift`）、ループは `macSKKApp.setupReleaseFetcher` です。`ime/docs/` は上流の macSKK の説明のままなので 12 時間ごとと書いてあります。
 
+### 設定画面からの更新
+
+「ソフトウェアアップデート」の更新ボタンは、最新のリリースに添付された `llmskk-<バージョン>.pkg` をダウンロードして入れます（流れは `ime/macSKK/UpdateInstaller.swift`）。
+
+1. IME 本体が `FetchUpdateService.xpc` にダウンロードを頼み、GitHub の API が返すサイズと SHA-256 (`digest`) に一致するか確かめます。辞書やモデルと同じ仕組みです。これは壊れたファイルを見つけるためのもので、配布元の確認にはなりません（GitHub のリリースを差し替えられる人は、ハッシュも差し替えられます）。
+2. `UpdateInstallerService.xpc` が pkg の中身を `FileHandle` で受け取り、次をすべて確かめます（`UpdateInstallScript.swift`）。1 つでも違えば入れません。
+   - Apple が発行した Developer ID Installer 証明書で署名され、その Team ID がいま動いている llmskk の署名と同じ (`pkgutil --check-signature`)
+   - Apple の公証を受けている (`spctl --assess --type install`)
+   - llmskk の pkg で、リリースと同じバージョン（`pkgutil --expand` で取り出した Distribution）
+   - いまの版より新しい
+3. `/usr/sbin/installer` で入れます。`/Library/Input Methods` の llmskk なら、AppleScript の `do shell script … with administrator privileges` で管理者の認証を求めます。確かめたあとに pkg を差し替えられないように、管理者だけが触れるフォルダに写してから、写したものをもう一度確かめて入れます。`~/Library/Input Methods` の llmskk なら、管理者の権限を使わずに入れます。
+4. IME 本体が終了します（ユーザー辞書は終了するときに保存します）。次に入力するときに macOS が新しい版を起動します。pkg の postinstall は、このサービスが動いているあいだは llmskk を終了させません（終了させるとサービスも止まり、入れている途中で止まるおそれがあるため）。
+
+`UpdateInstallerService.xpc` は、インストーラを動かすために App Sandbox を使わない、llmskk でただ 1 つのプロセスです。ネットワークには接続せず、受け付けるのは「この pkg を、このバージョンとして入れる」という依頼だけです。入れる場所やコマンドは外から指定できません。
+
+Team なしで署名した開発版や、上の 2 か所のほかに置いた llmskk では、更新ボタンを押しても入れずにリリースページを案内します。
+
+更新用のライブラリの [Sparkle](https://sparkle-project.org) は使っていません。pkg での更新では Sparkle でも毎回管理者の認証が要り、更新用の署名鍵 (EdDSA) と更新情報のファイル (appcast) の管理が増えるためです。
+
 上流の更新を取り込むと MARKETING_VERSION が macSKK の番号で衝突することがあるので、そのときは llmskk の番号を残してください。
 
 リリースの作り方は [RELEASING.md](RELEASING.md) にあります。

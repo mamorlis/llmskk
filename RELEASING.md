@@ -61,6 +61,8 @@ gh secret set DEVELOPER_ID_P12_PASSWORD -R mamorlis/llmskk   # 聞かれたら�
 
 IME が新しい版を確かめるのは毎月 1 日です。月末までに公開すれば、次の 1 日に使っている人へ通知が届きます。
 
+使っている人は、設定画面の更新ボタンからこの pkg を入れます。ボタンは添付の名前が `llmskk-<バージョン>.pkg` のものだけを使うので、名前を変えたり、ほかの方法で作った pkg に差し替えたりしないでください。
+
 リリースの名前は数字だけにしてください（ワークフローが自動で付けます）。IME の更新確認は名前からバージョンを読み取るので、`v0.2.0` や `llmskk 0.2.0` にすると読めません。また「Set as a pre-release」にすると更新確認には出てきません。
 
 ## うまくいかないとき
@@ -81,6 +83,8 @@ IME が新しい版を確かめるのは毎月 1 日です。月末までに公�
 - [release/import-certificates.sh](release/import-certificates.sh): GitHub Actions の中で、Secrets の証明書を一時キーチェーンに読み込みます。キーチェーンはワークフローの最後に消します。
 - `release/` やワークフローを変えた PR では、署名なしでビルドと pkg の組み立てができるかだけを確かめます（Secrets は使いません）。
 - インストーラは `/Library/Input Methods`（「自分専用にインストール」を選んだときは `~/Library/Input Methods`）に llmskk.app を入れ、動いている llmskk を終了させます (`ime/script/scripts/postinstall`)。上流 macSKK と違い、同じ識別子の開発版がほかの場所にあってもそちらを上書きしないようにしています（[release/component.plist](release/component.plist) の BundleIsRelocatable）。
+- 署名するときは最後に、設定画面からの更新と同じ方法で pkg を確かめ、受け付けられない pkg ならワークフローを止めます（確かめる内容は [DEVELOPMENT.md](DEVELOPMENT.md#設定画面からの更新)）。
+- 設定画面からの更新は、いま動いている llmskk と同じ Team の署名だけを受け付けます。証明書を更新しても Team が同じなら問題ありませんが、Team を変えると、使っている人は一度だけ手で pkg を入れ直す必要があります。
 - SKK 辞書と言語モデルは同梱しません。
 
 ### リリース版で使えないもの

@@ -146,6 +146,10 @@ final class SettingsViewModel: ObservableObject {
     }()
     /// CheckUpdaterで取得した最新のリリース。取得前はnil
     @Published var latestRelease: Release? = nil
+    /// 設定画面からの更新の状態
+    @Published var updateInstallState: UpdateInstallState = .idle
+    /// 設定画面で次に見せる項目。設定画面が切り替えたら nil に戻す
+    @Published var requestedSection: SettingsView.Section? = nil
     /// リリースの確認中かどうか
     @Published var fetchingRelease: Bool = false
     /// すべての利用可能なSKK辞書の設定
@@ -1709,6 +1713,38 @@ final class SettingsViewModel: ObservableObject {
         let release = try await LatestReleaseFetcher.shared.fetch()
         latestRelease = release
         return release
+    }
+
+    /// 使っている版より新しい版
+    var availableUpdate: Release? {
+        guard let latestRelease,
+              let currentString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+              let currentVersion = try? ReleaseVersion(string: currentString),
+              latestRelease.version > currentVersion else {
+            return nil
+        }
+        return latestRelease
+    }
+
+    /// 新しい版をダウンロードして入れ、終わったら llmskk を終了する。次に入力するときに macOS が新しい版を起動する
+    func installUpdate(_ release: Release) {
+        guard !updateInstallState.isInProgress else { return }
+        updateInstallState = .downloading(0)
+        Task {
+            do {
+                try await UpdateInstaller.update(to: release) { [weak self] state in
+                    self?.updateInstallState = state
+                }
+                logger.log("\(release.version, privacy: .public) に更新したので終了します")
+                NSApp.terminate(nil)
+            } catch UpdateInstallError.install(.cancelled) {
+                logger.log("更新がキャンセルされました")
+                updateInstallState = .idle
+            } catch {
+                logger.error("更新に失敗しました: \(String(describing: error), privacy: .public)")
+                updateInstallState = .failed(UpdateInstallError(error))
+            }
+        }
     }
 
     func addDateConversion(format: String, locale: DateConversion.DateConversionLocale, calendar: DateConversion.DateConversionCalendar) {
