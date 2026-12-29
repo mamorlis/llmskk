@@ -5,8 +5,26 @@ import Foundation
 
 /// GitHubのReleaseページにあるatom+xmlをFetchUpdateService XPC取得し、パースした結果を返します。
 struct UpdateChecker {
-    // atomをパースして返すので新しい順で返す
-    func fetch() async throws -> Release {
+    /// 最新の安定版を取得する。development が true なら、開発版と比べて新しいほうを返す
+    func fetch(development: Bool) async throws -> Release {
+        let stable = try await fetchRelease(development: false)
+        guard development else {
+            return stable
+        }
+        do {
+            return Self.newer(stable, try await fetchRelease(development: true))
+        } catch {
+            // 開発版がまだ 1 つもないときなど
+            logger.error("開発版の情報を取得できなかったので安定版だけを確認します: \(error, privacy: .public)")
+            return stable
+        }
+    }
+
+    static func newer(_ stable: Release, _ development: Release) -> Release {
+        development.version > stable.version ? development : stable
+    }
+
+    private func fetchRelease(development: Bool) async throws -> Release {
         let service = NSXPCConnection(serviceName: "io.github.mamorlis.inputmethod.llmskk.FetchUpdateService")
         service.remoteObjectInterface = NSXPCInterface(with: (any FetchUpdateServiceProtocol).self)
         service.resume()
@@ -18,7 +36,7 @@ struct UpdateChecker {
         guard let proxy = service.remoteObjectProxy as? any FetchUpdateServiceProtocol else {
             throw FetchUpdateServiceError.invalidProxy
         }
-        let response = try await proxy.fetch()
+        let response = try await proxy.fetch(development: development)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(Release.self, from: response)

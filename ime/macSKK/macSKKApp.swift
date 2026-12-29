@@ -232,6 +232,7 @@ struct macSKKApp: App {
                 saveToUserDict: true,
                 enableCompletion: false).encode(),
             UserDefaultsKeys.findCompletionFromAllDicts: false,
+            UserDefaultsKeys.usesDevelopmentReleases: false,
             UserDefaultsKeys.rerankCandidates: true,
             // 言語モデルを入れたときだけ働く。▽でのEnterや大文字の動きが変わるので、macSKKと同じにしたい人は設定でオフにする
             UserDefaultsKeys.liveConversion: true,

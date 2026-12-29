@@ -10,8 +10,8 @@ public enum FetchUpdateServiceError: Error {
 }
 
 @objc protocol FetchUpdateServiceProtocol {
-    /// GitHubのリリースページからリリース情報を取得してAtom (XML) を返す
-    func fetch() async throws -> Data
+    /// GitHubのAPIから最新のリリースの情報 (JSON) を取得して返す。development が true なら開発版のリリースの情報を返す
+    func fetch(development: Bool) async throws -> Data
 
     /**
      * 設定画面のボタンで自動で入れるファイル (SKK 辞書や zenz のモデル) をダウンロードする。

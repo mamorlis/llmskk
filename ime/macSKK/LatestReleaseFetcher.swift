@@ -12,11 +12,14 @@ actor LatestReleaseFetcher {
     public static let shared = LatestReleaseFetcher()
     /// 前回取得を開始した時間
     private(set) var lastFetchedDate: Date? = nil
+    /// 前回の取得で開発版も確認したか
+    private var lastFetchedDevelopment = false
     private(set) var latestRelease: Release? = nil
     private let updateChecker = UpdateChecker()
 
-    func fetch() async throws -> Release {
-        if let lastFetchedDate {
+    func fetch(development: Bool) async throws -> Release {
+        // 安定版だけか開発版も使うかを切り替えたときは、待たずに取り直す
+        if let lastFetchedDate, development == lastFetchedDevelopment {
             let interval = -lastFetchedDate.timeIntervalSinceNow
             if interval < 60 {
                 logger.log("前回の更新取得から60秒経っていないため \(Int(interval))秒スリープします")
@@ -25,8 +28,8 @@ actor LatestReleaseFetcher {
         }
 
         lastFetchedDate = Date()
-        lastFetchedDate = Date()
-        let latestRelease = try await updateChecker.fetch()
+        lastFetchedDevelopment = development
+        let latestRelease = try await updateChecker.fetch(development: development)
         self.latestRelease = latestRelease
         return latestRelease
     }

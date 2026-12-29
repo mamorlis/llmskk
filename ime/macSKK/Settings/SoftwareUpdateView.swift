@@ -13,10 +13,25 @@ struct SoftwareUpdateView: View {
                 Section {
                     LabeledContent("Current Version:") {
                         Text(Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String)
+                        if SettingsViewModel.currentVersion?.isDevelopment == true {
+                            Text("DevelopmentVersion")
+                                .foregroundStyle(.secondary)
+                        }
                         if let latestRelease = settingsViewModel.latestRelease {
                             Text("Latest Version: \(latestRelease.version.description)")
                                 .padding(.leading)
                         }
+                    }
+                    Toggle(isOn: $settingsViewModel.usesDevelopmentReleases) {
+                        Text("UseDevelopmentReleases")
+                        Text("UseDevelopmentReleasesDescription")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .toggleStyle(.checkbox)
+                    .disabled(settingsViewModel.fetchingRelease || settingsViewModel.updateInstallState.isInProgress)
+                    .onChange(of: settingsViewModel.usesDevelopmentReleases) { _ in
+                        fetchReleases()
                     }
                     if let latestRelease = settingsViewModel.latestRelease, !latestRelease.content.isEmpty {
                         ReleaseNotesView(markdown: latestRelease.content)
@@ -78,11 +93,21 @@ struct SoftwareUpdateView: View {
                 }
             }
             Spacer()
-            Button("Update To \(release.version.description)") {
+            Button(Self.buttonTitle(for: release.version, current: SettingsViewModel.currentVersion)) {
                 settingsViewModel.installUpdate(release)
             }
             .buttonStyle(.borderedProminent)
             .disabled(settingsViewModel.updateInstallState.isInProgress)
+        }
+    }
+
+    static func buttonTitle(for version: ReleaseVersion, current: ReleaseVersion?) -> LocalizedStringKey {
+        if version.isDevelopment {
+            "Update To Development \(version.description)"
+        } else if let current, version.isStableRelease(of: current) {
+            "Back To Stable \(version.description)"
+        } else {
+            "Update To \(version.description)"
         }
     }
 

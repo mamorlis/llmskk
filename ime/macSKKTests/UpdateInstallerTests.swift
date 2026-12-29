@@ -65,6 +65,35 @@ final class UpdateInstallerTests: XCTestCase {
         XCTAssertNil(try release(size: 1 << 30).package, "大きすぎる")
     }
 
+    func testDevelopmentPackage() throws {
+        let name = "llmskk-0.2.0.57.pkg"
+        let url = "https://github.com/mamorlis/llmskk/releases/download/dev/\(name)"
+        XCTAssertEqual(try release(version: "0.2.0.57", name: name, url: url).package?.url.absoluteString, url)
+        XCTAssertNil(try release(version: "0.2.0.58", name: name, url: url).package, "前の開発版の pkg は使わない")
+        XCTAssertNil(try release(version: "0.2.0", name: "llmskk-0.2.0.pkg", url: "https://github.com/mamorlis/llmskk/releases/download/dev/llmskk-0.2.0.pkg").package,
+                     "安定版は開発版の場所から取らない")
+    }
+
+    func testNewerRelease() throws {
+        let stable = try release(version: "0.2.0")
+        XCTAssertEqual(UpdateChecker.newer(stable, try release(version: "0.2.0.57")).version.description, "0.2.0.57")
+        XCTAssertEqual(UpdateChecker.newer(stable, try release(version: "0.1.3.20")).version.description, "0.2.0", "安定版のほうが新しい")
+    }
+
+    @MainActor
+    func testCanUpdate() throws {
+        func can(_ current: String, _ version: String, _ development: Bool) throws -> Bool {
+            SettingsViewModel.canUpdate(from: try ReleaseVersion(string: current), to: try ReleaseVersion(string: version), usesDevelopmentReleases: development)
+        }
+        XCTAssertTrue(try can("0.2.0", "0.2.0.57", true))
+        XCTAssertTrue(try can("0.2.0.57", "0.3.0", true))
+        XCTAssertFalse(try can("0.2.0.57", "0.2.0", true), "開発版を使っているあいだは戻さない")
+        XCTAssertTrue(try can("0.2.0.57", "0.2.0", false), "チェックを外したら同じ番号の安定版に戻せる")
+        XCTAssertFalse(try can("0.3.0.60", "0.2.0", false), "前の番号の安定版には戻せない")
+        XCTAssertFalse(try can("0.2.0", "0.2.0", false))
+        XCTAssertFalse(try can("0.2.0", "0.1.3", false))
+    }
+
     @MainActor
     func testUpdate() async throws {
         let states = StateRecorder()

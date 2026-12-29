@@ -80,6 +80,11 @@
 "Check For Update" = "アップデートを確認…";
 "Open Release Page" = "リリースページを開く";
 "Update To %@" = "%@ に更新";
+"Update To Development %@" = "%@（開発版）に更新";
+"Back To Stable %@" = "%@（安定版）に戻す";
+"DevelopmentVersion" = "（開発版）";
+"UseDevelopmentReleases" = "開発版も使う";
+"UseDevelopmentReleasesDescription" = "main に入った変更をすぐに使えます。自動で作った版なので、動かない機能があるかもしれません。チェックを外すと、同じ番号の安定版に戻せます。";
 "UpdateInstallDescription" = "新しい版をダウンロードし、配布元の署名と Apple の公証を確かめてから入れ替えます。「すべてのユーザ用」に入れた llmskk では、管理者のパスワードを聞かれます。終わると llmskk はいったん終了し、次に入力するときに新しい版で始まります。";
 "UpdateInstalling" = "確かめて入れ替えています…";
 "UpdateAuthorizationPrompt" = "llmskk を %@ に更新します。";

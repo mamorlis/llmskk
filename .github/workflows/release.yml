@@ -98,6 +98,7 @@ jobs:
           exit 1
         fi
         notes="$RUNNER_TEMP/notes.md"
+        previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
         {
           echo "## インストール"
           echo
@@ -105,9 +106,9 @@ jobs:
           echo
           echo "SHA-256: \`$SHA256\`"
           echo
-          # 前のリリースからの PR の一覧（GitHub が作る）
+          # 前の安定版からの PR の一覧（GitHub が作る）。開発版のタグ dev と比べないように、前のタグを指定する
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-            -f tag_name="$VERSION" -f target_commitish="$GITHUB_SHA" --jq .body \
+            -f tag_name="$VERSION" -f target_commitish="$GITHUB_SHA" -f previous_tag_name="$previous" --jq .body \
             || echo "（変更点の一覧を作れませんでした）"
         } > "$notes"
         # リリースの名前は数字だけにする（IME の更新確認が名前からバージョンを読む）。

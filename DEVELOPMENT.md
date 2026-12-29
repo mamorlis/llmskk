@@ -184,9 +184,11 @@ llmskk のバージョンは macSKK とは別に 0.1.0 から数えます（Xcod
    - Apple が発行した Developer ID Installer 証明書で署名され、その Team ID がいま動いている llmskk の署名と同じ (`pkgutil --check-signature`)
    - Apple の公証を受けている (`spctl --assess --type install`)
    - llmskk の pkg で、リリースと同じバージョン（`pkgutil --expand` で取り出した Distribution）
-   - いまの版より新しい
+   - いまの版より新しい（開発版 `X.Y.Z.N` を使っているときは、同じ番号の安定版 `X.Y.Z` に戻すことだけ認めます）
 3. `/usr/sbin/installer` で入れます。`/Library/Input Methods` の llmskk なら、AppleScript の `do shell script … with administrator privileges` で管理者の認証を求めます。確かめたあとに pkg を差し替えられないように、管理者だけが触れるフォルダに写してから、写したものをもう一度確かめて入れます。`~/Library/Input Methods` の llmskk なら、管理者の権限を使わずに入れます。
 4. IME 本体が終了します（ユーザー辞書は終了するときに保存します）。次に入力するときに macOS が新しい版を起動します。pkg の postinstall は、このサービスが動いているあいだは llmskk を終了させません（終了させるとサービスも止まり、入れている途中で止まるおそれがあるため）。
+
+「開発版も使う」にチェックすると、プレリリース `dev` も調べて、安定版と新しいほうを候補にします（`UpdateChecker.swift`）。開発版の番号は `0.2.0.57` のように安定版の後ろに通し番号を付けたもので、`0.2.0` より新しく `0.2.1` より古い版として比べます（`ReleaseVersion.swift`）。作り方は [RELEASING.md](RELEASING.md#開発版) にあります。
 
 `UpdateInstallerService.xpc` は、インストーラを動かすために App Sandbox を使わない、llmskk でただ 1 つのプロセスです。ネットワークには接続せず、受け付けるのは「この pkg を、このバージョンとして入れる」という依頼だけです。入れる場所やコマンドは外から指定できません。 Info.plist の `JoinExistingSession` は、管理者の認証の画面を出すのに要ります（XPC サービスは、指定しないと画面を出せない別のセッションで動きます）。
 
