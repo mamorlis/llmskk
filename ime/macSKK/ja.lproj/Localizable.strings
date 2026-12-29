@@ -53,7 +53,7 @@
 "Dictionary Setting" = "辞書の設定";
 "Encoding" = "エンコーディング";
 "UNNewVersionTitle" = "新しいバージョンがあります";
-"UNNewVersionBody" = "macSKKの新しいバージョン %@ がリリースされています。";
+"UNNewVersionBody" = "llmskk の新しいバージョン %@ がリリースされています。クリックすると設定画面が開き、更新できます。";
 "UNUserDictSyncedTitle" = "ユーザー辞書がiCloudと同期されました";
 "UNUserDictSyncedBody" = "他のMacで変更されたユーザー辞書を取り込みました (%@)。";
 "UNUserDictSyncedAdded" = "追加 %lld件";
@@ -79,6 +79,14 @@
 "Latest Version: %@" = "(最新バージョン: %@)";
 "Check For Update" = "アップデートを確認…";
 "Open Release Page" = "リリースページを開く";
+"Update To %@" = "%@ に更新";
+"UpdateInstallDescription" = "新しい版をダウンロードし、配布元の署名と Apple の公証を確かめてから入れ替えます。「すべてのユーザ用」に入れた llmskk では、管理者のパスワードを聞かれます。終わると llmskk はいったん終了し、次に入力するときに新しい版で始まります。";
+"UpdateInstalling" = "確かめて入れ替えています…";
+"UpdateAuthorizationPrompt" = "llmskk を %@ に更新します。";
+"UpdateFailedNoPackage" = "このリリースにはアプリの中から入れられるインストーラがありません。リリースページからダウンロードしてください。";
+"UpdateFailedVerification" = "ダウンロードしたインストーラの配布元や公証、バージョンを確認できなかったので、入れ替えませんでした。いまの llmskk はそのまま使えます。";
+"UpdateFailedUnsupported" = "この llmskk は、アプリの中からは更新できません（自分でビルドした版か、別の場所に置いた版です）。リリースページからダウンロードしてください。";
+"UpdateFailedInstaller" = "入れ替えられませんでした。もう一度試すか、リリースページからダウンロードして開いてください。";
 "Keyboard Layout" = "キー配列";
 "Show Annotation" = "現在の変換候補の注釈を表示";
 "System Dictionary for annotation" = "注釈に使用するシステム辞書";

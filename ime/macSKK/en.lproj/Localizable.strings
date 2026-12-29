@@ -53,7 +53,7 @@
 "Dictionary Setting" = "Dictionary Setting";
 "Encoding" = "Encoding";
 "UNNewVersionTitle" = "A new version is available";
-"UNNewVersionBody" = "macSKK %@ is now available.";
+"UNNewVersionBody" = "llmskk %@ is now available. Click to open Settings and update.";
 "UNUserDictSyncedTitle" = "User dictionary synced with iCloud";
 "UNUserDictSyncedBody" = "Imported changes to the user dictionary made on another Mac (%@).";
 "UNUserDictSyncedAdded" = "%lld added";
@@ -79,6 +79,14 @@
 "Latest Version: %@" = "(Latest Version: %@)";
 "Check For Update" = "Check For Update…";
 "Open Release Page" = "Open Release Page";
+"Update To %@" = "Update to %@";
+"UpdateInstallDescription" = "Downloads the new version, checks its developer signature and Apple notarization, and replaces the current one. If llmskk is installed for all users, you will be asked for an administrator password. llmskk then quits, and the new version starts the next time you type.";
+"UpdateInstalling" = "Checking and installing…";
+"UpdateAuthorizationPrompt" = "llmskk will be updated to %@.";
+"UpdateFailedNoPackage" = "This release has no installer that can be used from within the app. Download it from the release page.";
+"UpdateFailedVerification" = "The developer, notarization, or version of the downloaded installer could not be confirmed, so it was not installed. You can keep using the current version.";
+"UpdateFailedUnsupported" = "This copy of llmskk cannot be updated from within the app because you built it yourself or put it in another location. Download the new version from the release page.";
+"UpdateFailedInstaller" = "Could not install the new version. Try again, or download it from the release page and open it.";
 "Keyboard Layout" = "Keyboard Layout";
 "Show Annotation" = "Show the annotation of the candidate in current";
 "System Dictionary for annotation" = "System Dictionary for annotation";

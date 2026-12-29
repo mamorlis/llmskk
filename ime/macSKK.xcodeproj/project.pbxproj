@@ -253,6 +253,20 @@
 		CEF3D87D2B9EF0C000BD1D3A /* SKKServClient.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = CEF3D8712B9EF0C000BD1D3A /* SKKServClient.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CEF3D8822B9EF19100BD1D3A /* SKKServClientProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF3D8752B9EF0C000BD1D3A /* SKKServClientProtocol.swift */; };
 		CEFC174B2E53600600037468 /* Completion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFC174A2E53600600037468 /* Completion.swift */; };
+		A1B2C3D4E5F6071829306011 /* UpdateInstallerServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306002 /* UpdateInstallerServiceProtocol.swift */; };
+		A1B2C3D4E5F6071829306012 /* UpdateInstallScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306003 /* UpdateInstallScript.swift */; };
+		A1B2C3D4E5F6071829306013 /* UpdateInstallerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306004 /* UpdateInstallerService.swift */; };
+		A1B2C3D4E5F6071829306014 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306005 /* main.swift */; };
+		A1B2C3D4E5F6071829306015 /* ReleaseVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6DBA8E2A845E8B00F5A227 /* ReleaseVersion.swift */; };
+		A1B2C3D4E5F6071829306016 /* UpdateInstallerService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306001 /* UpdateInstallerService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F6071829306021 /* UpdateInstallerServiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306002 /* UpdateInstallerServiceProtocol.swift */; };
+		A1B2C3D4E5F6071829306022 /* UpdateInstallScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306003 /* UpdateInstallScript.swift */; };
+		A1B2C3D4E5F6071829306023 /* UpdateInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306007 /* UpdateInstaller.swift */; };
+		A1B2C3D4E5F6071829306024 /* UpdateInstallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */; };
+		A1B2C3D4E5F6071829306025 /* UpdateInstallScriptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */; };
+		A1B2C3D4E5F607182930601A /* ReleaseNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930600A /* ReleaseNotes.swift */; };
+		A1B2C3D4E5F607182930601B /* ReleaseNotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930600B /* ReleaseNotesView.swift */; };
+		A1B2C3D4E5F607182930601C /* ReleaseNotesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F607182930600C /* ReleaseNotesTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -284,6 +298,13 @@
 			remoteGlobalIDString = CEF3D8702B9EF0C000BD1D3A;
 			remoteInfo = SKKServClient;
 		};
+		A1B2C3D4E5F6071829306031 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE5ECF2A2957034B00E7BE7D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D4E5F6071829306030;
+			remoteInfo = UpdateInstallerService;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -296,6 +317,7 @@
 				CEF3D87D2B9EF0C000BD1D3A /* SKKServClient.xpc in Embed XPC Services */,
 				CED7CA352A8394F7004EF988 /* FetchUpdateService.xpc in Embed XPC Services */,
 				A1B2C3D4E5F6071829304D0D /* CandidateScorerService.xpc in Embed XPC Services */,
+				A1B2C3D4E5F6071829306016 /* UpdateInstallerService.xpc in Embed XPC Services */,
 			);
 			name = "Embed XPC Services";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -546,6 +568,18 @@
 		CEF3D87A2B9EF0C000BD1D3A /* SKKServClient.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SKKServClient.entitlements; sourceTree = "<group>"; };
 		CEFC174A2E53600600037468 /* Completion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Completion.swift; sourceTree = "<group>"; };
 		F65BF39CED3AABCF59AA6C58 /* DateConversionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateConversionTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306001 /* UpdateInstallerService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = UpdateInstallerService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F6071829306002 /* UpdateInstallerServiceProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallerServiceProtocol.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306003 /* UpdateInstallScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallScript.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306004 /* UpdateInstallerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallerService.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306005 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306007 /* UpdateInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstaller.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallerTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateInstallScriptTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F607182930600A /* ReleaseNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotes.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F607182930600B /* ReleaseNotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotesView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F607182930600C /* ReleaseNotesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseNotesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -592,6 +626,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				CE6BBCC12BCD6721003BB47F /* libiconv.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6071829306033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -669,6 +710,7 @@
 				A1B2C3D4E5F6071829304B05 /* LlamaFramework */,
 				CED7CA2A2A8394F7004EF988 /* FetchUpdateService */,
 				A1B2C3D4E5F6071829304D02 /* CandidateScorerService */,
+				A1B2C3D4E5F6071829306035 /* UpdateInstallerService */,
 				CEF3D8722B9EF0C000BD1D3A /* SKKServClient */,
 				CE5ECF462957034D00E7BE7D /* macSKKTests */,
 				CE04E8BE3018C7B000310428 /* SKKServClientTests */,
@@ -688,6 +730,7 @@
 				CE5ECF432957034D00E7BE7D /* macSKKTests.xctest */,
 				CED7CA292A8394F7004EF988 /* FetchUpdateService.xpc */,
 				A1B2C3D4E5F6071829304D01 /* CandidateScorerService.xpc */,
+				A1B2C3D4E5F6071829306001 /* UpdateInstallerService.xpc */,
 				CEF3D8712B9EF0C000BD1D3A /* SKKServClient.xpc */,
 				CE04E88A3017BB3000310428 /* SKKServClientTests.xctest */,
 			);
@@ -744,6 +787,8 @@
 				CE485A872A8FA195008271EF /* Release+UNNotification.swift */,
 				CE6DBAAF2A85AA1200F5A227 /* LatestReleaseFetcher.swift */,
 				CED7CA3B2A839603004EF988 /* UpdateChecker.swift */,
+				A1B2C3D4E5F6071829306007 /* UpdateInstaller.swift */,
+				A1B2C3D4E5F607182930600A /* ReleaseNotes.swift */,
 				CE1B006B2BA54D9800C830FD /* SKKServService.swift */,
 				CED0984C2B779E4700F2E844 /* UNNotifier.swift */,
 				CEB52CC72E0974AF0025542F /* DateConversion.swift */,
@@ -828,6 +873,9 @@
 				CE2F3B122C030C9A00CE342B /* KeyBindingTests.swift */,
 				CE49A2772C19E07800D53CFE /* KeyBindingSetTests.swift */,
 				CED7CA3D2A8397E4004EF988 /* UpdateCheckerTests.swift */,
+				A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */,
+				A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */,
+				A1B2C3D4E5F607182930600C /* ReleaseNotesTests.swift */,
 				CE6DBA902A846C1700F5A227 /* ReleaseVersionTests.swift */,
 				F65BF39CED3AABCF59AA6C58 /* DateConversionTests.swift */,
 				073E79CEC2123C051D8BB83B /* DateConversionYomiTests.swift */,
@@ -921,6 +969,7 @@
 				CEC376E72965199500D9C432 /* SettingsView.swift */,
 				CEADA44E2B1357090026E2BD /* GeneralView.swift */,
 				A1B2C3D4E5F6071829304E03 /* ResourceInstallStatusView.swift */,
+				A1B2C3D4E5F607182930600B /* ReleaseNotesView.swift */,
 				CECC65112F3F4357002B07F4 /* InputModeSettingsView.swift */,
 				CECC65132F3F4357002B07F4 /* InputModeColorSet.swift */,
 				CE6DBACC2A864A3B00F5A227 /* DictionariesView.swift */,
@@ -994,6 +1043,18 @@
 			path = SKKServClient;
 			sourceTree = "<group>";
 		};
+		A1B2C3D4E5F6071829306035 /* UpdateInstallerService */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F6071829306002 /* UpdateInstallerServiceProtocol.swift */,
+				A1B2C3D4E5F6071829306003 /* UpdateInstallScript.swift */,
+				A1B2C3D4E5F6071829306004 /* UpdateInstallerService.swift */,
+				A1B2C3D4E5F6071829306005 /* main.swift */,
+				A1B2C3D4E5F6071829306006 /* Info.plist */,
+			);
+			path = UpdateInstallerService;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1051,6 +1112,7 @@
 			dependencies = (
 				CED7CA342A8394F7004EF988 /* PBXTargetDependency */,
 				A1B2C3D4E5F6071829304D16 /* PBXTargetDependency */,
+				A1B2C3D4E5F6071829306039 /* PBXTargetDependency */,
 				CEF3D87C2B9EF0C000BD1D3A /* PBXTargetDependency */,
 			);
 			name = macSKK;
@@ -1112,6 +1174,23 @@
 			productReference = CEF3D8712B9EF0C000BD1D3A /* SKKServClient.xpc */;
 			productType = "com.apple.product-type.xpc-service";
 		};
+		A1B2C3D4E5F6071829306030 /* UpdateInstallerService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4E5F6071829306036 /* Build configuration list for PBXNativeTarget "UpdateInstallerService" */;
+			buildPhases = (
+				A1B2C3D4E5F6071829306032 /* Sources */,
+				A1B2C3D4E5F6071829306033 /* Frameworks */,
+				A1B2C3D4E5F6071829306034 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = UpdateInstallerService;
+			productName = UpdateInstallerService;
+			productReference = A1B2C3D4E5F6071829306001 /* UpdateInstallerService.xpc */;
+			productType = "com.apple.product-type.xpc-service";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1139,6 +1218,9 @@
 					A1B2C3D4E5F6071829304D11 = {
 						CreatedOnToolsVersion = 26.0;
 					};
+					A1B2C3D4E5F6071829306030 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 					CEF3D8702B9EF0C000BD1D3A = {
 						CreatedOnToolsVersion = 15.3;
 					};
@@ -1162,6 +1244,7 @@
 				CE5ECF422957034D00E7BE7D /* macSKKTests */,
 				CED7CA282A8394F7004EF988 /* FetchUpdateService */,
 				A1B2C3D4E5F6071829304D11 /* CandidateScorerService */,
+				A1B2C3D4E5F6071829306030 /* UpdateInstallerService */,
 				CEF3D8702B9EF0C000BD1D3A /* SKKServClient */,
 				CE04E8893017BB3000310428 /* SKKServClientTests */,
 			);
@@ -1232,6 +1315,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CEF3D86F2B9EF0C000BD1D3A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D4E5F6071829306034 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -1355,6 +1445,11 @@
 				CED098512B95F32600F2E844 /* WorkaroundView.swift in Sources */,
 				CE84A3E0295717CB009394C4 /* StateMachine.swift in Sources */,
 				CED7CA3C2A839603004EF988 /* UpdateChecker.swift in Sources */,
+				A1B2C3D4E5F6071829306021 /* UpdateInstallerServiceProtocol.swift in Sources */,
+				A1B2C3D4E5F6071829306022 /* UpdateInstallScript.swift in Sources */,
+				A1B2C3D4E5F6071829306023 /* UpdateInstaller.swift in Sources */,
+				A1B2C3D4E5F607182930601A /* ReleaseNotes.swift in Sources */,
+				A1B2C3D4E5F607182930601B /* ReleaseNotesView.swift in Sources */,
 				CE5ECF362957034B00E7BE7D /* macSKKApp.swift in Sources */,
 				CEC061C82ABB0A0100A11614 /* CompletionPanel.swift in Sources */,
 				CE4CB5CC2AD557D90046FA34 /* NumberEntry.swift in Sources */,
@@ -1467,6 +1562,9 @@
 				CEF0823629685C0800646366 /* StateTests.swift in Sources */,
 				CEAC95592CF34F4100CD6D55 /* PunctuationTests.swift in Sources */,
 				CED7CA3E2A8397E4004EF988 /* UpdateCheckerTests.swift in Sources */,
+				A1B2C3D4E5F6071829306024 /* UpdateInstallerTests.swift in Sources */,
+				A1B2C3D4E5F6071829306025 /* UpdateInstallScriptTests.swift in Sources */,
+				A1B2C3D4E5F607182930601C /* ReleaseNotesTests.swift in Sources */,
 				CE8DFE092CBEAA2900A24230 /* Character+AdditionsTests.swift in Sources */,
 				CE2F3B132C030C9A00CE342B /* KeyBindingTests.swift in Sources */,
 				CEA78FB229646CA100B67E25 /* UserDictTests.swift in Sources */,
@@ -1517,6 +1615,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D4E5F6071829306032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F6071829306011 /* UpdateInstallerServiceProtocol.swift in Sources */,
+				A1B2C3D4E5F6071829306012 /* UpdateInstallScript.swift in Sources */,
+				A1B2C3D4E5F6071829306013 /* UpdateInstallerService.swift in Sources */,
+				A1B2C3D4E5F6071829306014 /* main.swift in Sources */,
+				A1B2C3D4E5F6071829306015 /* ReleaseVersion.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1539,6 +1649,11 @@
 			isa = PBXTargetDependency;
 			target = CEF3D8702B9EF0C000BD1D3A /* SKKServClient */;
 			targetProxy = CEF3D87B2B9EF0C000BD1D3A /* PBXContainerItemProxy */;
+		};
+		A1B2C3D4E5F6071829306039 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D4E5F6071829306030 /* UpdateInstallerService */;
+			targetProxy = A1B2C3D4E5F6071829306031 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1927,6 +2042,40 @@
 			};
 			name = Release;
 		};
+		A1B2C3D4E5F6071829306037 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = UpdateInstallerService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = llmskk;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.UpdateInstallerService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		A1B2C3D4E5F6071829306038 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = UpdateInstallerService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = llmskk;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.mamorlis.inputmethod.llmskk.UpdateInstallerService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1989,6 +2138,15 @@
 			buildConfigurations = (
 				CEF3D87E2B9EF0C000BD1D3A /* Debug */,
 				CEF3D87F2B9EF0C000BD1D3A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D4E5F6071829306036 /* Build configuration list for PBXNativeTarget "UpdateInstallerService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F6071829306037 /* Debug */,
+				A1B2C3D4E5F6071829306038 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

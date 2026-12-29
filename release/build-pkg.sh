@@ -207,6 +207,10 @@ if [[ $SIGN -eq 1 ]]; then
   xcrun stapler staple "$PKG"
   xcrun stapler validate "$PKG"
   spctl --assess --type install --verbose=2 "$PKG"
+  # 設定画面からの更新は、この pkg を入れる前に署名・公証・識別子・バージョンを確かめる。同じ確かめ方で通ることを見ておく
+  "$APP/Contents/XPCServices/UpdateInstallerService.xpc/Contents/MacOS/UpdateInstallerService" --verify "$PKG" "$VERSION" ||
+    fail "この pkg は、設定画面からの更新では受け付けられません"
+  echo "設定画面からの更新での確認: OK"
 else
   PKG="$OUT/$APP_NAME-$VERSION-unsigned.pkg"
   mv "$UNSIGNED_PKG" "$PKG"

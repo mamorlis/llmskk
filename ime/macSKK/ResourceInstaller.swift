@@ -451,7 +451,7 @@ enum ResourceFetcher {
 }
 
 /// continuation を一度だけ再開する
-private final class ContinuationResumer: @unchecked Sendable {
+final class ContinuationResumer: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Void, any Error>?
 

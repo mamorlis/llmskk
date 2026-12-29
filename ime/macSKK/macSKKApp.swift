@@ -18,6 +18,8 @@ let notificationNameToggleTreatFirstCharacterAsMarkedText = Notification.Name("t
 let notificationNameToggleShowMarkerWhenEmpty = Notification.Name("toggleShowMarkerWhenEmpty")
 // 設定画面を開きたいときに通知される通知の名前
 let notificationNameOpenSettings = Notification.Name("openSettings")
+/// 設定画面を開くときに最初に見せる項目 (SettingsView.Section の rawValue) を入れる userInfo のキー
+let notificationUserInfoSettingsSection = "section"
 // インラインで表示する変換候補の数を変更したときに通知される通知の名前
 let notificationNameInlineCandidateCount = Notification.Name("inlineCandidateCount")
 // skkservへの接続エラーが連続して自動無効化されたときに通知される通知の名前
@@ -185,7 +187,8 @@ struct macSKKApp: App {
                     let release = Release(version: ReleaseVersion(major: 0, minor: 4, patch: 0),
                                           updated: Date(),
                                           url: URL(string: "https://github.com/mamorlis/llmskk/releases/tag/0.4.0")!,
-                                          content: "- すばらしい**機能**を実装しました (#9999)\n- バグを修正しました (#10000)")
+                                          content: "- すばらしい**機能**を実装しました (#9999)\n- バグを修正しました (#10000)",
+                                          assets: [])
                     sendPushNotificationForRelease(release)
                 }
                 #endif
@@ -424,6 +427,14 @@ struct macSKKApp: App {
     private func setupSettingsNotification() {
         Task {
             for await notification in NotificationCenter.default.notifications(named: notificationNameOpenSettings) {
+                if let rawValue = notification.userInfo?[notificationUserInfoSettingsSection] as? String,
+                   let section = SettingsView.Section(rawValue: rawValue) {
+                    settingsViewModel.requestedSection = section
+                    if section == .softwareUpdate && settingsViewModel.latestRelease == nil {
+                        // 通知を出したあとに起動し直していると、新しい版の情報を覚えていないので取り直す
+                        Task { _ = try? await settingsViewModel.fetchLatestRelease() }
+                    }
+                }
                 settingsWindowController.showWindow(notification.object)
                 NSApp.activate(ignoringOtherApps: true)
             }
