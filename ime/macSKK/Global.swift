@@ -55,6 +55,34 @@ import Combine
     static var candidateRanker = CandidateRanker()
     /// 現在のキーバインディング
     static var keyBinding: KeyBindingSet = KeyBindingSet.defaultKeyBindingSet
+    /// かな入力 (``KanaInput``) を使うか。false ならローマ字入力
+    static var kanaInput = false
+    /**
+     * キーに割り当てられている操作を返す。
+     *
+     * かな入力で、ひらがな・カタカナ・半角カナのときは次のようにする。
+     * - かなのキーは操作に使わない (nil を返す)。代わりに、Option を押しながら打つと元の操作になる
+     *   (Option を押したキーに別の操作を割り当てているときはそちらを優先する)
+     * - かなキー (JIS キーボード) は、ひらがなモードと、読みの入力中・候補の選択中には ▽ と送り仮名を始めるキー (stickyShift) にする。
+     *   カタカナ・半角カナで何も入力していないときは、これまでどおりひらがなモードに戻す
+     */
+    static func keyBindingAction(event: NSEvent, inputMode: InputMode, inputMethod: InputMethodState) -> KeyBinding.Action? {
+        guard kanaInput, inputMode.isKana else {
+            return keyBinding.action(event: event, inputMode: inputMode, inputMethod: inputMethod)
+        }
+        if KanaInput.key(for: event, punctuation: punctuation) != nil {
+            return nil
+        }
+        if let action = keyBinding.action(event: event, inputMode: inputMode, inputMethod: inputMethod) {
+            if action == .kana, inputMode == .hiragana || inputMethod != .normal {
+                return .stickyShift
+            }
+            return action
+        }
+        return KanaInput.commandInput(for: event).flatMap {
+            keyBinding.action(currentInput: $0, inputMode: inputMode, inputMethod: inputMethod)
+        }
+    }
     /// 変換候補パネルから選択するときに使用するキーの配列。英字の場合は小文字にしておくこと。
     static var selectCandidateKeys: [Character] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
     /// Enterキーで変換候補の確定だけでなく改行も行うかどうか

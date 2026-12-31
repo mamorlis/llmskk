@@ -257,6 +257,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.fullWidthQuestionExclamation: false,
             // 記号と数字も、初期値では打ったまま半角で入れる
             UserDefaultsKeys.fullWidthSymbols: false,
+            // 初期値はローマ字入力
+            UserDefaultsKeys.kanaInput: false,
             UserDefaultsKeys.privateMode: false,
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,
             UserDefaultsKeys.showInputModePanel: true,

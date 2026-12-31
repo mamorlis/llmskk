@@ -94,6 +94,9 @@ struct FixedWorkaroundText: Equatable {
     let displayText: String
     /// 次のキーを待たずに、キー処理が終わったらすぐ確定するか (``StateMachine/fixesCharacterThroughMarkedText``)
     var fixesImmediately = false
+    /// かな入力 (``KanaInput``) で、次のキーが濁点か半濁点なら付けるかな (ひらがな)。
+    /// 確定した文字にはあとから濁点を付けられないので、濁点が付くかなは次のキーまで未確定文字列にしておく
+    var soundMarkBase: String? = nil
 }
 
 /// 入力中の未確定文字列の定義
@@ -252,6 +255,19 @@ struct ComposingState: Equatable, MarkedTextProtocol, CursorProtocol {
 
     func with(isShift: Bool) -> Self {
         return ComposingState(isShift: isShift, text: text, okuri: okuri, romaji: "", cursor: cursor, prevMode: prevMode)
+    }
+
+    func with(okuri: [Romaji.Moji]?) -> Self {
+        return ComposingState(isShift: isShift, text: text, okuri: okuri, romaji: romaji, cursor: cursor, prevMode: prevMode)
+    }
+
+    /// かな入力で、カーソルの直前の読みに濁点か半濁点を付ける。付けられないときは nil
+    func applying(_ mark: KanaInput.SoundMark) -> Self? {
+        let index = (cursor ?? text.count) - 1
+        guard okuri == nil, text.indices.contains(index), let kana = mark.applied(to: text[index]) else { return nil }
+        var newText = text
+        newText[index] = kana
+        return ComposingState(isShift: isShift, text: newText, okuri: okuri, romaji: romaji, cursor: cursor, prevMode: prevMode)
     }
 
     func with(reconvertText: String?) -> Self {
@@ -579,6 +595,16 @@ struct RegisterState: SpecialStateProtocol {
         }
     }
 
+    /// かな入力で、カーソルの直前の文字に濁点か半濁点を付ける。付けられないときは nil
+    func applying(_ mark: KanaInput.SoundMark) -> Self? {
+        let index = (cursor ?? text.count) - 1
+        guard index >= 0 else { return nil }
+        var characters = text.map { String($0) }
+        guard let kana = mark.applied(to: characters[index]) else { return nil }
+        characters[index] = kana
+        return RegisterState(prev: prev, yomi: yomi, text: characters.joined(), cursor: cursor)
+    }
+
     /// 入力中の文字列をカーソル位置から一文字削除する。0文字のときは無視する
     func dropLast() -> Self {
         if text.isEmpty {
@@ -849,6 +875,14 @@ enum InputMode: String, CaseIterable {
     case hankaku = "io.github.mamorlis.inputmethod.llmskk.hankaku"  // 半角カタカナ
     case eisu = "io.github.mamorlis.inputmethod.llmskk.eisu"  // 全角英数
     case direct = "io.github.mamorlis.inputmethod.llmskk.ascii"  // 直接入力
+
+    /// かなを入力するモードか
+    var isKana: Bool {
+        switch self {
+        case .hiragana, .katakana, .hankaku: true
+        case .eisu, .direct: false
+        }
+    }
 
     // InputModeSettingsViewで使用
     var localizedLabel: String {

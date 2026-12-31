@@ -110,6 +110,7 @@
 		CE39DB212A8DFD8F00BC619F /* MarkedText.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE39DB202A8DFD8F00BC619F /* MarkedText.swift */; };
 		CE39FA952BEB942B00E293F0 /* Character+KeyCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE39FA942BEB942B00E293F0 /* Character+KeyCode.swift */; };
 		CE39FA972BF0813E00E293F0 /* KeyBindingSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE39FA962BF0813E00E293F0 /* KeyBindingSet.swift */; };
+		5A0E11D0C4F2A7B831E60001 /* KanaInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0E11D0C4F2A7B831E60002 /* KanaInput.swift */; };
 		CE3E44A52B4ED2D700105798 /* utf8-bom.txt in Resources */ = {isa = PBXBuildFile; fileRef = CE3E44A42B4ED2D700105798 /* utf8-bom.txt */; };
 		CE3E44A72B52AFB400105798 /* kana-rule.conf in Resources */ = {isa = PBXBuildFile; fileRef = CE3E44A62B52AFB400105798 /* kana-rule.conf */; };
 		CE3E44A92B52C89800105798 /* kana-rule-for-test.conf in Resources */ = {isa = PBXBuildFile; fileRef = CE3E44A82B52C89800105798 /* kana-rule-for-test.conf */; };
@@ -130,6 +131,7 @@
 		CE496C952B440BBD001C623C /* Data+EucJis2004Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE496C942B440BBD001C623C /* Data+EucJis2004Tests.swift */; };
 		CE496C982B440CDA001C623C /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CE496C972B440CCA001C623C /* libiconv.tbd */; };
 		CE49A2782C19E07800D53CFE /* KeyBindingSetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE49A2772C19E07800D53CFE /* KeyBindingSetTests.swift */; };
+		5A0E11D0C4F2A7B831E60003 /* KanaInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0E11D0C4F2A7B831E60004 /* KanaInputTests.swift */; };
 		CE49A27A2C245F6400D53CFE /* KeyBindingSetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE49A2792C245F6400D53CFE /* KeyBindingSetView.swift */; };
 		CE49A27C2C26F61700D53CFE /* KeyBindingInputsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE49A27B2C26F61700D53CFE /* KeyBindingInputsView.swift */; };
 		CE4CB5CC2AD557D90046FA34 /* NumberEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4CB5CB2AD557D90046FA34 /* NumberEntry.swift */; };
@@ -423,6 +425,7 @@
 		CE39DB202A8DFD8F00BC619F /* MarkedText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkedText.swift; sourceTree = "<group>"; };
 		CE39FA942BEB942B00E293F0 /* Character+KeyCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Character+KeyCode.swift"; sourceTree = "<group>"; };
 		CE39FA962BF0813E00E293F0 /* KeyBindingSet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingSet.swift; sourceTree = "<group>"; };
+		5A0E11D0C4F2A7B831E60002 /* KanaInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanaInput.swift; sourceTree = "<group>"; };
 		CE3E44A42B4ED2D700105798 /* utf8-bom.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "utf8-bom.txt"; sourceTree = "<group>"; };
 		CE3E44A62B52AFB400105798 /* kana-rule.conf */ = {isa = PBXFileReference; lastKnownFileType = text; path = "kana-rule.conf"; sourceTree = "<group>"; };
 		CE3E44A82B52C89800105798 /* kana-rule-for-test.conf */ = {isa = PBXFileReference; lastKnownFileType = text; path = "kana-rule-for-test.conf"; sourceTree = "<group>"; };
@@ -445,6 +448,7 @@
 		CE496C942B440BBD001C623C /* Data+EucJis2004Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Data+EucJis2004Tests.swift"; sourceTree = "<group>"; };
 		CE496C972B440CCA001C623C /* libiconv.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libiconv.tbd; path = usr/lib/libiconv.tbd; sourceTree = SDKROOT; };
 		CE49A2772C19E07800D53CFE /* KeyBindingSetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingSetTests.swift; sourceTree = "<group>"; };
+		5A0E11D0C4F2A7B831E60004 /* KanaInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanaInputTests.swift; sourceTree = "<group>"; };
 		CE49A2792C245F6400D53CFE /* KeyBindingSetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingSetView.swift; sourceTree = "<group>"; };
 		CE49A27B2C26F61700D53CFE /* KeyBindingInputsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyBindingInputsView.swift; sourceTree = "<group>"; };
 		CE4CB5CB2AD557D90046FA34 /* NumberEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberEntry.swift; sourceTree = "<group>"; };
@@ -778,6 +782,7 @@
 				4B8E87D52CE05D0A004E7461 /* Key.swift */,
 				CE11C7BE2BE47D9800A35F3D /* KeyBinding.swift */,
 				CE39FA962BF0813E00E293F0 /* KeyBindingSet.swift */,
+				5A0E11D0C4F2A7B831E60002 /* KanaInput.swift */,
 				CE3E44AC2B5391DB00105798 /* SettingsWatcher.swift */,
 				CE40D9A22A6D0C3900D44799 /* SystemDict.swift */,
 				CEB0888F2A7F73B400EFD1E3 /* Pasteboard.swift */,
@@ -872,6 +877,7 @@
 				CE118EE42CE0B4DB00A7C300 /* KeyTests.swift */,
 				CE2F3B122C030C9A00CE342B /* KeyBindingTests.swift */,
 				CE49A2772C19E07800D53CFE /* KeyBindingSetTests.swift */,
+				5A0E11D0C4F2A7B831E60004 /* KanaInputTests.swift */,
 				CED7CA3D2A8397E4004EF988 /* UpdateCheckerTests.swift */,
 				A1B2C3D4E5F6071829306008 /* UpdateInstallerTests.swift */,
 				A1B2C3D4E5F6071829306009 /* UpdateInstallScriptTests.swift */,
@@ -1417,6 +1423,7 @@
 				CE6599DC2ADBF2630052F8C0 /* SettingsWindow.swift in Sources */,
 				CE3E44AD2B5391DB00105798 /* SettingsWatcher.swift in Sources */,
 				CE39FA972BF0813E00E293F0 /* KeyBindingSet.swift in Sources */,
+				5A0E11D0C4F2A7B831E60001 /* KanaInput.swift in Sources */,
 				CE485A8A2A8FA5C6008271EF /* UserNotificationDelegate.swift in Sources */,
 				CE8871322E574CC900E20BFB /* CompletionSettingsView.swift in Sources */,
 				CE84A3EB295DA715009394C4 /* Dict.swift in Sources */,
@@ -1542,6 +1549,7 @@
 				CEA0C38330A5E118001AF9B3 /* SelectCandidateKeysTests.swift in Sources */,
 				CE4CB5CE2AD55DF90046FA34 /* NumberEntryTests.swift in Sources */,
 				CE49A2782C19E07800D53CFE /* KeyBindingSetTests.swift in Sources */,
+				5A0E11D0C4F2A7B831E60003 /* KanaInputTests.swift in Sources */,
 				CEA253942E228E2000618E64 /* SKKServDictSettingTests.swift in Sources */,
 				CE3926423094D587005C00D5 /* UserDictSyncEngineTests.swift in Sources */,
 				CEAB00012E228E2000618E64 /* SKKServDestinationTests.swift in Sources */,
