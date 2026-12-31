@@ -92,6 +92,8 @@ protocol SpecialStateProtocol: CursorProtocol {
 struct FixedWorkaroundText: Equatable {
     let text: String
     let displayText: String
+    /// 次のキーを待たずに、キー処理が終わったらすぐ確定するか (``StateMachine/fixesCharacterThroughMarkedText``)
+    var fixesImmediately = false
 }
 
 /// 入力中の未確定文字列の定義
@@ -176,14 +178,13 @@ struct ComposingState: Equatable, MarkedTextProtocol, CursorProtocol {
             text.joined()
         }
         switch mode {
-        case .hiragana, .direct:
+        case .hiragana, .direct, .eisu:
+            // 全角英数では読みを入力しないが、1文字をいったん未確定文字列にするとき (FixedWorkaroundText) に呼ばれる
             return newText
         case .katakana:
             return newText.toKatakana()
         case .hankaku:
             return newText.toKatakana().toHankaku()
-        default:
-            fatalError("Called ComposingState#string(mode:kanaRule:) from wrong mode \(mode)")
         }
     }
 

@@ -42,6 +42,11 @@ class InputController: IMKInputController {
     private var treatFirstCharacterAsMarkedText: Bool = false
     /// 空のときには▽▼を表示するワークアラウンドを適用するかどうか
     private var showMarkerWhenEmpty: Bool = false
+    /// いったん未確定文字列にした1文字の確定 (``StateMachine/fixImmediateText()``)
+    private var immediateTextFix: Task<Void, Never>?
+    /// 1文字を未確定文字列にしてから確定するまでの時間。
+    /// 入力先がキー処理を終える前に確定が届くと未確定文字列がなかったことになるので、少しだけ待つ
+    private static let immediateTextFixDelay: Duration = .milliseconds(20)
 
     /// nonisolatedなIMKコールバックから@MainActorな処理を同期実行するためのヘルパー。
     /// IMKのコールバックは経験上メインスレッドで呼ばれるが、APIドキュメントには明記されていないため、
@@ -89,6 +94,7 @@ class InputController: IMKInputController {
             targetApp = TargetApplication(bundleIdentifier: nil, localizedName: nil)
         }
         stateMachine.showsNextWordAsMarkedText = StateMachine.nextWordMarkedTextBundleIdentifiers.contains(targetApp.bundleIdentifier ?? "")
+        stateMachine.fixesCharacterThroughMarkedText = StateMachine.fixesCharacterThroughMarkedText(bundleIdentifier: targetApp.bundleIdentifier)
 
         stateMachine.inputMethodEvent.sink { [weak self] event in
             if let self {
@@ -310,7 +316,18 @@ class InputController: IMKInputController {
             return stateMachine.handleUnhandledEvent(event)
         }
 
-        return stateMachine.handle(Action(keyBind: keyBind, event: event, textInput: textInput))
+        // 前のキーの文字がまだ確定前なら、このキーの処理の中で先に確定する
+        immediateTextFix?.cancel()
+        immediateTextFix = nil
+        let handled = stateMachine.handle(Action(keyBind: keyBind, event: event, textInput: textInput))
+        if stateMachine.hasImmediateText {
+            immediateTextFix = Task { [weak self] in
+                try? await Task.sleep(for: Self.immediateTextFixDelay)
+                guard !Task.isCancelled, let self else { return }
+                self.stateMachine.fixImmediateText()
+            }
+        }
+        return handled
     }
 
     /// キー入力に加えて、左文脈を捨てるためにクリックも受け取る
