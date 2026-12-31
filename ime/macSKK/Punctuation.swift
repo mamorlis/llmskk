@@ -5,7 +5,7 @@ import Foundation
 /**
  * カンマとピリオドを入力したときに入力される句読点の設定．
  * ローマ字かな変換ルールを上書きすることが可能。
- * llmskk では "?" と "!" を全角で入力するか (``fullWidthMarks``) と、"(" と ")" を全角で入力するか (``fullWidthParentheses``) も持つ。
+ * llmskk では "?" と "!" を全角で入力するか (``fullWidthMarks``) と、記号と数字を全角で入力するか (``fullWidthSymbols``) も持つ。
  */
 struct Punctuation {
     enum Comma: Int, CaseIterable, Identifiable {
@@ -87,19 +87,19 @@ struct Punctuation {
      */
     let fullWidthMarks: Bool
     /**
-     * "(" と ")" を全角の "（" "）" で入力するか (llmskk)。false ならローマ字かな変換ルールに従う (デフォルトのルールでは半角のまま)。
+     * ローマ字かな変換ルールにない記号と数字を全角で入力するか (llmskk)。"?" と "!" も含む。false なら打ったまま半角で入力する。
      *
-     * ``fullWidthMarks`` と同じく別のキー (``UserDefaultsKeys/fullWidthParentheses``) に保存するので、``rawValue`` には含めない。
+     * ``fullWidthMarks`` と同じく別のキー (``UserDefaultsKeys/fullWidthSymbols``) に保存するので、``rawValue`` には含めない。
      */
-    let fullWidthParentheses: Bool
+    let fullWidthSymbols: Bool
 
     static let `default`: Self = .init(comma: .default, period: .default)
 
-    init(comma: Punctuation.Comma, period: Punctuation.Period, fullWidthMarks: Bool = false, fullWidthParentheses: Bool = false) {
+    init(comma: Punctuation.Comma, period: Punctuation.Period, fullWidthMarks: Bool = false, fullWidthSymbols: Bool = false) {
         self.comma = comma
         self.period = period
         self.fullWidthMarks = fullWidthMarks
-        self.fullWidthParentheses = fullWidthParentheses
+        self.fullWidthSymbols = fullWidthSymbols
     }
 
     init?(rawValue: Int) {
@@ -109,7 +109,7 @@ struct Punctuation {
         self.comma = comma
         self.period = period
         self.fullWidthMarks = false
-        self.fullWidthParentheses = false
+        self.fullWidthSymbols = false
     }
 
     var rawValue: Int {
@@ -118,22 +118,30 @@ struct Punctuation {
 
     /// "?" と "!" を全角で入力するかだけを変えたもの
     func with(fullWidthMarks: Bool) -> Self {
-        Self(comma: comma, period: period, fullWidthMarks: fullWidthMarks, fullWidthParentheses: fullWidthParentheses)
+        Self(comma: comma, period: period, fullWidthMarks: fullWidthMarks, fullWidthSymbols: fullWidthSymbols)
     }
 
-    /// "(" と ")" を全角で入力するかだけを変えたもの
-    func with(fullWidthParentheses: Bool) -> Self {
-        Self(comma: comma, period: period, fullWidthMarks: fullWidthMarks, fullWidthParentheses: fullWidthParentheses)
+    /// 記号と数字を全角で入力するかだけを変えたもの
+    func with(fullWidthSymbols: Bool) -> Self {
+        Self(comma: comma, period: period, fullWidthMarks: fullWidthMarks, fullWidthSymbols: fullWidthSymbols)
     }
 
-    /// 打った記号を設定に従って全角にしたもの。全角にする記号でないときや設定がオフのときは nil
-    func fullWidth(_ input: String) -> String? {
-        switch input {
-        case "?" where fullWidthMarks: "？"
-        case "!" where fullWidthMarks: "！"
-        case "(" where fullWidthParentheses: "（"
-        case ")" where fullWidthParentheses: "）"
-        default: nil
+    /// ``fullWidthMarks`` が true のときに全角にする記号
+    static let fullWidthMarkTable: [String: String] = ["?": "？", "!": "！"]
+
+    /// 打った記号か数字を全角にしたもの。``fullWidthSymbols`` が false のときや、ASCII の記号か数字 (と円記号) の1文字でないときは nil
+    func fullWidthSymbol(_ input: String) -> String? {
+        guard fullWidthSymbols, input.unicodeScalars.count == 1, let scalar = input.unicodeScalars.first else { return nil }
+        switch scalar {
+        case "¥":
+            return "￥"
+        case "a"..."z", "A"..."Z":
+            return nil
+        case "!"..."~":
+            // ASCII の図形文字は同じ並びで U+FF01 からにある
+            return Unicode.Scalar(scalar.value + 0xFEE0).map { String($0) }
+        default:
+            return nil
         }
     }
 }

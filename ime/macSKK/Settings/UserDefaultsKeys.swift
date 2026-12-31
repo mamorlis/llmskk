@@ -91,8 +91,8 @@ struct UserDefaultsKeys {
     static let fixByPunctuation = "fixByPunctuation"
     // かなモードで "?" と "!" を全角 ("？" "！") で入力するか
     static let fullWidthQuestionExclamation = "fullWidthQuestionExclamation"
-    // かなモードで "(" と ")" を全角 ("（" "）") で入力するか
-    static let fullWidthParentheses = "fullWidthParentheses"
+    // かなモードで記号と数字を全角で入力するか
+    static let fullWidthSymbols = "fullWidthSymbols"
     // qキーでカタカナで確定した場合に辞書に登録するか
     static let registerKatakana = "registerKatakana"
     // 単語登録中に先頭のスペースを無視するか

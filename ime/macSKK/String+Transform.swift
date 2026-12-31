@@ -18,6 +18,21 @@ extension String {
         return converted
     }
 
+    /// 全角の数字だけを半角にする。かなや記号は変えない
+    func toHankakuDigits() -> String {
+        guard unicodeScalars.contains(where: { ("０"..."９").contains($0) }) else { return self }
+        return String(String.UnicodeScalarView(unicodeScalars.map {
+            ("０"..."９").contains($0) ? Unicode.Scalar($0.value - 0xFEE0)! : $0
+        }))
+    }
+
+    /// 半角の数字だけを全角にする。かなや記号は変えない
+    func toZenkakuDigits() -> String {
+        String(String.UnicodeScalarView(unicodeScalars.map {
+            ("0"..."9").contains($0) ? Unicode.Scalar($0.value + 0xFEE0)! : $0
+        }))
+    }
+
     func toKatakana() -> String {
         guard
             let converted = replacingOccurrences(of: "う゛", with: "ヴ").applyingTransform(

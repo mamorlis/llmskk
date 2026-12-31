@@ -30,22 +30,31 @@ final class PunctuationTests: XCTestCase {
         XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthMarks, false)
     }
 
-    func testFullWidthParentheses() {
+    func testFullWidthSymbols() {
         let punctuation = Punctuation(comma: .comma, period: .maru, fullWidthMarks: true)
-        XCTAssertFalse(punctuation.fullWidthParentheses)
-        let fullWidth = punctuation.with(fullWidthParentheses: true)
-        XCTAssertTrue(fullWidth.fullWidthParentheses)
+        XCTAssertFalse(punctuation.fullWidthSymbols)
+        XCTAssertNil(punctuation.fullWidthSymbol("("))
+        let fullWidth = punctuation.with(fullWidthSymbols: true)
+        XCTAssertTrue(fullWidth.fullWidthSymbols)
         // ほかの設定は変わらない
         XCTAssertTrue(fullWidth.fullWidthMarks)
         XCTAssertEqual(fullWidth.rawValue, punctuation.rawValue)
-        XCTAssertTrue(fullWidth.with(fullWidthMarks: false).fullWidthParentheses)
-        XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthParentheses, false)
+        XCTAssertTrue(fullWidth.with(fullWidthMarks: false).fullWidthSymbols)
+        XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthSymbols, false)
     }
 
-    func testFullWidth() {
-        let marks = Punctuation(comma: .default, period: .default, fullWidthMarks: true)
-        XCTAssertEqual(["?", "!", "(", ")", "a"].map { marks.fullWidth($0) }, ["？", "！", nil, nil, nil])
-        let parentheses = Punctuation(comma: .default, period: .default, fullWidthParentheses: true)
-        XCTAssertEqual(["?", "!", "(", ")", "a"].map { parentheses.fullWidth($0) }, [nil, nil, "（", "）", nil])
+    func testFullWidthSymbol() {
+        let punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        let half = "!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~¥"
+        let full = "！＂＃＄％＆＇（）＊＋，－．／０１２３４５６７８９：；＜＝＞？＠［＼］＾＿｀｛｜｝～￥"
+        XCTAssertEqual(half.map { punctuation.fullWidthSymbol(String($0)) ?? "" }.joined(), full)
+        for input in ["a", "Z", " ", "あ", "€", "ka", "10", ""] {
+            XCTAssertNil(punctuation.fullWidthSymbol(input), input)
+        }
+    }
+
+    func testDigits() {
+        XCTAssertEqual("だい１０かい（ア）".toHankakuDigits(), "だい10かい（ア）")
+        XCTAssertEqual("第10回(A)".toZenkakuDigits(), "第１０回(A)")
     }
 }

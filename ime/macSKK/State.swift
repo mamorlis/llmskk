@@ -304,7 +304,8 @@ struct ComposingState: Equatable, MarkedTextProtocol, CursorProtocol {
             } else {
                 subText()
             }
-            return newText.joined() + (okuri?.first?.firstRomaji ?? "")
+            // 全角で打った数字 (Punctuation.fullWidthSymbols) も、数値変換や辞書の見出し語では半角にする
+            return newText.joined().toHankakuDigits() + (okuri?.first?.firstRomaji ?? "")
         case .eisu:
             fatalError("InputMode \(mode) ではyomi(for: InputMode)は使用できない")
         }

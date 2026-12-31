@@ -331,8 +331,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var fixByPunctuation: Bool
     /// かなモードで "?" と "!" を全角 ("？" "！") で入力するか
     @Published var fullWidthQuestionExclamation: Bool
-    /// かなモードで "(" と ")" を全角 ("（" "）") で入力するか
-    @Published var fullWidthParentheses: Bool
+    /// かなモードで記号と数字を全角で入力するか
+    @Published var fullWidthSymbols: Bool
     /// プライベートモード時に変換候補にユーザー辞書を無視するかどうか
     @Published var ignoreUserDictInPrivateMode: Bool
     /// 入力モードのモーダルを表示するかどうか
@@ -484,7 +484,7 @@ final class SettingsViewModel: ObservableObject {
         period = Punctuation.Period(rawValue: UserDefaults.app.integer(forKey: UserDefaultsKeys.punctuation)) ?? .default
         fixByPunctuation = UserDefaults.app.bool(forKey: UserDefaultsKeys.fixByPunctuation)
         fullWidthQuestionExclamation = UserDefaults.app.bool(forKey: UserDefaultsKeys.fullWidthQuestionExclamation)
-        fullWidthParentheses = UserDefaults.app.bool(forKey: UserDefaultsKeys.fullWidthParentheses)
+        fullWidthSymbols = UserDefaults.app.bool(forKey: UserDefaultsKeys.fullWidthSymbols)
         ignoreUserDictInPrivateMode = UserDefaults.app.bool(forKey: UserDefaultsKeys.ignoreUserDictInPrivateMode)
         showInputIconModal = UserDefaults.app.bool(forKey: UserDefaultsKeys.showInputModePanel)
         showMarkedTextMarker = UserDefaults.app.bool(forKey: UserDefaultsKeys.showsMarkedTextMarker)
@@ -523,7 +523,7 @@ final class SettingsViewModel: ObservableObject {
         Global.selectingBackspace = selectingBackspace
         Global.selectingSpace = selectingSpace
         Global.punctuation = Punctuation(comma: comma, period: period, fullWidthMarks: fullWidthQuestionExclamation,
-                                         fullWidthParentheses: fullWidthParentheses)
+                                         fullWidthSymbols: fullWidthSymbols)
         Global.fixByPunctuation = fixByPunctuation
         Global.ignoreUserDictInPrivateMode.send(ignoreUserDictInPrivateMode)
         Global.candidateListDirection.send(candidateListDirection)
@@ -984,9 +984,9 @@ final class SettingsViewModel: ObservableObject {
 
         $comma.combineLatest($period).dropFirst().sink { (comma, period) in
             logger.log("句読点の入力が変更されました。 カンマ: \(comma.description, privacy: .public), ピリオド: \(period.description, privacy: .public)")
-            // "?" と "!"、"(" と ")" の設定は別のキーなので、今の設定を引き継ぐ
+            // "?" と "!"、記号と数字の設定は別のキーなので、今の設定を引き継ぐ
             let punctuation = Punctuation(comma: comma, period: period, fullWidthMarks: Global.punctuation.fullWidthMarks,
-                                          fullWidthParentheses: Global.punctuation.fullWidthParentheses)
+                                          fullWidthSymbols: Global.punctuation.fullWidthSymbols)
             Global.punctuation = punctuation
             UserDefaults.app.set(punctuation.rawValue, forKey: UserDefaultsKeys.punctuation)
         }.store(in: &cancellables)
@@ -997,10 +997,10 @@ final class SettingsViewModel: ObservableObject {
             logger.log("?と!を全角で入力する設定を\(fullWidthQuestionExclamation ? "有効" : "無効", privacy: .public)に変更しました")
         }.store(in: &cancellables)
 
-        $fullWidthParentheses.dropFirst().sink { fullWidthParentheses in
-            UserDefaults.app.set(fullWidthParentheses, forKey: UserDefaultsKeys.fullWidthParentheses)
-            Global.punctuation = Global.punctuation.with(fullWidthParentheses: fullWidthParentheses)
-            logger.log("(と)を全角で入力する設定を\(fullWidthParentheses ? "有効" : "無効", privacy: .public)に変更しました")
+        $fullWidthSymbols.dropFirst().sink { fullWidthSymbols in
+            UserDefaults.app.set(fullWidthSymbols, forKey: UserDefaultsKeys.fullWidthSymbols)
+            Global.punctuation = Global.punctuation.with(fullWidthSymbols: fullWidthSymbols)
+            logger.log("記号と数字を全角で入力する設定を\(fullWidthSymbols ? "有効" : "無効", privacy: .public)に変更しました")
         }.store(in: &cancellables)
 
         $fixByPunctuation.dropFirst().sink { fixByPunctuation in
@@ -1420,8 +1420,8 @@ final class SettingsViewModel: ObservableObject {
             fixByPunctuation = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.fullWidthQuestionExclamation:
             fullWidthQuestionExclamation = UserDefaults.app.bool(forKey: key)
-        case UserDefaultsKeys.fullWidthParentheses:
-            fullWidthParentheses = UserDefaults.app.bool(forKey: key)
+        case UserDefaultsKeys.fullWidthSymbols:
+            fullWidthSymbols = UserDefaults.app.bool(forKey: key)
         case UserDefaultsKeys.candidateListDirection:
             if let candidateListDirection = CandidateListDirection(rawValue: UserDefaults.app.integer(forKey: key)) {
                 self.candidateListDirection = candidateListDirection
@@ -1585,7 +1585,7 @@ final class SettingsViewModel: ObservableObject {
         period = Punctuation.default.period
         fixByPunctuation = false
         fullWidthQuestionExclamation = false
-        fullWidthParentheses = false
+        fullWidthSymbols = false
         ignoreUserDictInPrivateMode = false
         showInputIconModal = true
         showMarkedTextMarker = true

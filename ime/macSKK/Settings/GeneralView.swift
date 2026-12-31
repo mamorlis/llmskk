@@ -82,9 +82,9 @@ struct GeneralView: View {
                     Text("Enter ? and ! in full width")
                     Text("FullWidthQuestionExclamationDescription")
                 })
-                Toggle(isOn: $settingsViewModel.fullWidthParentheses, label: {
-                    Text("Enter ( and ) in full width")
-                    Text("FullWidthParenthesesDescription")
+                Toggle(isOn: $settingsViewModel.fullWidthSymbols, label: {
+                    Text("Enter symbols and digits in full width")
+                    Text("FullWidthSymbolsDescription")
                 })
                 Toggle(isOn: $settingsViewModel.fixByPunctuation, label: {
                     Text("Confirm by punctuation")
