@@ -255,6 +255,8 @@ struct macSKKApp: App {
             UserDefaultsKeys.fixByPunctuation: false,
             // macSKK と同じく、"?" と "!" はローマ字かな変換ルールに従う (デフォルトのルールでは半角)
             UserDefaultsKeys.fullWidthQuestionExclamation: false,
+            // "(" と ")" も同じ
+            UserDefaultsKeys.fullWidthParentheses: false,
             UserDefaultsKeys.privateMode: false,
             UserDefaultsKeys.ignoreUserDictInPrivateMode: false,
             UserDefaultsKeys.showInputModePanel: true,

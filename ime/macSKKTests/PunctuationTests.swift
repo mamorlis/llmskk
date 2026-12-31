@@ -29,4 +29,23 @@ final class PunctuationTests: XCTestCase {
         XCTAssertEqual(fullWidth.rawValue, punctuation.rawValue)
         XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthMarks, false)
     }
+
+    func testFullWidthParentheses() {
+        let punctuation = Punctuation(comma: .comma, period: .maru, fullWidthMarks: true)
+        XCTAssertFalse(punctuation.fullWidthParentheses)
+        let fullWidth = punctuation.with(fullWidthParentheses: true)
+        XCTAssertTrue(fullWidth.fullWidthParentheses)
+        // ほかの設定は変わらない
+        XCTAssertTrue(fullWidth.fullWidthMarks)
+        XCTAssertEqual(fullWidth.rawValue, punctuation.rawValue)
+        XCTAssertTrue(fullWidth.with(fullWidthMarks: false).fullWidthParentheses)
+        XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthParentheses, false)
+    }
+
+    func testFullWidth() {
+        let marks = Punctuation(comma: .default, period: .default, fullWidthMarks: true)
+        XCTAssertEqual(["?", "!", "(", ")", "a"].map { marks.fullWidth($0) }, ["？", "！", nil, nil, nil])
+        let parentheses = Punctuation(comma: .default, period: .default, fullWidthParentheses: true)
+        XCTAssertEqual(["?", "!", "(", ")", "a"].map { parentheses.fullWidth($0) }, [nil, nil, "（", "）", nil])
+    }
 }

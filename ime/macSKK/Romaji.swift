@@ -311,6 +311,7 @@ struct Romaji: Equatable, Sendable, Identifiable {
      * - "aiueo" のように複数の確定が可能な場合は最初に確定できた文字だけを確定文字として返し、残りは(確定可能だが)inputとして返す
      * - ",", "." は引数 `comma`, `period` に従って変換する
      * - "?", "!" は `punctuation.fullWidthMarks` が true なら全角の "？" "！" にする (llmskk)
+     * - "(", ")" は `punctuation.fullWidthParentheses` が true なら全角の "（" "）" にする (llmskk)
      * - "1" のように非ローマ字文字列を受け取った場合は未定義とする (呼び出し側で処理する予定だけどここで処理するかも)
      */
     func convert(_ input: String, punctuation: Punctuation) -> ConvertedMoji {
@@ -330,7 +331,7 @@ struct Romaji: Equatable, Sendable, Identifiable {
             } else {
                 fatalError()
             }
-        } else if punctuation.fullWidthMarks, let mark = Punctuation.fullWidthMarkTable[input] {
+        } else if let mark = punctuation.fullWidth(input) {
             return ConvertedMoji(input: "", kakutei: Romaji.Moji(firstRomaji: input, kana: mark))
         } else if undecidedInputs.contains(input) {
             return ConvertedMoji(input: input, kakutei: nil)

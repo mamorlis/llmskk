@@ -2623,6 +2623,50 @@ final class StateMachineTests: XCTestCase {
         ctx.step(shiftKey("!", "1"), [.composing("あ!")])
     }
 
+    @MainActor func testFullWidthParentheses() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthParentheses: true)
+        // 句読点で確定する設定でも、かっこでは確定しない
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        ctx.step(shiftKey("(", "8"), [.fixedText("（")])
+        ctx.step(shiftKey(")", "9"), [.fixedText("）")])
+        // "?" と "!" の設定とは別
+        ctx.step(shiftKey("!", "1"), [.fixedText("!")])
+        ctx.step(printableKeyEventAction(character: "n"), [.markedPlain("n")])
+        ctx.step(shiftKey(")", "9"), [.fixedText("ん"), .fixedText("）")])
+        // ▽ では読みに付ける
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey("(", "8"), [.composing("あ（")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("あ（n")])
+        ctx.step(shiftKey(")", "9"), [.composing("あ（ん）")])
+        ctx.step(enterAction, [.fixedText("あ（ん）")])
+
+        let katakana = StateMachineTestContext(inputMode: .katakana)
+        katakana.step(shiftKey("(", "8"), [.fixedText("（")])
+        // 半角カナと英数では半角のまま
+        let hankaku = StateMachineTestContext(inputMode: .hankaku)
+        hankaku.step(shiftKey("(", "8"), [.fixedText("(")])
+        let direct = StateMachineTestContext(inputMode: .direct)
+        direct.step(shiftKey("(", "8"), returns: false)
+    }
+
+    /// Chromiumでは全角のかっこもキー入力として渡るので、いったん未確定文字列にする
+    @MainActor func testFullWidthParenthesesThroughMarkedText() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthParentheses: true)
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true)
+        ctx.step(shiftKey("(", "8"), [.markedPlain("（")])
+        ctx.stateMachine.fixImmediateText()
+        ctx.expect([.fixedText("（")])
+    }
+
+    @MainActor func testFullWidthParenthesesOff() {
+        // 初期値 (オフ) では macSKK と同じく半角のまま
+        let ctx = StateMachineTestContext()
+        ctx.step(shiftKey("(", "8"), [.fixedText("(")])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey(")", "9"), [.composing("あ)")])
+    }
+
     @MainActor func testFixByPunctuationQuestionExclamation() {
         Global.fixByPunctuation = true
         let ctx = StateMachineTestContext()
