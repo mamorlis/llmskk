@@ -29,4 +29,32 @@ final class PunctuationTests: XCTestCase {
         XCTAssertEqual(fullWidth.rawValue, punctuation.rawValue)
         XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthMarks, false)
     }
+
+    func testFullWidthSymbols() {
+        let punctuation = Punctuation(comma: .comma, period: .maru, fullWidthMarks: true)
+        XCTAssertFalse(punctuation.fullWidthSymbols)
+        XCTAssertNil(punctuation.fullWidthSymbol("("))
+        let fullWidth = punctuation.with(fullWidthSymbols: true)
+        XCTAssertTrue(fullWidth.fullWidthSymbols)
+        // ほかの設定は変わらない
+        XCTAssertTrue(fullWidth.fullWidthMarks)
+        XCTAssertEqual(fullWidth.rawValue, punctuation.rawValue)
+        XCTAssertTrue(fullWidth.with(fullWidthMarks: false).fullWidthSymbols)
+        XCTAssertEqual(Punctuation(rawValue: fullWidth.rawValue)?.fullWidthSymbols, false)
+    }
+
+    func testFullWidthSymbol() {
+        let punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        let half = "!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~¥"
+        let full = "！＂＃＄％＆＇（）＊＋，－．／０１２３４５６７８９：；＜＝＞？＠［＼］＾＿｀｛｜｝～￥"
+        XCTAssertEqual(half.map { punctuation.fullWidthSymbol(String($0)) ?? "" }.joined(), full)
+        for input in ["a", "Z", " ", "あ", "€", "ka", "10", ""] {
+            XCTAssertNil(punctuation.fullWidthSymbol(input), input)
+        }
+    }
+
+    func testDigits() {
+        XCTAssertEqual("だい１０かい（ア）".toHankakuDigits(), "だい10かい（ア）")
+        XCTAssertEqual("第10回(A)".toZenkakuDigits(), "第１０回(A)")
+    }
 }

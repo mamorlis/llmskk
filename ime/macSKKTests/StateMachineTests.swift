@@ -2475,6 +2475,37 @@ final class StateMachineTests: XCTestCase {
         XCTAssertEqual(scorer.yomis, ["い", "いま"], "戻したあとに同じ読みを頼み直さない")
     }
 
+    /// 言語モデルには読みの数字を半角で渡し、全角で打った数字は結果でも全角で表示する
+    @MainActor func testLiveConversionFullWidthDigits() async {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        let scorer = ConvertScorer(["い1": "胃1"])
+        let originalRanker = Global.candidateRanker
+        let originalLiveConversion = Global.liveConversion
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.liveConversion = originalLiveConversion
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.liveConversion = true
+
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "i", withShift: true), [.composing("い")])
+        ctx.step(printableKeyEventAction(character: "1"), [.composing("い１")])
+        let expectation = expectation(description: "liveConversion")
+        let expected = live("胃１")
+        let cancellable = ctx.stateMachine.inputMethodEvent.sink { event in
+            if event == expected {
+                expectation.fulfill()
+            }
+        }
+        ctx.stateMachine.requestLiveConversion(yomi: "い１")
+        await fulfillment(of: [expectation], timeout: 2)
+        cancellable.cancel()
+        ctx.expect([expected])
+        XCTAssertEqual(scorer.yomis, ["い1"])
+        ctx.step(enterAction, [.fixedText("胃１")])
+    }
+
     @MainActor func testFixByPunctuationOff() {
         // 初期値 (オフ) では macSKK と同じく、▽ で打った句読点は読みに付ける
         let ctx = StateMachineTestContext()
@@ -2621,6 +2652,122 @@ final class StateMachineTests: XCTestCase {
         ctx.step(shiftKey("?", "/"), [.fixedText("?")])
         ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
         ctx.step(shiftKey("!", "1"), [.composing("あ!")])
+    }
+
+    @MainActor func testFullWidthSymbols() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        let ctx = StateMachineTestContext()
+        ctx.step(shiftKey("(", "8"), [.fixedText("（")])
+        ctx.step(shiftKey(")", "9"), [.fixedText("）")])
+        ctx.step(shiftKey("%", "5"), [.fixedText("％")])
+        // "?" と "!" の設定がオフでも全角にする
+        ctx.step(shiftKey("!", "1"), [.fixedText("！")])
+        ctx.step(printableKeyEventAction(character: "1"), [.fixedText("１")])
+        // ローマ字かな変換ルールにある記号はルールに従う
+        ctx.step(printableKeyEventAction(character: "-"), [.fixedText("ー")])
+        ctx.step(printableKeyEventAction(character: "["), [.fixedText("「")])
+        ctx.step(printableKeyEventAction(character: "n"), [.markedPlain("n")])
+        ctx.step(printableKeyEventAction(character: "2"), [.fixedText("ん"), .fixedText("２")])
+
+        let katakana = StateMachineTestContext(inputMode: .katakana)
+        katakana.step(shiftKey("(", "8"), [.fixedText("（")])
+        katakana.step(printableKeyEventAction(character: "1"), [.fixedText("１")])
+        // 半角カナと英数では半角のまま
+        let hankaku = StateMachineTestContext(inputMode: .hankaku)
+        hankaku.step(shiftKey("(", "8"), [.fixedText("(")])
+        hankaku.step(printableKeyEventAction(character: "1"), [.fixedText("1")])
+        hankaku.step(printableKeyEventAction(character: "¥"), [.fixedText("¥")])
+        let direct = StateMachineTestContext(inputMode: .direct)
+        direct.step(shiftKey("(", "8"), returns: false)
+        direct.step(printableKeyEventAction(character: "1"), returns: false)
+    }
+
+    @MainActor func testFullWidthSymbolsComposing() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        // 句読点で確定する設定でも、かっこや数字では確定しない
+        Global.fixByPunctuation = true
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey("(", "8"), [.composing("あ（")])
+        ctx.step(printableKeyEventAction(character: "1"), [.composing("あ（１")])
+        ctx.step(printableKeyEventAction(character: "n"), [.composing("あ（１n")])
+        ctx.step(shiftKey(")", "9"), [.composing("あ（１ん）")])
+        ctx.step(enterAction, [.fixedText("あ（１ん）")])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey("!", "1"), [.fixedText("あ！")])
+    }
+
+    /// 送り仮名の入力中は、半角のときと同じく記号と数字を無視する
+    @MainActor func testFullWidthSymbolsOkuri() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "k", withShift: true), [.markedText(MarkedText([.markerCompose, .plain("あ*k")]))])
+        let state = ctx.stateMachine.state
+        ctx.step(printableKeyEventAction(character: "1"))
+        ctx.step(shiftKey("(", "8"))
+        XCTAssertEqual(ctx.stateMachine.state.inputMethod, state.inputMethod)
+    }
+
+    /// 読みの数字を全角で表示していても、辞書は半角の数字で引く
+    @MainActor func testFullWidthSymbolsNumberConversion() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        Global.dictionary.setEntries(["だい#": [Word("第#1"), Word("第#0")]])
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: "d", withShift: true), [.composing("d")])
+        ctx.step(printableKeyEventAction(character: "a"), [.composing("だ")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing("だい")])
+        ctx.step(printableKeyEventAction(character: "1"), [.composing("だい１")])
+        ctx.step(printableKeyEventAction(character: "0"), [.composing("だい１０")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("第１０")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("第10")])
+        ctx.step(enterAction, [.fixedText("第10")])
+    }
+
+    /// キー操作に使う記号と接尾辞の ">" は、これまでどおり操作に使う
+    @MainActor func testFullWidthSymbolsKeyBinding() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        Global.dictionary.setEntries([">し": [Word("氏")]])
+        let ctx = StateMachineTestContext()
+        ctx.step(printableKeyEventAction(character: ";"), [.markedText(MarkedText([.markerCompose]))])
+        ctx.step(shiftKey(">", "."), [.composing(">")])
+        ctx.step(printableKeyEventAction(character: "s"), [.composing(">s")])
+        ctx.step(printableKeyEventAction(character: "i"), [.composing(">し")])
+        ctx.step(printableKeyEventAction(character: " "), [.selecting("氏")])
+        ctx.step(enterAction, [.fixedText("氏")])
+        // ローマ字の途中の ";" は送り仮名の開始
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: "k"), [.composing("あk")])
+        ctx.step(printableKeyEventAction(character: ";"), [.markedText(MarkedText([.markerCompose, .plain("あ*k")]))])
+        guard case .composing(let composing) = ctx.stateMachine.state.inputMethod else { return XCTFail() }
+        XCTAssertEqual(composing.text, ["あ"])
+        XCTAssertNotNil(composing.okuri)
+    }
+
+    /// Chromiumでは全角の記号や数字もキー入力として渡るので、いったん未確定文字列にする
+    @MainActor func testFullWidthSymbolsThroughMarkedText() {
+        Global.punctuation = Punctuation(comma: .default, period: .default, fullWidthSymbols: true)
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true)
+        ctx.step(shiftKey("(", "8"), [.markedPlain("（")])
+        ctx.step(printableKeyEventAction(character: "1"), [.fixedText("（"), .markedPlain("１")])
+        ctx.stateMachine.fixImmediateText()
+        ctx.expect([.fixedText("１")])
+
+        // 「1文字目を未確定扱い」の設定でも未確定文字列にする
+        let workaround = StateMachineTestContext(enableMarkedTextWorkaround: true)
+        workaround.step(shiftKey("(", "8"), [.markedPlain("（")])
+        workaround.step(printableKeyEventAction(character: "1"), [.fixedText("（"), .markedPlain("１")])
+        workaround.step(enterAction, [.fixedText("１")])
+    }
+
+    @MainActor func testFullWidthSymbolsOff() {
+        // 初期値 (オフ) では macSKK と同じく半角のまま
+        let ctx = StateMachineTestContext()
+        ctx.step(shiftKey("(", "8"), [.fixedText("(")])
+        ctx.step(printableKeyEventAction(character: "1"), [.fixedText("1")])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(shiftKey(")", "9"), [.composing("あ)")])
+        ctx.step(printableKeyEventAction(character: "1"), [.composing("あ)1")])
     }
 
     @MainActor func testFixByPunctuationQuestionExclamation() {

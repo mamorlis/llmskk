@@ -1115,7 +1115,15 @@ final class StateMachine {
                                 ComposingState(isShift: true, text: moji.kana.map { String($0) }, romaji: result.input))
                             updateMarkedText()
                         } else {
-                            addFixedCharacter(moji.string(for: state.inputMode), specialState: specialState)
+                            let text = moji.string(for: state.inputMode)
+                            if enableMarkedTextWorkaround && specialState == nil && text != characters {
+                                // 全角にした記号や数字も、確定文字を未確定文字列として入力するワークアラウンドの対象にする
+                                state.inputMethod = .composing(
+                                    ComposingState(isShift: false, text: [], romaji: "", fixedWorkaroundText: FixedWorkaroundText(text: text, displayText: text)))
+                                updateMarkedText()
+                            } else {
+                                addFixedCharacter(text, specialState: specialState)
+                            }
                         }
                     } else {
                         addFixedCharacter(characters, specialState: specialState)
@@ -1305,7 +1313,7 @@ final class StateMachine {
                 case .hiragana:
                     let fixedText = composing.string(for: .katakana, kanaRule: Global.kanaRule)
                     if Global.registerKatakana {
-                        let yomi = composing.string(for: .hiragana, kanaRule: Global.kanaRule)
+                        let yomi = composing.string(for: .hiragana, kanaRule: Global.kanaRule).toHankakuDigits()
                         addWordToUserDict(yomi: yomi, okuri: nil, candidate: Candidate(fixedText))
                     }
                     addFixedText(fixedText)
@@ -1642,8 +1650,8 @@ final class StateMachine {
             if state.inputMode == .direct {
                 break
             } else if composing.text.isEmpty {
-                // 接尾辞の入力開始として扱う
-                let converted = Global.kanaRule.convert(romaji + ">", punctuation: Global.punctuation)
+                // 接尾辞の入力開始として扱う。見出し語の一部なので、記号を全角で入力する設定でも半角のままにする
+                let converted = Global.kanaRule.convert(romaji + ">", punctuation: Global.punctuation.with(fullWidthSymbols: false))
                 return handleComposingPrintable(
                     input: ">",
                     converted: converted,
@@ -1746,6 +1754,9 @@ final class StateMachine {
                             addFixedText(moji.string(for: state.inputMode))
                             return true
                         }
+                    } else if okuri != nil && Global.punctuation.fullWidthSymbol(moji.firstRomaji) == moji.kana {
+                        // 記号と数字は送り仮名にならないので、半角のときと同じく入力しなかった扱いとする
+                        return true
                     } else {
                         // 送り仮名が1文字以上確定した時点で変換を開始する
                         // 変換候補がないときは辞書登録へ
@@ -1882,7 +1893,9 @@ final class StateMachine {
 
     @MainActor private func useKanaRuleIfPresent(inputMode: InputMode, romaji: String, input: String) -> Romaji.ConvertedMoji? {
         if inputMode != .direct && !romaji.isEmpty {
-            let converted = Global.kanaRule.convert(romaji + input, punctuation: Global.punctuation)
+            // 記号を全角で入力する設定でも、ルールにない記号 (";" や "/") はキー操作を優先する。inputが空のときは入力済みの記号なので全角にする
+            let punctuation = input.isEmpty ? Global.punctuation : Global.punctuation.with(fullWidthSymbols: false)
+            let converted = Global.kanaRule.convert(romaji + input, punctuation: punctuation)
             if converted.kakutei != nil && converted.input == "" {
                 return converted
             } else {
@@ -2901,7 +2914,7 @@ extension StateMachine {
             text = pending.wait(until: deadline)
         } else {
             let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
-            text = scorer.convert(context: context, yomi: yomi, deadline: deadline)
+            text = Self.convert(scorer: scorer, context: context, yomi: yomi, deadline: deadline)
         }
         if text == nil {
             logger.info("句読点で確定する前にライブ変換が間に合いませんでした")
@@ -2996,7 +3009,14 @@ extension StateMachine {
      * 文脈によらず学習した語を使う。スペースで変換したときの最初の候補と同じになる。
      */
     @MainActor func learnedLiveConversion(yomi: String) -> String? {
-        Global.dictionary.refer(yomi.replacing("う゛", with: "ゔ"), option: nil).first?.word
+        Global.dictionary.refer(yomi.toHankakuDigits().replacing("う゛", with: "ゔ"), option: nil).first?.word
+    }
+
+    /// 言語モデルでの変換。読みの数字は半角で渡し、全角で打った数字があれば結果の数字も全角にする
+    private nonisolated static func convert(scorer: any CandidateScorer, context: String, yomi: String, deadline: Date) -> String? {
+        let hankaku = yomi.toHankakuDigits()
+        let text = scorer.convert(context: context, yomi: hankaku, deadline: deadline)
+        return hankaku == yomi ? text : text?.toZenkakuDigits()
     }
 
     /**
@@ -3011,7 +3031,7 @@ extension StateMachine {
               let kanaRule = Global.kanaRule else {
             return nil
         }
-        var stem = composing.text.joined()
+        var stem = composing.text.joined().toHankakuDigits()
         if composing.okuri == nil, let moji = kanaRule.table[composing.romaji] {
             stem += moji.kana
         }
@@ -3177,7 +3197,7 @@ extension StateMachine {
     private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, request: LiveConversionRequest) {
         let timeLimit = liveConversionTimeLimit
         DispatchQueue.global(qos: .userInitiated).async {
-            request.finish(scorer.convert(context: context, yomi: request.yomi, deadline: Date(timeIntervalSinceNow: timeLimit)))
+            request.finish(Self.convert(scorer: scorer, context: context, yomi: request.yomi, deadline: Date(timeIntervalSinceNow: timeLimit)))
         }
     }
 }
@@ -3436,7 +3456,7 @@ extension StateMachine: CompletionStateProtocol {
               [.hiragana, .katakana, .hankaku].contains(state.inputMode), let kanaRule = Global.kanaRule else {
             return nil
         }
-        let text = composing.text.joined()
+        let text = composing.text.joined().toHankakuDigits()
         var keys = composingKeys
         while !keys.isEmpty {
             let replayed = FuzzyCompletion.replay(keys, kanaRule: kanaRule)
