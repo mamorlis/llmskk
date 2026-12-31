@@ -93,6 +93,8 @@ struct UserDefaultsKeys {
     static let fullWidthQuestionExclamation = "fullWidthQuestionExclamation"
     // かなモードで記号と数字を全角で入力するか
     static let fullWidthSymbols = "fullWidthSymbols"
+    // かな入力 (JIS かな) を使うか。falseならローマ字入力
+    static let kanaInput = "kanaInput"
     // qキーでカタカナで確定した場合に辞書に登録するか
     static let registerKatakana = "registerKatakana"
     // 単語登録中に先頭のスペースを無視するか

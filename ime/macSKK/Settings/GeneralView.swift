@@ -36,6 +36,10 @@ struct GeneralView: View {
                         Text(inputSource.localizedName)
                     }
                 }
+                Toggle(isOn: $settingsViewModel.kanaInput, label: {
+                    Text("Kana input (JIS)")
+                    Text("KanaInputDescription")
+                })
                 Picker("Direction of candidate list", selection: $settingsViewModel.candidateListDirection) {
                     ForEach(CandidateListDirection.allCases, id: \.id) { listDirection in
                         Text(listDirection.description).tag(listDirection)

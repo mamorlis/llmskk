@@ -87,6 +87,11 @@ final class StateMachine {
     /// 変換を始めたときの、送り仮名の前の読みとその打鍵。候補を最後まで見たときに打ち間違いを直す (``TypoCorrection``) のに使う。
     /// yomi は変換の読み (``SelectingState/yomi``) で、今の候補選択がこの変換のものか確かめるのに使う
     private var conversionKeys: (yomi: String, stem: String, keys: String)?
+    /// かな入力で、直前に打った送り仮名。次のキーが濁点か半濁点なら、付けた送り仮名で変換し直す。次のキーを打ったら捨てる
+    private var kanaOkuri: KanaOkuri?
+    /// かな入力で、濁点か半濁点が付くかなを▽の読みに足す前のライブ変換の結果。
+    /// 濁点を付けて読みが変わったとき、新しい結果が届くまでこれに続けて表示する (全体がかなに戻ってちらつかないように)
+    private var liveConversionBeforeKana: (yomi: String, text: String)?
     /// 予測入力の候補 (確定した文の続き。``Global/predictNextWords``)。入力前の状態 (未確定の文字がない) のときだけ持つ
     private(set) var nextWords: [String] = []
     /// 予測入力で選んでいる候補の位置。Tab を押すまでは nil
@@ -180,6 +185,16 @@ final class StateMachine {
         let previous: (yomi: String, text: String)?
     }
 
+    /// かな入力で直前に打った、濁点か半濁点が付く送り仮名
+    private struct KanaOkuri {
+        /// その送り仮名を打つ前の状態
+        let composing: ComposingState
+        /// 打った送り仮名 (ひらがな)
+        let kana: String
+        /// 辞書に候補がなく、濁点か半濁点が来るかもしれないので次のキーを待っているか。false なら候補を出している
+        let isWaiting: Bool
+    }
+
     /// 直前に変換候補選択から確定した内容
     private struct LastFix {
         /// 確定したときの変換候補選択状態
@@ -237,6 +252,16 @@ final class StateMachine {
     }
 
     @MainActor private func handleAction(_ action: Action) -> Bool {
+        if Global.kanaInput, action.event.keyCode == KeyCode.jisKana, action.event.isARepeat {
+            // かなキーを押し続けても、ひらがなモードにしたり送り仮名を始めたりするのは1回だけにする
+            return true
+        }
+        if let handled = handleKanaOkuri(action) {
+            return handled
+        }
+        if let key = kanaInputKey(action), let handled = handleKanaInput(key, action: action.asKanaInput()) {
+            return handled
+        }
         switch state.inputMethod {
         case .normal:
             return handleNormal(action, specialState: state.specialState)
@@ -260,6 +285,10 @@ final class StateMachine {
                 clearNextWords()
             }
             return false
+        case .composing(let composing) where composing.fixedWorkaroundText?.soundMarkBase != nil && !enableMarkedTextWorkaround:
+            // 濁点を待っているかなは確定済みと同じなので、確定してからキーを入力先に渡す
+            commitComposition()
+            return handleUnhandledEvent(event)
         case .composing, .selecting:
             return true
         }
@@ -1102,7 +1131,7 @@ final class StateMachine {
                     // lowercaseMapにエントリがある場合はエントリの方のキーが入力されたと見做す
                     if let mappedEvent = Global.kanaRule.convertKeyEvent(action.event) {
                         return handleNormal(
-                            Action(keyBind: Global.keyBinding.action(event: mappedEvent, inputMode: state.inputMode, inputMethod: state.inputMethod),
+                            Action(keyBind: Global.keyBindingAction(event: mappedEvent, inputMode: state.inputMode, inputMethod: state.inputMethod),
                                    event: mappedEvent,
                                    textInput: action.textInput,
                                    treatAsAlphabet: true),
@@ -1159,12 +1188,22 @@ final class StateMachine {
         let input = event.charactersIgnoringModifiers
         let converted: Romaji.ConvertedMoji?
 
-        if let fixedWorkaroundText = composing.fixedWorkaroundText, fixedWorkaroundText.fixesImmediately && specialState == nil {
-            // すぐに確定するはずの文字 (fixesCharacterThroughMarkedText) を確定する前に次のキーが来た。
+        if let fixedWorkaroundText = composing.fixedWorkaroundText, fixedWorkaroundText.soundMarkBase != nil,
+           action.keyBind == .backspace, specialState == nil {
+            // かな入力で濁点を待っているかなは、まだ確定していないので取り消すだけでよい
+            state.inputMethod = .normal
+            updateMarkedText()
+            return true
+        }
+
+        if let fixedWorkaroundText = composing.fixedWorkaroundText, specialState == nil,
+           fixedWorkaroundText.fixesImmediately || (fixedWorkaroundText.soundMarkBase != nil && !enableMarkedTextWorkaround) {
+            // すぐに確定するはずの文字 (fixesCharacterThroughMarkedText) を確定する前に次のキーが来たか、
+            // かな入力で濁点を待っているかなのあとに、かな以外のキーが来た。
             // 先に確定して、次のキーは未確定文字列がないときと同じように処理する (Enterも横取りしない)
             addFixedText(fixedWorkaroundText.text)
             state.inputMethod = .normal
-            let keyBind = Global.keyBinding.action(event: event, inputMode: state.inputMode, inputMethod: .normal)
+            let keyBind = Global.keyBindingAction(event: event, inputMode: state.inputMode, inputMethod: .normal)
             return handleNormal(action.with(keyBind: keyBind), specialState: nil)
         }
 
@@ -1179,7 +1218,7 @@ final class StateMachine {
                 // Enterキーは単に未確定文字列の確定として使用する
                 return true
             } else {
-                let keyBind = Global.keyBinding.action(event: event, inputMode: .hiragana, inputMethod: .normal)
+                let keyBind = Global.keyBindingAction(event: event, inputMode: .hiragana, inputMethod: .normal)
                 let newAction = action.with(keyBind: keyBind)
                 return handleNormal(newAction, specialState: nil)
             }
@@ -1208,9 +1247,7 @@ final class StateMachine {
                 // ただしライブ変換中は▽にライブ変換の結果を出していて補完候補は見えないので、補完候補では確定しない
                 // (表示と違う語が確定してしまう)。句読点で確定する設定でピリオドキーが句読点になるときも、
                 // そちら (表示どおりに確定して句読点を入れる) を優先する
-                if input == "." && !event.modifierFlags.contains(.shift) && Global.fixedCompletionByPeriod
-                    && !usesLiveConversion(composing: composing, specialState: specialState)
-                    && !(composing.cursor == nil && typesFixingPunctuation(romaji: romaji, input: input)) {
+                if input == "." && !event.modifierFlags.contains(.shift) && fixesCompletionByPeriod(composing: composing, specialState: specialState) {
                     let selecting = completionSelecting(candidateIndex: 0)
                     addWordToUserDict(yomi: original.midashi,  okuri: nil, candidate: candidate)
                     state.inputMethod = .normal
@@ -1538,7 +1575,10 @@ final class StateMachine {
             } else {
                 // 空文字列のときはAquaSKKと同様に全角で入力、それ以外のときは送り仮名モードへ
                 // NOTE: 空文字列のときは無視する、でもいいかも?
-                if text.isEmpty {
+                if text.isEmpty && Global.kanaInput {
+                    // かなキーと Option-; には打つ文字がないので、▽のまま何もしない
+                    return true
+                } else if text.isEmpty {
                     state.inputMethod = .normal
                     if let characters = action.characters() {
                         addFixedText(characters.toZenkaku())
@@ -1649,6 +1689,11 @@ final class StateMachine {
         case .affix:
             if state.inputMode == .direct {
                 break
+            } else if composing.text.isEmpty && Global.kanaInput {
+                // かな入力では Option を押しながら打つので、打った文字は ">" ではない
+                state.inputMethod = .composing(composing.resetRomaji().appendText(Romaji.Moji(firstRomaji: "", kana: ">")))
+                updateMarkedText()
+                return true
             } else if composing.text.isEmpty {
                 // 接尾辞の入力開始として扱う。見出し語の一部なので、記号を全角で入力する設定でも半角のままにする
                 let converted = Global.kanaRule.convert(romaji + ">", punctuation: Global.punctuation.with(fullWidthSymbols: false))
@@ -1851,7 +1896,7 @@ final class StateMachine {
                 // lowercaseMapにエントリがある場合はエントリの方のキーが入力されたと見做す
                 if let mappedEvent = Global.kanaRule.convertKeyEvent(action.event) {
                     return handleComposing(
-                        Action(keyBind: Global.keyBinding.action(event: mappedEvent, inputMode: state.inputMode, inputMethod: state.inputMethod),
+                        Action(keyBind: Global.keyBindingAction(event: mappedEvent, inputMode: state.inputMode, inputMethod: state.inputMethod),
                                event: mappedEvent,
                                textInput: action.textInput,
                                treatAsAlphabet: true),
@@ -1906,7 +1951,12 @@ final class StateMachine {
         }
     }
 
-    @MainActor func handleComposingStartConvert(_ action: Action, composing: ComposingState, specialState: SpecialState?) -> Bool {
+    /**
+     * - Parameter waitsForSoundMark: かな入力で、送り仮名に濁点か半濁点が続くかもしれないとき true。
+     *   辞書に候補がなければ、単語登録などに進まずに次のキーを待つ (``handleKanaOkuri(_:)``)
+     */
+    @MainActor func handleComposingStartConvert(_ action: Action, composing: ComposingState, specialState: SpecialState?,
+                                                waitsForSoundMark: Bool = false) -> Bool {
         // 未確定ローマ字はn以外は入力されずに削除される. nだけは"ん"として変換する
         // 変換候補がないときは辞書登録へ
         let trimmedComposing = composing.trim(kanaRule: Global.kanaRule)
@@ -1934,6 +1984,11 @@ final class StateMachine {
         let correctionKeys = isAffix ? nil : typoCorrectionKeys(composing: composing)
         conversionKeys = correctionKeys.map { (yomi: yomiText, stem: $0.stem, keys: $0.keys) }
         if candidateWords.isEmpty {
+            if waitsForSoundMark {
+                state.inputMethod = .composing(composing)
+                updateMarkedText()
+                return true
+            }
             if startNextComposingIfLiveConversion(composing: composing, specialState: specialState) {
                 return true
             }
@@ -2211,8 +2266,11 @@ final class StateMachine {
 
         // Shiftを押しながらの入力は変換候補の選択に使わない。
         // charactersIgnoringModifiersはShift-1でも"1"を返すので、"!"を入力したつもりで候補を選んでしまう。
-        // またアルファベットの選択キーでも、Shift-Aは選択中の候補を確定して次の変換を始めるのに使いたい
-        if let input = action.event.charactersIgnoringModifiers, !action.shiftIsPressed() {
+        // またアルファベットの選択キーでも、Shift-Aは選択中の候補を確定して次の変換を始めるのに使いたい。
+        // かな入力では数字のキーもかななので、逆にShiftを押しながら打って選ぶ (小書きのかなで始まる語はないので困らない)。
+        // Optionを押しながら打った数字と記号は、候補を選ばずにそのまま入れる
+        if let input = action.event.charactersIgnoringModifiers, !action.optionIsPressed() || !Global.kanaInput,
+           action.shiftIsPressed() == (kanaInputKey(action) != nil) {
             if selecting.candidateIndex >= inlineCount(for: selecting) {
                 if let first = input.lowercased().first, let index = Global.selectCandidateKeys.firstIndex(of: first), index < Global.displayCandidateCount {
                     let diff = index - (selecting.candidateIndex - inlineCount(for: selecting)) % Global.displayCandidateCount
@@ -2387,10 +2445,12 @@ final class StateMachine {
      *
      * ``fixesCharacterThroughMarkedText`` が有効なら、1文字のときはいったん未確定文字列にする。
      * 半角の記号や数字は元のキーと同じ文字なので、そのまま確定する。
+     *
+     * - Parameter differsFromKey: 半角でも元のキーと違う文字か (かな入力で Option を押しながら打った数字と記号)
      */
-    private func addFixedCharacter(_ text: String, specialState: SpecialState?) {
+    private func addFixedCharacter(_ text: String, specialState: SpecialState?, differsFromKey: Bool = false) {
         guard fixesCharacterThroughMarkedText, specialState == nil, text.utf16.count == 1,
-              !text.allSatisfy(\.isASCII) else {
+              differsFromKey || !text.allSatisfy(\.isASCII) else {
             addFixedText(text)
             return
         }
@@ -2849,6 +2909,12 @@ extension StateMachine {
      */
     static let fixingPunctuations: Set<String> = ["、", "。", "，", "．", "？", "！", "?", "!"]
 
+    /// 補完候補を出しているとき、ピリオドキーで先頭の補完候補を確定するか
+    @MainActor private func fixesCompletionByPeriod(composing: ComposingState, specialState: SpecialState?) -> Bool {
+        Global.fixedCompletionByPeriod && !usesLiveConversion(composing: composing, specialState: specialState)
+            && !(composing.cursor == nil && typesFixingPunctuation(romaji: composing.romaji, input: "."))
+    }
+
     /// 句読点で確定する設定のとき、未確定ローマ字のあとにこのキーを打つと句読点になるか
     @MainActor private func typesFixingPunctuation(romaji: String, input: String) -> Bool {
         guard Global.fixByPunctuation,
@@ -3028,7 +3094,8 @@ extension StateMachine {
      */
     @MainActor private func typoCorrectionKeys(composing: ComposingState) -> (stem: String, keys: String)? {
         guard composing.isShift, composing.cursor == nil, [.hiragana, .katakana, .hankaku].contains(state.inputMode),
-              let kanaRule = Global.kanaRule else {
+              let kanaRule = Global.kanaRule, !Global.kanaInput else {
+            // かな入力の打鍵はローマ字ではないので、打ち間違いは直さない
             return nil
         }
         var stem = composing.text.joined().toHankakuDigits()
@@ -3284,7 +3351,7 @@ extension StateMachine {
             return true
         default:
             let modifiers = action.event.modifierFlags.intersection([.shift, .control, .command, .option])
-            if modifiers.isEmpty, let first = action.event.charactersIgnoringModifiers?.lowercased().first,
+            if modifiers == (kanaInputKey(action) != nil ? [.shift] : []), let first = action.event.charactersIgnoringModifiers?.lowercased().first,
                let selected = Global.selectCandidateKeys.firstIndex(of: first), selected < count {
                 fixNextWord(nextWords[selected])
                 return true
@@ -3372,6 +3439,204 @@ extension StateMachine {
     }
 }
 
+// MARK: - かな入力
+extension StateMachine {
+    /// かな入力で、このキーで入れるかな、数字、記号。ローマ字入力のとき、英数モードのとき (Abbrev を含む)、操作に使うキーのときは nil
+    @MainActor private func kanaInputKey(_ action: Action) -> KanaInput.Key? {
+        guard Global.kanaInput, state.inputMode.isKana, action.keyBind == nil else { return nil }
+        return KanaInput.key(for: action.event, punctuation: Global.punctuation) ?? KanaInput.symbol(for: action.event).map { .symbol($0) }
+    }
+
+    /**
+     * かな入力のかなのキーと、Option を押しながら打った数字と記号を処理する。
+     *
+     * 変換候補の選択中は、これまでどおり候補を選ぶか確定してから、そのキーをもう一度ここで処理する。
+     *
+     * - Returns: 処理したときは true、ほかのキーと同じように処理するときは nil
+     */
+    @MainActor private func handleKanaInput(_ key: KanaInput.Key, action: Action) -> Bool? {
+        switch state.inputMethod {
+        case .normal:
+            inputKana(key, pending: "")
+            return true
+        case .composing(let composing):
+            if let fixedWorkaroundText = composing.fixedWorkaroundText, state.specialState == nil {
+                state.inputMethod = .normal
+                if case .soundMark(let mark) = key, let kana = fixedWorkaroundText.soundMarkBase.flatMap({ mark.applied(to: $0) }) {
+                    addFixedText(KanaInput.moji(kana).string(for: state.inputMode))
+                } else {
+                    inputKana(key, pending: fixedWorkaroundText.text)
+                }
+                return true
+            }
+            if key == .symbol("."), composing.okuri == nil, case .candidates(let words) = completion, words.first?.original != nil,
+               fixesCompletionByPeriod(composing: composing.resetRomaji(), specialState: state.specialState) {
+                // 補完候補をピリオドキーで確定する設定では、Option-. で確定する
+                return nil
+            }
+            return handleKanaComposing(key, action: action, composing: composing)
+        case .selecting:
+            return nil
+        }
+    }
+
+    /**
+     * 読みの入力中でないときにかなを打ったとき。
+     *
+     * 濁点か半濁点が付くかなは、次のキーまで未確定文字列にしておく。それ以外はすぐに確定する。
+     *
+     * - Parameter pending: 前に打って未確定文字列にしていた文字。先に確定する
+     */
+    @MainActor private func inputKana(_ key: KanaInput.Key, pending: String) {
+        let kana: String
+        var moji: Romaji.Moji?
+        switch key {
+        case .kana(let text):
+            kana = text
+        case .symbol(let text):
+            kana = text
+            moji = KanaInput.symbolMoji(text, punctuation: Global.punctuation)
+        case .soundMark(let mark):
+            // 単語登録中は確定した文字も手元にあるので、そのまま付け直す
+            if case .register(let registerState, let prev) = state.specialState,
+               let replaced = registerState.applying(mark) {
+                state.specialState = .register(replaced, prev: prev)
+                updateMarkedText()
+                return
+            }
+            kana = mark.text
+        }
+        let text = (moji ?? KanaInput.moji(kana)).string(for: state.inputMode)
+        if state.specialState != nil {
+            addFixedText(text)
+        } else if KanaInput.takesSoundMark(kana) || enableMarkedTextWorkaround {
+            if !pending.isEmpty {
+                addFixedText(pending)
+            }
+            state.inputMethod = .composing(
+                ComposingState(isShift: false, text: [], romaji: "",
+                               fixedWorkaroundText: FixedWorkaroundText(text: text, displayText: text,
+                                                                        soundMarkBase: KanaInput.takesSoundMark(kana) ? kana : nil)))
+            updateMarkedText()
+        } else if pending.isEmpty {
+            // 数字と記号は半角でも、Option を押している元のキーとは違う文字になる
+            addFixedCharacter(text, specialState: nil, differsFromKey: moji != nil)
+        } else {
+            addFixedText(pending + text)
+        }
+    }
+
+    /// 読みか送り仮名の入力中 (▽) にかなを打ったとき
+    @MainActor private func handleKanaComposing(_ key: KanaInput.Key, action: Action, composing: ComposingState) -> Bool {
+        // ローマ字入力から切り替えたときに残っている未確定のローマ字は捨てる
+        let composing = composing.resetRomaji()
+        if let okuri = composing.okuri {
+            return handleKanaComposingOkuri(key, action: action, composing: composing, okuri: okuri.map(\.kana))
+        }
+        let kana: String
+        var moji: Romaji.Moji?
+        switch key {
+        case .symbol(let text):
+            kana = text
+            moji = KanaInput.symbolMoji(text, punctuation: Global.punctuation)
+            liveConversionBeforeKana = nil
+        case .kana(let text):
+            kana = text
+            liveConversionBeforeKana = KanaInput.takesSoundMark(kana) ? liveConversion : nil
+        case .soundMark(let mark):
+            if let replaced = composing.applying(mark) {
+                let yomi = replaced.text.joined()
+                if let live = liveConversion, !yomi.hasPrefix(live.yomi), let before = liveConversionBeforeKana, yomi.hasPrefix(before.yomi) {
+                    liveConversion = before
+                }
+                liveConversionBeforeKana = nil
+                state.inputMethod = .composing(replaced)
+                updateMarkedText()
+                return true
+            }
+            kana = mark.text
+        }
+        return handleComposingPrintable(input: "",
+                                        converted: Romaji.ConvertedMoji(input: "", kakutei: moji ?? KanaInput.moji(kana)),
+                                        action: action,
+                                        composing: composing,
+                                        specialState: state.specialState)
+    }
+
+    /**
+     * 送り仮名の入力中にかなを打ったとき。
+     *
+     * ローマ字で打ったときと同じ送り仮名になるように、「っ」と「ん」は次のかなを待つ (「買った」は「▽か*った」)。
+     * それ以外のかなはすぐに変換する。濁点か半濁点が付くかななら、続けて打ったときに変換し直せるように覚えておく。
+     */
+    @MainActor private func handleKanaComposingOkuri(_ key: KanaInput.Key, action: Action, composing: ComposingState, okuri: [String]) -> Bool {
+        guard case .kana(let kana) = key, kana.isHiragana else {
+            // 数字と記号は送り仮名にならない。「っ」か「ん」で待っていたなら、そこまでを送り仮名として変換してから記号を入れる
+            if !okuri.isEmpty {
+                _ = handleComposingStartConvert(action, composing: composing, specialState: state.specialState)
+                return handle(action)
+            }
+            return true
+        }
+        let newComposing = composing.with(okuri: KanaInput.okuri(okuri + [kana]))
+        if kana == "っ" || kana == "ん" {
+            state.inputMethod = .composing(newComposing)
+            updateMarkedText()
+            return true
+        }
+        let takesSoundMark = KanaInput.takesSoundMark(kana)
+        let handled = handleComposingStartConvert(action, composing: newComposing, specialState: state.specialState,
+                                                  waitsForSoundMark: takesSoundMark)
+        if takesSoundMark {
+            let isWaiting = if case .composing = state.inputMethod { true } else { false }
+            kanaOkuri = KanaOkuri(composing: composing, kana: kana, isWaiting: isWaiting)
+        }
+        return handled
+    }
+
+    /**
+     * かな入力で、濁点か半濁点が付く送り仮名を打った次のキーを処理する。
+     *
+     * 濁点か半濁点なら、付けた送り仮名で変換し直す (「▽およ*く」のあとの「゛」で「泳ぐ」)。
+     * 候補がなくて待っていたときにほかのキーを打ったら、単語登録など、待たずに進むはずだったところまで進めてからそのキーを処理する。
+     * スペース、Enter、C-j、かなキーは、進めるだけにする。
+     *
+     * - Returns: 処理したときは handle の返り値、ふつうに処理するときは nil
+     */
+    @MainActor private func handleKanaOkuri(_ action: Action) -> Bool? {
+        guard let kanaOkuri else { return nil }
+        self.kanaOkuri = nil
+        switch state.inputMethod {
+        case .normal:
+            // クリックなど、キー以外で確定した
+            return nil
+        case .composing(let current):
+            guard kanaOkuri.isWaiting, current.okuri != nil else { return nil }
+        case .selecting:
+            guard !kanaOkuri.isWaiting else { return nil }
+        }
+        if case .soundMark(let mark) = kanaInputKey(action), let kana = mark.applied(to: kanaOkuri.kana) {
+            if case .selecting = state.inputMethod {
+                updateCandidates(selecting: nil)
+            }
+            let okuri = (kanaOkuri.composing.okuri ?? []).map(\.kana) + [kana]
+            return handleComposingStartConvert(action.asKanaInput(),
+                                               composing: kanaOkuri.composing.with(okuri: KanaInput.okuri(okuri)),
+                                               specialState: state.specialState)
+        }
+        guard case .composing(let current) = state.inputMethod else { return nil }
+        switch action.keyBind {
+        case .backspace, .cancel:
+            return nil
+        case .space, .enter, .hiragana, .stickyShift:
+            return handleComposingStartConvert(action, composing: current, specialState: state.specialState)
+        default:
+            _ = handleComposingStartConvert(action, composing: current, specialState: state.specialState)
+            return handleAction(action)
+        }
+    }
+}
+
 extension StateMachine: CompletionStateProtocol {
     @MainActor func showPrediction() {
         guard Global.showInlinePrediction else { return }
@@ -3437,7 +3702,7 @@ extension StateMachine: CompletionStateProtocol {
         } else {
             composingKeys = ""
         }
-        guard action.event.type == .keyDown, action.event.modifierFlags.isDisjoint(with: [.control, .command, .option]),
+        guard !Global.kanaInput, action.event.type == .keyDown, action.event.modifierFlags.isDisjoint(with: [.control, .command, .option]),
               let characters = action.event.charactersIgnoringModifiers?.lowercased(), characters.count == 1 else {
             return
         }
@@ -3453,7 +3718,8 @@ extension StateMachine: CompletionStateProtocol {
      */
     @MainActor var currentComposingKeys: String? {
         guard case .composing(let composing) = state.inputMethod, composing.isShift, composing.okuri == nil, composing.cursor == nil,
-              [.hiragana, .katakana, .hankaku].contains(state.inputMode), let kanaRule = Global.kanaRule else {
+              [.hiragana, .katakana, .hankaku].contains(state.inputMode), let kanaRule = Global.kanaRule, !Global.kanaInput else {
+            // かな入力の打鍵はローマ字ではないので、打ち間違いの補完はしない
             return nil
         }
         let text = composing.text.joined().toHankakuDigits()

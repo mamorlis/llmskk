@@ -304,14 +304,15 @@ class InputController: IMKInputController {
 
     /// キーイベントを処理して、入力を横取りしたかどうかを返す。
     private func handle(event: NSEvent, textInput: (any IMKTextInput)?) -> Bool {
-        let keyBind = Global.keyBinding.action(event: event, inputMode: stateMachine.state.inputMode, inputMethod: stateMachine.state.inputMethod)
         if directMode {
+            let keyBind = Global.keyBinding.action(event: event, inputMode: stateMachine.state.inputMode, inputMethod: stateMachine.state.inputMethod)
             if let keyBind, keyBind == .kana || keyBind == .eisu {
                 // 英数・かなキーは握り潰さないとエディタによって空白が入ってしまう
                 return true
             }
             return false
         }
+        let keyBind = Global.keyBindingAction(event: event, inputMode: stateMachine.state.inputMode, inputMethod: stateMachine.state.inputMethod)
         if keyBind == nil && event.charactersIgnoringModifiers == nil {
             return stateMachine.handleUnhandledEvent(event)
         }

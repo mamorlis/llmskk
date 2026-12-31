@@ -85,6 +85,7 @@ final class SettingsSync {
                     UserDefaultsKeys.fixByPunctuation,
                     UserDefaultsKeys.fullWidthQuestionExclamation,
                     UserDefaultsKeys.fullWidthSymbols,
+                    UserDefaultsKeys.kanaInput,
                     UserDefaultsKeys.candidateListDirection,
                     UserDefaultsKeys.showsMarkedTextMarker,
                     UserDefaultsKeys.showRomajiInFullWidth,
