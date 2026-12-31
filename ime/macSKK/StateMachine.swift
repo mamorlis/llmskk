@@ -122,6 +122,29 @@ final class StateMachine {
     /// 1文字で確定するローマ字やq/lなどのモード変更などで未確定文字列を一度表示するワークグラウンドが有効かどうか
     /// xterm.jsを利用しているVSCodeのターミナルやHyperなどaiueoで直接入力されてしまう環境向け
     var enableMarkedTextWorkaround: Bool
+    /// 1打鍵で確定する1文字 (「ー」「「」「あ」など) を、いったん未確定文字列にしてからすぐ確定するか。
+    ///
+    /// Chromiumは、未確定文字列がないときに1文字だけ確定すると、変換した文字ではなくキー入力 (keydown/keypress) としてページに渡す。
+    /// そのときページから見えるキー (KeyboardEvent.key) は元の "-" や "[" なので、それを見て入力するページでは半角の文字が入ってしまう。
+    /// 未確定文字列があればOS標準の日本語入力と同じくIMEの入力 (compositionイベント) として渡るので、元のキーは使われない。
+    /// ``enableMarkedTextWorkaround`` と違い、次のキーを待たずに ``fixImmediateText()`` で確定する
+    var fixesCharacterThroughMarkedText = false
+    /// ``fixesCharacterThroughMarkedText`` を有効にするChromium系のブラウザ。
+    /// Chromeの「アプリとしてインストール」したサイト (com.google.Chrome.app.〜) やベータ版のように、後ろに続きがあるものも含む
+    private static let chromiumBundleIdentifiers = [
+        "com.google.Chrome",
+        "org.chromium.Chromium",
+        "com.microsoft.edgemac",
+        "com.brave.Browser",
+        "com.vivaldi.Vivaldi",
+        "com.operasoftware.Opera",
+        "company.thebrowser.Browser", // Arc
+        "company.thebrowser.dia",
+    ]
+    static func fixesCharacterThroughMarkedText(bundleIdentifier: String?) -> Bool {
+        guard let bundleIdentifier else { return false }
+        return chromiumBundleIdentifiers.contains { bundleIdentifier == $0 || bundleIdentifier.hasPrefix($0 + ".") }
+    }
     /// 直前に変換候補選択から確定した内容。確定アンドゥ (``KeyBinding/Action/kakuteiUndo``) で使う。
     /// 確定したあとに続きを入力しても捨てない (``addFixedText(_:)`` を参照)。
     private var lastFix: LastFix?
@@ -1066,7 +1089,7 @@ final class StateMachine {
                             ComposingState(isShift: false, text: [], romaji: "", fixedWorkaroundText: FixedWorkaroundText(text: text, displayText: text)))
                         updateMarkedText()
                     } else {
-                        addFixedText(moji.string(for: state.inputMode))
+                        addFixedCharacter(moji.string(for: state.inputMode), specialState: specialState)
                     }
                 } else {
                     state.inputMethod = .composing(
@@ -1092,17 +1115,17 @@ final class StateMachine {
                                 ComposingState(isShift: true, text: moji.kana.map { String($0) }, romaji: result.input))
                             updateMarkedText()
                         } else {
-                            addFixedText(moji.string(for: state.inputMode))
+                            addFixedCharacter(moji.string(for: state.inputMode), specialState: specialState)
                         }
                     } else {
-                        addFixedText(characters)
+                        addFixedCharacter(characters, specialState: specialState)
                     }
                 }
             }
             return true
         case .eisu:
             if let characters = action.characters() {
-                addFixedText(characters.toZenkaku())
+                addFixedCharacter(characters.toZenkaku(), specialState: specialState)
             } else {
                 logger.error("Can not find printable characters in keyEvent")
                 return false
@@ -1127,6 +1150,15 @@ final class StateMachine {
         let event = action.event
         let input = event.charactersIgnoringModifiers
         let converted: Romaji.ConvertedMoji?
+
+        if let fixedWorkaroundText = composing.fixedWorkaroundText, fixedWorkaroundText.fixesImmediately && specialState == nil {
+            // すぐに確定するはずの文字 (fixesCharacterThroughMarkedText) を確定する前に次のキーが来た。
+            // 先に確定して、次のキーは未確定文字列がないときと同じように処理する (Enterも横取りしない)
+            addFixedText(fixedWorkaroundText.text)
+            state.inputMethod = .normal
+            let keyBind = Global.keyBinding.action(event: event, inputMode: state.inputMode, inputMethod: .normal)
+            return handleNormal(action.with(keyBind: keyBind), specialState: nil)
+        }
 
         // xterm.jsを利用したアプリでaiueoなどの1文字で確定するひらがなが入力できなかったり、
         // qやlのモード変更でそのまま入力されてしまう問題のワークアラウンド。
@@ -2324,7 +2356,8 @@ final class StateMachine {
             case .normal:
                 return
             case .composing(let composing):
-                let fixedText = composing.string(for: state.inputMode, kanaRule: nil)
+                // ワークアラウンドで未確定文字列にしている確定済みの文字は、読みではないのでそのまま確定する
+                let fixedText = composing.fixedWorkaroundText?.text ?? composing.string(for: state.inputMode, kanaRule: nil)
                 state.inputMethod = .normal
                 addFixedText(fixedText)
             case .selecting(let selecting):
@@ -2334,6 +2367,42 @@ final class StateMachine {
                 addFixedText(selecting.fixedText(dropLast: false))
             }
         }
+    }
+
+    /**
+     * 未確定文字列がない状態で打ったキーで確定する文字列を入力する。
+     *
+     * ``fixesCharacterThroughMarkedText`` が有効なら、1文字のときはいったん未確定文字列にする。
+     * 半角の記号や数字は元のキーと同じ文字なので、そのまま確定する。
+     */
+    private func addFixedCharacter(_ text: String, specialState: SpecialState?) {
+        guard fixesCharacterThroughMarkedText, specialState == nil, text.utf16.count == 1,
+              !text.allSatisfy(\.isASCII) else {
+            addFixedText(text)
+            return
+        }
+        state.inputMethod = .composing(
+            ComposingState(isShift: false, text: [], romaji: "",
+                           fixedWorkaroundText: FixedWorkaroundText(text: text, displayText: text, fixesImmediately: true)))
+        updateMarkedText()
+    }
+
+    /// 未確定文字列にしただけで、キー処理が終わったらすぐ確定する文字 (``fixesCharacterThroughMarkedText``) があるか
+    var hasImmediateText: Bool {
+        if case .composing(let composing) = state.inputMethod, state.specialState == nil {
+            return composing.fixedWorkaroundText?.fixesImmediately == true
+        }
+        return false
+    }
+
+    /// ``hasImmediateText`` の文字を確定する。
+    /// キー処理の途中で確定するとChromiumには未確定文字列がなかったことになるので、キー処理が終わってから呼ぶ
+    @MainActor func fixImmediateText() {
+        guard hasImmediateText, case .composing(let composing) = state.inputMethod,
+              let text = composing.fixedWorkaroundText?.text else { return }
+        state.inputMethod = .normal
+        addFixedText(text)
+        requestNextWords()
     }
 
     private func addFixedText(_ text: String) {

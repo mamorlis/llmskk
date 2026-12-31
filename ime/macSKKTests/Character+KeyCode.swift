@@ -67,6 +67,8 @@ extension Character {
             return UInt16(kVK_Space)
         case "\u{127}":
             return UInt16(kVK_Delete)
+        case "\r":
+            return UInt16(kVK_Return)
         default:
             return nil
         }

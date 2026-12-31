@@ -136,6 +136,110 @@ final class StateMachineTests: XCTestCase {
         ctx.step(toggleDirectAction, [.emptyMarked, .modeChanged(.hiragana), .markedPlain("[かな]")])
     }
 
+    /// Chromiumは未確定文字列がないときの1文字の確定を元のキーの入力としてページに渡すので、いったん未確定文字列にしてから確定する
+    @MainActor func testFixesCharacterThroughMarkedText() {
+        let client = MockTextInput()
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true, textInput: client)
+        for (key, text) in [("-", "ー"), ("[", "「"), ("]", "」"), (",", "、"), (".", "。"), ("a", "あ")] as [(Character, String)] {
+            ctx.step(printableKeyEventAction(character: key), [.markedPlain(text)])
+            XCTAssertTrue(ctx.stateMachine.hasImmediateText)
+            XCTAssertEqual(client.markedText, text)
+            // キー処理が終わったあとに、次のキーを待たずに確定する
+            ctx.stateMachine.fixImmediateText()
+            ctx.expect([.fixedText(text)])
+            XCTAssertFalse(ctx.stateMachine.hasImmediateText)
+            XCTAssertEqual(ctx.stateMachine.state.inputMethod, .normal)
+        }
+        XCTAssertEqual(client.text, "ー「」、。あ")
+        // 確定したあとにもう一度呼ばれてもなにもしない
+        ctx.stateMachine.fixImmediateText()
+        ctx.expect()
+        // カタカナモード
+        ctx.step(toggleKanaAction, [.modeChanged(.katakana)])
+        ctx.step(printableKeyEventAction(character: "a"), [.markedPlain("ア")])
+        ctx.stateMachine.fixImmediateText()
+        ctx.expect([.fixedText("ア")])
+    }
+
+    /// 確定する前に次のキーが来たら、先に確定してから次のキーを処理する
+    @MainActor func testFixesCharacterThroughMarkedTextNextKey() {
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true)
+        ctx.step(printableKeyEventAction(character: "-"), [.markedPlain("ー")])
+        ctx.step(printableKeyEventAction(character: "["), [.fixedText("ー"), .markedPlain("「")])
+        ctx.step(printableKeyEventAction(character: "k"), [.fixedText("「"), .markedPlain("k")])
+        // ローマ字の未確定文字列があるところから確定するときは、これまでどおりすぐ確定する
+        ctx.step(printableKeyEventAction(character: "a"), [.fixedText("か")])
+        ctx.step(printableKeyEventAction(character: "n"), [.markedPlain("n")])
+        ctx.step(printableKeyEventAction(character: "-"), [.fixedText("ん"), .markedPlain("ー")])
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.fixedText("ー"), .composing("あ")])
+        ctx.step(enterAction, [.fixedText("あ")])
+        // enableMarkedTextWorkaroundと違い、Enterやバックスペースは横取りしない
+        ctx.step(printableKeyEventAction(character: "-"), [.markedPlain("ー")])
+        ctx.step(enterAction, [.fixedText("ー")], returns: false)
+        ctx.step(printableKeyEventAction(character: "-"), [.markedPlain("ー")])
+        ctx.step(backspaceAction, [.fixedText("ー")], returns: false)
+        ctx.step(printableKeyEventAction(character: "-"), [.markedPlain("ー")])
+        ctx.step(printableKeyEventAction(character: "l"), [.fixedText("ー"), .modeChanged(.direct)])
+    }
+
+    /// 半角の記号や直接入力は元のキーと同じ文字なので、未確定文字列にしない
+    @MainActor func testFixesCharacterThroughMarkedTextHalfWidth() {
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true)
+        ctx.step(shiftKey("!", "1"), [.fixedText("!")])
+        ctx.step(shiftKey("(", "8"), [.fixedText("(")])
+        ctx.step(printableKeyEventAction(character: "1"), [.fixedText("1")])
+        XCTAssertFalse(ctx.stateMachine.hasImmediateText)
+    }
+
+    @MainActor func testFixesCharacterThroughMarkedTextEisu() {
+        let ctx = StateMachineTestContext(inputMode: .eisu, fixesCharacterThroughMarkedText: true)
+        ctx.step(printableKeyEventAction(character: "a"), [.markedPlain("ａ")])
+        // 続けて打っても全角英数のまま処理する
+        ctx.step(printableKeyEventAction(character: "q"), [.fixedText("ａ"), .markedPlain("ｑ")])
+        ctx.step(printableKeyEventAction(character: "-"), [.fixedText("ｑ"), .markedPlain("－")])
+        ctx.stateMachine.commitComposition()
+        ctx.expect([.fixedText("－")])
+    }
+
+    /// 単語登録中は未確定文字列があるので、これまでどおり登録欄に入れる
+    @MainActor func testFixesCharacterThroughMarkedTextRegistering() {
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true)
+        ctx.step(printableKeyEventAction(character: "a", withShift: true), [.composing("あ")])
+        ctx.step(printableKeyEventAction(character: " "),
+                 [.modeChanged(.hiragana), .markedText(MarkedText([.plain("[登録：あ]")]))])
+        ctx.step(printableKeyEventAction(character: "-"),
+                 [.markedText(MarkedText([.plain("[登録：あ]"), .plain("ー")]))])
+        XCTAssertFalse(ctx.stateMachine.hasImmediateText)
+    }
+
+    /// クリックなどで入力先が確定を求めたときに、確定前の文字が消えない
+    @MainActor func testCommitCompositionFixedWorkaroundText() {
+        let ctx = StateMachineTestContext(fixesCharacterThroughMarkedText: true)
+        ctx.step(printableKeyEventAction(character: "-"), [.markedPlain("ー")])
+        ctx.stateMachine.commitComposition()
+        ctx.expect([.fixedText("ー")])
+        ctx.stateMachine.fixImmediateText()
+        ctx.expect()
+
+        let workaround = StateMachineTestContext(enableMarkedTextWorkaround: true)
+        workaround.step(printableKeyEventAction(character: "a"), [.markedPlain("あ")])
+        // こちらは次のキーで確定するので、すぐには確定しない
+        XCTAssertFalse(workaround.stateMachine.hasImmediateText)
+        workaround.stateMachine.commitComposition()
+        workaround.expect([.fixedText("あ")])
+    }
+
+    @MainActor func testFixesCharacterThroughMarkedTextBundleIdentifier() {
+        for bundleIdentifier in ["com.google.Chrome", "com.google.Chrome.canary", "com.google.Chrome.app.abcdef",
+                                 "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser"] {
+            XCTAssertTrue(StateMachine.fixesCharacterThroughMarkedText(bundleIdentifier: bundleIdentifier), bundleIdentifier)
+        }
+        for bundleIdentifier in ["com.apple.Safari", "org.mozilla.firefox", "com.apple.TextEdit", "com.google.ChromeRemoteDesktop"] {
+            XCTAssertFalse(StateMachine.fixesCharacterThroughMarkedText(bundleIdentifier: bundleIdentifier), bundleIdentifier)
+        }
+        XCTAssertFalse(StateMachine.fixesCharacterThroughMarkedText(bundleIdentifier: nil))
+    }
+
     @MainActor func testHandleNormalNAndHyphen() {
         let ctx = StateMachineTestContext()
         ctx.step(printableKeyEventAction(character: "n"), [.markedPlain("n")])
@@ -5386,9 +5490,11 @@ fileprivate extension InputMethodEvent {
     init(inputMode: InputMode = .hiragana,
          verifying: Set<Channel> = [.inputMethod],
          enableMarkedTextWorkaround: Bool = false,
+         fixesCharacterThroughMarkedText: Bool = false,
          textInput: MockTextInput? = nil) {
         stateMachine = StateMachine(initialState: IMEState(inputMode: inputMode))
         stateMachine.enableMarkedTextWorkaround = enableMarkedTextWorkaround
+        stateMachine.fixesCharacterThroughMarkedText = fixesCharacterThroughMarkedText
         self.verifying = verifying
         self.textInput = textInput
         // yomiEvent, candidateEvent には removeDuplicates が挟まっており、その状態は購読ごとに持たれる。
