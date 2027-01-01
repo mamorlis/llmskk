@@ -90,6 +90,10 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
     }
 
     func convert(context: String, yomi: String, deadline: Date) -> String? {
+        convert(context: context, yomi: yomi, prefix: "", deadline: deadline)
+    }
+
+    func convert(context: String, yomi: String, prefix: String, deadline: Date) -> String? {
         let connection: NSXPCConnection? = lock.withLock {
             state == .ready ? currentConnection() : nil
         }
@@ -102,7 +106,7 @@ final class XPCCandidateScorer: CandidateScorer, @unchecked Sendable {
             semaphore.signal()
         } as? any CandidateScorerServiceProtocol
         guard let proxy else { return nil }
-        proxy.convert(context: context, kana: yomi.toKatakana(), timeout: timeout) { text in
+        proxy.convert(context: context, kana: yomi.toKatakana(), prefix: prefix, timeout: timeout) { text in
             result.set(text)
             semaphore.signal()
         }

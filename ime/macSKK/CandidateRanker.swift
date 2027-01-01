@@ -44,6 +44,18 @@ protocol CandidateScorer: Sendable {
     func convert(context: String, yomi: String, deadline: Date) -> String?
 
     /**
+     * 変換結果の先頭の表記を決めておいて、読み全体を変換する (ライブ変換で学習した語 (``LearnedHead``) を残すとき)。
+     *
+     * - Parameters:
+     *   - context: 左文脈。空文字列のこともある。
+     *   - yomi: 読み全体 (ひらがな)。先頭の表記の読みも含む
+     *   - prefix: 先頭の表記
+     *   - deadline: この時刻までに終わらなければ nil を返す。
+     * - Returns: 先頭の表記を含む変換結果。変換できなかったときは nil
+     */
+    func convert(context: String, yomi: String, prefix: String, deadline: Date) -> String?
+
+    /**
      * 左文脈の続き (まだ打っていない語) を予測する。
      *
      * - Parameters:
@@ -87,6 +99,10 @@ extension CandidateScorer {
     }
 
     func convert(context: String, yomi: String, deadline: Date) -> String? {
+        nil
+    }
+
+    func convert(context: String, yomi: String, prefix: String, deadline: Date) -> String? {
         nil
     }
 

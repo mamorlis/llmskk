@@ -264,10 +264,11 @@ final class ZenzScorer: @unchecked Sendable {
      * - Parameters:
      *   - leftContext: 左文脈
      *   - kana: 読み (カタカナ)
+     *   - prefix: 変換結果の先頭を決めておくときの表記。プロンプトに続けて置き、続きだけを生成する。決めないときは空
      *   - deadline: この時刻までに終わらなければ nil を返す
-     * - Returns: 変換結果。生成に失敗したとき、読みと合わない結果や読めない文字を含む結果になったときは nil
+     * - Returns: 変換結果 (prefix を含む)。生成に失敗したとき、読みと合わない結果や読めない文字を含む結果になったときは nil
      */
-    func convert(context leftContext: String, kana: String, deadline: Date) -> String? {
+    func convert(context leftContext: String, kana: String, prefix: String = "", deadline: Date) -> String? {
         guard !kana.isEmpty else { return nil }
         let start = Date()
         func fail(_ reason: String) -> String? {
@@ -280,7 +281,7 @@ final class ZenzScorer: @unchecked Sendable {
         self.deadline.withLock { $0 = deadline.timeIntervalSinceReferenceDate }
         defer { self.deadline.withLock { $0 = .infinity } }
 
-        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana))
+        let prompt = tokenize(Self.prompt(context: leftContext, kana: kana)) + (prefix.isEmpty ? [] : tokenize(prefix))
         // 変換結果は読みよりトークンが多くなることはまずない
         let maxTokens = kana.count + 8
         guard !prompt.isEmpty, prompt.count + maxTokens <= maxBatch else {
@@ -319,7 +320,7 @@ final class ZenzScorer: @unchecked Sendable {
             guard result == 0 else { return fail("生成 \(result)") }
         }
         guard beforeTag != nil || output.count < maxTokens else { return fail("長すぎる") }
-        let text = beforeTag ?? detokenize(output)
+        let text = prefix + (beforeTag ?? detokenize(output))
         guard Self.isConsistent(text, kana: kana) else { return fail("読みと合わない") }
         guard GeneratedText.isReadable(text) else { return fail("読めない文字がある") }
         let ms = Int(Date().timeIntervalSince(start) * 1000)

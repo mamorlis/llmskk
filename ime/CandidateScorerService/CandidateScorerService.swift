@@ -69,14 +69,14 @@ final class ScorerHost: @unchecked Sendable {
         }
     }
 
-    func convert(context: String, kana: String, timeout: TimeInterval) -> String? {
+    func convert(context: String, kana: String, prefix: String, timeout: TimeInterval) -> String? {
         let deadline = Date(timeIntervalSinceNow: timeout)
         guard lock.lock(before: deadline) else {
             logger.info("変換しません: 読み込み中か採点中")
             return nil
         }
         defer { lock.unlock() }
-        return scorer?.convert(context: context, kana: kana, deadline: deadline)
+        return scorer?.convert(context: context, kana: kana, prefix: prefix, deadline: deadline)
     }
 
     func predict(context: String, count: Int, timeout: TimeInterval) -> [String]? {
@@ -158,8 +158,8 @@ final class CandidateScorerService: NSObject, CandidateScorerServiceProtocol {
         reply(scores?.map { NSNumber(value: $0) })
     }
 
-    func convert(context: String, kana: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void) {
-        reply(ScorerHost.shared.convert(context: context, kana: kana, timeout: timeout))
+    func convert(context: String, kana: String, prefix: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void) {
+        reply(ScorerHost.shared.convert(context: context, kana: kana, prefix: prefix, timeout: timeout))
     }
 
     func predict(context: String, count: Int, timeout: TimeInterval, reply: @escaping @Sendable ([String]?) -> Void) {
