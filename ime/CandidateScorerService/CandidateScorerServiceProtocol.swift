@@ -69,10 +69,11 @@ enum CandidateScorerLoadFailure {
      * - Parameters:
      *   - context: 左文脈。空文字列のこともある。
      *   - kana: 読み (カタカナ)
+     *   - prefix: 変換結果の先頭を決めておくときの表記 (ライブ変換で残す学習した語)。続きだけを生成する。決めないときは空
      *   - timeout: 変換に使える秒数。超えたら打ち切る
-     *   - reply: 変換結果。変換できなかったときは nil
+     *   - reply: 変換結果 (prefix を含む)。変換できなかったときは nil
      */
-    func convert(context: String, kana: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void)
+    func convert(context: String, kana: String, prefix: String, timeout: TimeInterval, reply: @escaping @Sendable (String?) -> Void)
 
     /**
      * 左文脈の続き (まだ打っていない語) を予測する。

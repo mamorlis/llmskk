@@ -75,6 +75,9 @@ final class StateMachine {
     private var liveConversionUndo: LiveConversionUndo?
     /// バックスペースでライブ変換を取り消した読み。読みが変わるまで、同じ読みをもう一度ライブ変換しない
     private var revertedLiveConversionYomi: String?
+    /// バックスペースで取り消した、学習した語 (``LearnedHead``) の読み。違う語がほしいとわかっているので、
+    /// 読みがこれで始まるあいだは続きを打っても残さない
+    private var rejectedLearnedYomi: String?
     /// 直前のキーが読みを消すキー (バックスペース、delete) だったか。
     /// 消したあとの読みをライブ変換し直しても ``liveConversionUndo`` は残さない (続けて押したら 1 文字ずつ消えるように)
     private var lastKeyDeletes = false
@@ -2980,7 +2983,7 @@ extension StateMachine {
             text = pending.wait(until: deadline)
         } else {
             let context = contextBuffer.suffix(Global.candidateRanker.contextLength)
-            text = Self.convert(scorer: scorer, context: context, yomi: yomi, deadline: deadline)
+            text = Self.convert(scorer: scorer, context: context, yomi: yomi, learned: learnedLiveConversionHead(yomi: yomi), deadline: deadline)
         }
         if text == nil {
             logger.info("句読点で確定する前にライブ変換が間に合いませんでした")
@@ -2992,6 +2995,7 @@ extension StateMachine {
      * 読みが変わったときに呼ぶ。ライブ変換が有効なら、裏で読み全体の変換を頼み、結果が届いたら未確定文字列を置き換える。
      *
      * 読み全体がユーザー辞書にあるときは言語モデルに頼まず、前回選んだ語 (``learnedLiveConversion(yomi:)``) をすぐに表示する。
+     * 読みの先頭だけがユーザー辞書にあるときは、もっと長い見出しに一致しないかぎり、その語を残して続きを変換する (``LearnedHead``)。
      *
      * - Parameter yomi: 今の読み (ひらがな、未確定ローマ字を含まない)。読みの入力中でなければ空文字列
      */
@@ -3007,6 +3011,9 @@ extension StateMachine {
             }
             revertedLiveConversionYomi = nil
         }
+        if let rejected = rejectedLearnedYomi, !LearnedHead.normalize(yomi).hasPrefix(rejected) {
+            rejectedLearnedYomi = nil
+        }
         liveConversionGeneration += 1
         let generation = liveConversionGeneration
         guard Global.liveConversion, !yomi.isEmpty, state.inputMode == .hiragana,
@@ -3019,6 +3026,8 @@ extension StateMachine {
             return
         }
         if let learned = learnedLiveConversion(yomi: yomi) {
+            // 取り消した語でも、読みを打ち直してもう一度見えたあとは、続きを打てば残す
+            rejectedLearnedYomi = nil
             showLiveConversion(yomi: yomi, text: learned)
             return
         }
@@ -3026,7 +3035,7 @@ extension StateMachine {
         let request = LiveConversionRequest(yomi: yomi)
         pendingLiveConversion = request
         // メインスレッドが句読点での確定で結果を待っていても進むよう、Task を待たずにすぐ頼む
-        Self.convertInBackground(scorer: scorer, context: context, request: request)
+        Self.convertInBackground(scorer: scorer, context: context, request: request, learned: learnedLiveConversionHead(yomi: yomi))
         Task { @MainActor [weak self] in
             let text = await request.value()
             guard let self, generation == self.liveConversionGeneration, let text else { return }
@@ -3062,6 +3071,9 @@ extension StateMachine {
               composing.text.joined() == undo.yomi, liveConversion?.yomi == undo.yomi else {
             return false
         }
+        if let head = learnedLiveHead(yomi: undo.yomi), head.yomi == LearnedHead.normalize(undo.yomi), liveConversion?.text == head.text {
+            rejectedLearnedYomi = head.yomi
+        }
         liveConversion = undo.previous
         revertedLiveConversionYomi = undo.yomi
         inputMethodEventSubject.send(.markedText(displayTextWithPrediction()))
@@ -3075,13 +3087,50 @@ extension StateMachine {
      * 文脈によらず学習した語を使う。スペースで変換したときの最初の候補と同じになる。
      */
     @MainActor func learnedLiveConversion(yomi: String) -> String? {
-        Global.dictionary.refer(yomi.toHankakuDigits().replacing("う゛", with: "ゔ"), option: nil).first?.word
+        Global.dictionary.refer(LearnedHead.normalize(yomi), option: nil).first?.word
     }
 
-    /// 言語モデルでの変換。読みの数字は半角で渡し、全角で打った数字があれば結果の数字も全角にする
-    private nonisolated static func convert(scorer: any CandidateScorer, context: String, yomi: String, deadline: Date) -> String? {
+    /// ライブ変換で読みの先頭に残す学習した語と、それより長い見出しを探す辞書
+    private struct LearnedLiveHead: Sendable {
+        let head: LearnedHead
+        let dictionary: UserDict.Snapshot
+    }
+
+    /// ライブ変換で読みの先頭に残す学習した語。ないときや、バックスペースで取り消した語のときは nil
+    @MainActor private func learnedLiveHead(yomi: String) -> LearnedHead? {
+        let head = LearnedHead.find(yomi: LearnedHead.normalize(yomi)) { Global.dictionary.refer($0, option: nil).first?.word }
+        return head?.yomi == rejectedLearnedYomi ? nil : head
+    }
+
+    /// 裏で変換するときに渡す、残す語と今の辞書。残す語がなければ nil
+    @MainActor private func learnedLiveConversionHead(yomi: String) -> LearnedLiveHead? {
+        learnedLiveHead(yomi: yomi).map { LearnedLiveHead(head: $0, dictionary: Global.dictionary.snapshot()) }
+    }
+
+    /**
+     * 言語モデルでの変換。読みの数字は半角で渡し、全角で打った数字があれば結果の数字も全角にする。
+     *
+     * 学習した語を残すときは、まず読み全体を変換し、その結果をそのまま使えるか (``LearnedHead/accepts(_:yomi:words:)``) を調べる。
+     * 使えなければ、先頭を学習した語に決めて続きを変換し直す。どちらも deadline までに終わらなければ nil
+     * (表示は、前の結果のうしろに続きのかなを付けたまま)。
+     */
+    private nonisolated static func convert(scorer: any CandidateScorer, context: String, yomi: String, learned: LearnedLiveHead?,
+                                            deadline: Date) -> String? {
         let hankaku = yomi.toHankakuDigits()
-        let text = scorer.convert(context: context, yomi: hankaku, deadline: deadline)
+        var text = scorer.convert(context: context, yomi: hankaku, deadline: deadline)
+        if let learned {
+            let normalized = LearnedHead.normalize(yomi)
+            let accepted = text.map { converted in
+                learned.head.accepts(converted, yomi: normalized) { midashi, okuri in
+                    learned.dictionary.referDicts(midashi, option: okuri.map { .okuri($0) }, findFromAllDicts: true).map(\.word)
+                }
+            } ?? false
+            if !accepted {
+                text = learned.head.yomi == normalized
+                    ? learned.head.text
+                    : scorer.convert(context: context, yomi: hankaku, prefix: learned.head.text, deadline: deadline)
+            }
+        }
         return hankaku == yomi ? text : text?.toZenkakuDigits()
     }
 
@@ -3261,10 +3310,12 @@ extension StateMachine {
 
     /// 採点サービスの応答を同期的に待つので、メインスレッドを止めないよう別のスレッドで変換する。
     /// 結果は ``LiveConversionRequest`` に入れる (非同期でも、句読点で確定するときは同期的にも待てる)
-    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, request: LiveConversionRequest) {
+    private nonisolated static func convertInBackground(scorer: any CandidateScorer, context: String, request: LiveConversionRequest,
+                                                        learned: LearnedLiveHead?) {
         let timeLimit = liveConversionTimeLimit
         DispatchQueue.global(qos: .userInitiated).async {
-            request.finish(Self.convert(scorer: scorer, context: context, yomi: request.yomi, deadline: Date(timeIntervalSinceNow: timeLimit)))
+            request.finish(Self.convert(scorer: scorer, context: context, yomi: request.yomi, learned: learned,
+                                        deadline: Date(timeIntervalSinceNow: timeLimit)))
         }
     }
 }

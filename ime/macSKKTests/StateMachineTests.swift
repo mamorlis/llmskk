@@ -2228,6 +2228,113 @@ final class StateMachineTests: XCTestCase {
         }
     }
 
+    /// 学習した語を残すかの判断に使う、読み全体の変換結果と、先頭を決めたときの変換結果を返す採点器
+    private final class LearnedHeadScorer: CandidateScorer, @unchecked Sendable {
+        let conversions: [String: String]
+        /// 「先頭の表記|読み」ごとの結果
+        let prefixed: [String: String]
+        init(_ conversions: [String: String], prefixed: [String: String]) {
+            self.conversions = conversions
+            self.prefixed = prefixed
+        }
+        func score(context: String, yomi: String, candidates: [String], deadline: Date) -> [Double]? { nil }
+        func convert(context: String, yomi: String, deadline: Date) -> String? { conversions[yomi] }
+        func convert(context: String, yomi: String, prefix: String, deadline: Date) -> String? { prefixed[prefix + "|" + yomi] }
+    }
+
+    /// scorer でライブ変換を有効にし、InputController と同じように読みが変わるたびにライブ変換を頼みながら body を実行する
+    @MainActor private func withLearnedHead(_ scorer: LearnedHeadScorer,
+                                            _ body: @MainActor (StateMachineTestContext, MockTextInput) async -> Void) async {
+        let originalRanker = Global.candidateRanker
+        let originalLiveConversion = Global.liveConversion
+        defer {
+            Global.candidateRanker = originalRanker
+            Global.liveConversion = originalLiveConversion
+        }
+        Global.candidateRanker = CandidateRanker(scorer: scorer)
+        Global.liveConversion = true
+        let textInput = MockTextInput()
+        let ctx = StateMachineTestContext(verifying: [], textInput: textInput)
+        let cancellable = requestLiveConversionOnYomiChange(ctx)
+        await body(ctx, textInput)
+        cancellable.cancel()
+    }
+
+    /// 打鍵を送る。先頭のキーは Shift を押して ▽ を始める
+    @MainActor private func typeKeys(_ keys: String, _ ctx: StateMachineTestContext, startsComposing: Bool = true) {
+        for (index, key) in keys.enumerated() {
+            ctx.step(printableKeyEventAction(character: key, withShift: startsComposing && index == 0))
+        }
+    }
+
+    /// ライブ変換の結果が text になるまで待つ
+    @MainActor private func waitForLiveConversion(_ ctx: StateMachineTestContext, _ text: String,
+                                                  file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<200 where ctx.stateMachine.liveConversion?.text != text {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(ctx.stateMachine.liveConversion?.text, text, file: file, line: line)
+    }
+
+    @MainActor func testLiveConversionKeepsLearnedHead() async {
+        // 「せつ」で「節」を選んでいれば、続きを打っても言語モデルの「説」に替えない
+        let scorer = LearnedHeadScorer(["せつは": "説は", "せつはな": "説話", "7せつは": "7説は"],
+                                       prefixed: ["節|せつは": "節は", "7節|7せつは": "7節は"])
+        await withLearnedHead(scorer) { ctx, textInput in
+            Global.dictionary.setEntries(["せつ": [Word("節"), Word("説")]])
+            typeKeys("setuha", ctx)
+            await waitForLiveConversion(ctx, "節は")
+            // 確定すると、選んだ語が学習したまま残る
+            ctx.step(enterAction)
+            XCTAssertEqual(textInput.text, "節は")
+            XCTAssertEqual(Global.dictionary.refer("せつ").first, Word("節"))
+
+            // ▽ の中で先に数字を打ったとき
+            typeKeys("q7setuha", ctx)
+            await waitForLiveConversion(ctx, "7節は")
+        }
+    }
+
+    @MainActor func testLiveConversionReplacesLearnedHeadWithLongerEntry() async {
+        let scorer = LearnedHeadScorer(["せつめ": "説め", "せつめい": "説明"], prefixed: ["節|せつめ": "節め", "節|せつめい": "節名"])
+        await withLearnedHead(scorer) { ctx, _ in
+            // 長い見出しは、ユーザー辞書にないもの (ほかの辞書の見出し) でもよい
+            let originalDicts = Global.dictionary.dicts
+            defer { Global.dictionary.dicts = originalDicts }
+            Global.dictionary.dicts = [ReadonlyMemoryDict(entries: ["せつめい": [Word("説明")]])]
+            Global.dictionary.setEntries(["せつ": [Word("節")]])
+            typeKeys("setume", ctx)
+            await waitForLiveConversion(ctx, "節め")
+            typeKeys("i", ctx, startsComposing: false)
+            await waitForLiveConversion(ctx, "説明")
+        }
+    }
+
+    @MainActor func testLiveConversionDoesNotKeepRejectedLearnedHead() async {
+        // 見えた語をバックスペースで取り消したら、続きを打っても残さない
+        let scorer = LearnedHeadScorer(["せつは": "説は"], prefixed: ["節|せつは": "節は"])
+        await withLearnedHead(scorer) { ctx, _ in
+            Global.dictionary.setEntries(["せつ": [Word("節")]])
+            typeKeys("setu", ctx)
+            await waitForLiveConversion(ctx, "節")
+            ctx.step(backspaceAction)
+            XCTAssertNil(ctx.stateMachine.liveConversion)
+            typeKeys("ha", ctx, startsComposing: false)
+            await waitForLiveConversion(ctx, "説は")
+        }
+    }
+
+    @MainActor func testFixByPunctuationKeepsLearnedHead() async {
+        // 結果が届く前に句読点で確定するときも、学習した語を残す
+        let scorer = LearnedHeadScorer(["せつは": "説は"], prefixed: ["節|せつは": "節は"])
+        await withLearnedHead(scorer) { ctx, textInput in
+            Global.fixByPunctuation = true
+            Global.dictionary.setEntries(["せつ": [Word("節")]])
+            typeKeys("setuha,", ctx)
+            XCTAssertEqual(textInput.text, "節は、")
+        }
+    }
+
     @MainActor func testLiveConversionRomajiInFullWidth() {
         withLiveConversion {
             // ライブ変換の表示の後ろに付けるローマ字も全角にする
